@@ -25,11 +25,30 @@ judge. The way there is the kit section of [PLAN.md](PLAN.md).
 
 **The core** is what nothing else provides:
 
-- a judge the improver cannot edit: the rules come from the base commit, the measurements are
-  taken outside the candidate, and paired rounds with a sign test decide;
+- a judge the improver cannot edit: the rules come from the base commit, which is on the trunk; the
+  measurements are taken outside the candidate; the candidate must beat the base across held-out
+  cases, not only across reruns; and each held-out set serves a fixed number of verdicts before it
+  is spent;
 - a "still works" gate: the tests of every interface a change touches, from the base;
 - the system guard: the system around a changed cell must not get worse;
 - an evidence log that cannot be quietly edited.
+
+**Three roles, two boundaries.** Morphogen is two agents and a judge that is not an agent:
+
+| Role | Does | Runs as | Reaches the judge |
+|---|---|---|---|
+| **Improver** | a MAPE-K loop: monitors (observers, the meter), analyses (the map, `status`), plans (research, the options for each role, the selector), executes (optimizers, workers write candidates) | the author's user | candidates, as commits or bundles |
+| **Adversary** | researches and writes what a candidate must survive: cheats against the judge, tests of the intent, fresh held-out cases | a user of its own | proposals only; a person adopts them |
+| **Judge** | deterministic code, no model in the verdict path: the base's rules, measurement outside the candidate, held-out answers, the evidence log, the verdict budget | a user of its own (intake), another machine, or GitHub | it is the boundary |
+
+The judge stays boring on purpose. An agent inside it would read code an attacker wrote while holding the
+answers, would change the measure from verdict to verdict, and would make verdicts impossible to
+reproduce. So the adversary's work enters only by the ratchet: a cheat becomes a red-team test and then
+a reviewed fix; a test of the intent is adopted by the mapper or the operator; generated cases join the
+held-out store once their labels are checked, by a person or by construction. The adversary is kept
+apart from both: from the improver, because the improver must never see the held-out cases it writes;
+from the judge, because it reads candidates with a model. A Unix user per role is the minimum; separate
+machines change nothing in the design.
 
 **A cell** is described by five things, and an optimizer needs nearly the same five:
 
