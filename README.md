@@ -103,7 +103,7 @@ fields go under one key, `spec.morphogen`, on the entity they are about (the fie
 | the entity a cell judges (Component, System, Domain, AiResource) | the cell's rules: `change`, `keep`, `run`, `better`, `tests`, `score`, ... (below). An entity with no `run` (and no tests) is structure, not a judged cell |
 | a sub-grain cell | the same, on a `Component` of its own nested with `spec.subcomponentOf` |
 | an `API` | the interface's `tests`, and `external: consumes` or `provides` when the code needs it |
-| the `System` | the project's settings (`trunk`, `sandbox`, `sandbox_image`, `budget`, `autonomy`) and `defaults`: cell fields every cell with rules in that System inherits unless it sets its own (a field set to `null` opts out). At most one System carries settings; two is an error |
+| the `System` | the project's settings (`sandbox`, `sandbox_image`, `budget`, `autonomy`; the trunk is `morphogen.local.yaml`'s) and `defaults`: cell fields every cell with rules in that System inherits unless it sets its own (a field set to `null` opts out). At most one System carries settings; two is an error |
 | an option for a role (`spec.lifecycle: candidate`) | `fills`, `parameters`, `licence`, `docs`, `evaluation` (the `catalog` skill). An option, and a role (`spec.type: role`), is never a cell |
 
 What Backstage already says is not repeated: `in` is `subcomponentOf` (or `system`, `domain`, `subdomainOf`),

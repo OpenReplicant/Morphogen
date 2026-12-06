@@ -21,7 +21,7 @@ project). A cell's rules are `spec.morphogen` on the entity it judges:
     metadata: {name: labels}
     spec: {morphogen: {tests: python -m unittest -q contracts.test_labels}}
 
-An entity with no `run` is structure, not a judged cell. The project's settings (trunk, sandbox,
+An entity with no `run` is structure, not a judged cell. The project's settings (sandbox,
 sandbox_image, budget, autonomy) and `defaults` (cell fields every cell with rules in that System inherits
 unless it sets its own) are `spec.morphogen` on the System; at most one System carries them. Options
 (`spec.lifecycle: candidate`) and roles (`spec.type: role`) are never cells. See backstage.py.
@@ -47,7 +47,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from . import documents
 from .structure import Structure, StructureError
@@ -128,8 +128,17 @@ class Budget(_Strict):
 
 
 class SystemRules(_Strict):
-    """The project's settings and shared defaults: `spec.morphogen` on the System."""
-    trunk: str | None = None
+    """The project's settings and shared defaults: `spec.morphogen` on the System. Not the trunk: a verdict's
+    base must be on it, so a commit cannot name it (judge.on_trunk); it is the operator's, in morphogen.local.yaml."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_trunk(cls, data):
+        if isinstance(data, dict) and "trunk" in data:
+            raise ValueError("trunk is the operator's, not the catalog's: set it in morphogen.local.yaml (default "
+                             "main), since a commit that named the trunk could name its own rules")
+        return data
+
     sandbox: Literal["auto", "podman", "docker", "none"] | None = None
     sandbox_image: str | None = None
     budget: Budget | None = None

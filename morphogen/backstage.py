@@ -36,7 +36,7 @@ import yaml
 
 CELL_KINDS = ("component", "system", "domain", "airesource")
 ROOT = "catalog-info.yaml"
-SETTINGS = ("trunk", "sandbox", "sandbox_image", "budget", "autonomy", "defaults")   # on the System only
+SETTINGS = ("sandbox", "sandbox_image", "budget", "autonomy", "defaults")   # on the System only (the trunk is the operator's)
 
 
 class CatalogError(ValueError):
@@ -224,7 +224,7 @@ def to_cells(entities: list[dict]) -> tuple[dict, dict, dict[str, str], dict]:
             blocks[me] = rules
     if len(settings_from) > 1:
         raise CatalogError("more than one System carries the project's settings: " + "; ".join(settings_from)
-                           + ". Put trunk, sandbox, budget, autonomy and defaults on one System")
+                           + ". Put sandbox, budget, autonomy and defaults on one System")
     # The System's defaults: cell fields every cell with rules of its own in that System inherits unless it sets its
     # own (a field set to null is its own: it opts out), the System itself too when it has rules of its own.
     holder = settings_from[0].split(" ")[0] if settings_from else None

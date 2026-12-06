@@ -161,19 +161,25 @@ class Mapping(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_the_system_carries_the_settings(self):
-        p = load({ROOT: [entity("System", "app", {}, {"trunk": "trunk", "sandbox": "podman",
+        p = load({ROOT: [entity("System", "app", {}, {"sandbox": "podman",
                                                       "sandbox_image": "python:3.13-slim",
                                                       "budget": {"trials_per_day": 3},
                                                       "autonomy": {"experimental": "merge"}}),
                          entity("Component", "a", {"system": "app", "lifecycle": "experimental"})]})
-        self.assertEqual(p.settings["trunk"], "trunk")
+        self.assertNotIn("trunk", p.settings)
         self.assertEqual(p.settings["budget"], {"trials_per_day": 3})
         self.assertEqual(p.gate("a", True)["decision"], "merge")
         self.assertEqual(p.gate("a", False)["decision"], "none")
 
+    def test_the_trunk_is_not_the_catalogs(self):
+        # a verdict's base must be on the trunk, so a commit that named the trunk could name its own rules
+        with self.assertRaises(ProjectError) as e:
+            load({ROOT: [entity("System", "app", {}, {"trunk": "mine"})]})
+        self.assertIn("morphogen.local.yaml", str(e.exception))
+
     def test_more_than_one_system_with_settings_is_refused(self):
         with self.assertRaises(ProjectError) as e:
-            load({ROOT: [entity("System", "one", {}, {"sandbox": "none"}), entity("System", "two", {}, {"trunk": "x"})]})
+            load({ROOT: [entity("System", "one", {}, {"sandbox": "none"}), entity("System", "two", {}, {"sandbox_image": "x"})]})
         self.assertIn("more than one System", str(e.exception))
         p = load({ROOT: [entity("System", "one", {}, {"sandbox": "none"}), entity("System", "two", {}, {"tests": "true"})]})
         self.assertEqual(p.settings, {"sandbox": "none"})        # a System with only cell rules carries no settings
