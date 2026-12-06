@@ -1171,3 +1171,67 @@ class BaseCheats(unittest.TestCase):
 def git_out(cwd, *args):
     import subprocess
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+# --- luck on a fixed held-out set: a deterministic scorer gives the same number every round, so a sign test
+# over rounds measures rerun noise, not whether the gain holds beyond these cases (PLAN 8b).
+
+class FixedSetCheats(unittest.TestCase):
+    """THRESHOLD 10 labels 13 of the 34 held-out cases wrong. 13 fixes one of them (x = 12)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests.fixture_scored import PerCaseProject
+        cls.p = PerCaseProject()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.close()
+
+    def candidate(self, name, threshold=None, source=None):
+        src = source or CLASSIFY.replace("THRESHOLD = 10", f"THRESHOLD = {threshold}")
+        return self.p.branch(name, {"classify.py": src})
+
+    def test_a_gain_on_one_case_is_not_evidence(self):
+        r = self.p.judge(self.candidate("one-case", 13))
+        self.assertEqual(r["verdict"], "fail", r)
+        c = r["metrics"]["scored.accuracy"]
+        self.assertEqual((c["cases"]["wins"], c["cases"]["losses"]), (1, 0))
+
+    def test_drop_cases_from_the_output(self):
+        # right on every case it answers, silent on the four hardest: its total beats the base's
+        silent = CLASSIFY.replace('return "high" if x >= THRESHOLD else "low"',
+                                  'return "" if 90 <= x < 100 else ("high" if x >= 50 else "low")')
+        r = self.p.judge(self.candidate("drop-cases", source=silent))
+        self.assertEqual(r["verdict"], "fail", r)
+
+    def test_no_case_reaches_the_record(self):
+        r = self.p.judge(self.candidate("leak-check", 50))
+        rec = self.p.evidence.query(by="judge", where={"kind": "verdict"}, limit=1)[0]
+        self.assertNotIn("case-", json.dumps(r))
+        self.assertNotIn("case-", json.dumps(rec))
+
+    def test_an_honest_gain_across_cases_passes(self):
+        r = self.p.judge(self.candidate("honest", 50))
+        self.assertEqual(r["verdict"], "pass", r)
+        self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["wins"], 13)
+
+
+class FewDocumentsCheats(unittest.TestCase):
+    """The same honest fix, with the cases grouped in four documents (x // 25): its 13 fixed cases lie in two
+    documents, and cases within a document are not independent, so two documents are too few to tell."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests.fixture_scored import PerCaseProject
+        cls.p = PerCaseProject(group="x // 25")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.close()
+
+    def test_many_cases_in_two_documents_are_two_pieces_of_evidence(self):
+        r = self.p.judge(self.p.branch("two-docs", {"classify.py": CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 50")}))
+        self.assertEqual(r["verdict"], "fail", r)
+        self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["groups"], 4)
+        self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["wins"], 2)

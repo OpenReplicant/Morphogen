@@ -202,7 +202,13 @@ a rule file.
   Verdicts score against `private`; probes, and so every optimizer, against `search`. A scorer
   should also print `cases_seen` (the cases it found in the run's output) and `cases_expected` (the
   answers it holds) beside its metrics: when they differ the judge refuses a candidate's run, and
-  refuses to judge at all when the base's run is the short one. A workload whose last line of output
+  refuses to judge at all when the base's run is the short one. A scorer on a fixed held-out set
+  should also print its result per case, `"per_case": {"doc7#12": {"group": "doc7", "accuracy": 1}, ...}`:
+  the judge then compares base and candidate case by case, sums within each group (the document a case
+  came from, since its cases are not independent; a case without a group is its own), and runs the sign
+  test across groups. Without it, a deterministic score is the same every round, and a test over rounds
+  says nothing about the held-out cases. Both sides must be scored on the same cases, and no case or its
+  value is written to a verdict or the evidence log. A workload whose last line of output
   is a JSON line loses that line (it is kept as what the run reports about itself, not passed to the
   scorer), so end the workload on a closing line. Data the
   workload reads but that cannot be committed (a licence, its size) is named the same way as
@@ -518,7 +524,9 @@ the answers on disk. The trade-off is open (see "Limits").
   changed, or a setting made unreadable refuses the candidate. Every verdict records each
   setting's base and candidate values.
 - **Luck is not progress.** Paired rounds in alternating order; the median (or mean) paired gain
-  must clear the bar, and a sign test must reject luck at p ≤ 0.01. Identical code passed 0 of 12
+  must clear the bar, and a sign test must reject luck at p ≤ 0.01: across groups of held-out cases when
+  the scorer prints them per case, otherwise across rounds (which, on a fixed set scored the same way
+  every round, measures only rerun noise). Identical code passed 0 of 12
   times (A/A, 2026-11-05).
 - **Neighbours and the whole are protected.** The tests of every interface the cell's scope
   touches must pass, and the system guard must hold.
