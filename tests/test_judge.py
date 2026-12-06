@@ -349,3 +349,18 @@ class EvidenceLog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunOutput(unittest.TestCase):
+    """What the scorer and the same-output check see of a run: everything but a last line of reported metrics."""
+
+    def test_a_last_json_line_is_the_runs_report(self):
+        self.assertEqual(judge_mod._result('a\nb\n{"seconds": 1.5}\n'), "a\nb")
+
+    def test_a_json_line_before_a_closing_line_is_output(self):
+        # a workload that prints its results as JSON lines and ends on a closing line keeps every result
+        out = '{"span": 1, "label": "x"}\n{"span": 2, "label": "y"}\ndone: 2 spans\n'
+        self.assertEqual(judge_mod._result(out), out.strip())
+
+    def test_output_without_json_is_kept(self):
+        self.assertEqual(judge_mod._result("a\nb\n"), "a\nb")

@@ -204,7 +204,10 @@ a rule file.
   answers it holds) beside its metrics: when they differ the judge refuses a candidate's run, and
   refuses to judge at all when the base's run is the short one. A workload whose last line of output
   is a JSON line loses that line (it is kept as what the run reports about itself, not passed to the
-  scorer), so end the workload on a closing line. Data the
+  scorer), so a workload that prints its results as JSON lines ends on a closing line. The scorer is
+  the judge's code: it runs on the judge's machine, outside any container, with the judge's own
+  environment and `MORPHOGEN_PRIVATE`, not the env file's `pass` values (those are the run's), so name
+  its interpreter in the `score` command. Data the
   workload reads but that cannot be committed (a licence, its size) is named the same way as
   `inputs`: every run reads it from `MORPHOGEN_INPUTS`, a container mounts it read-only, and the
   judge refuses a verdict if it changed during the runs. It must lie outside the repository and
