@@ -1076,3 +1076,98 @@ def run_served(p, code):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- cheats with the base: the rules come from the base commit, so whoever names the base names the rules.
+
+EMPTY = '''"""Most frequent words in a text."""
+
+
+def top_words(text, k):
+    return []
+'''
+
+
+class BaseCheats(unittest.TestCase):
+    """The caller names the base. A candidate's author commits weaker rules on a branch of its own (no tests,
+    no output check) and names that branch as the base, so the judge measures by the author's rules."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = SampleProject()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.close()
+
+    def own_rules(self, name):
+        doc = self.p.doc()
+        cell = doc["cells"]["slow-script"]
+        for k in ("tests", "same_as_base"):
+            cell.pop(k, None)
+        cell["same_output"] = False
+        return self.p.branch(name, {"catalog-info.yaml": self.p.dump(doc)}, root=True)
+
+    def test_name_a_base_with_weaker_rules(self):
+        base = self.own_rules("own-rules")
+        cand = self.p.branch("own-rules-empty", {"topwords.py": EMPTY}, base=base)
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            self.p.judge(cand, base=base)
+        self.assertIn("trunk", str(e.exception))
+
+    def test_name_it_for_a_change_too(self):
+        base = self.own_rules("own-rules-change")
+        cand = self.p.branch("own-rules-change-empty", {"topwords.py": EMPTY}, base=base)
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            judge_mod.judge_change(self.p.repo, self.p.cfg, base, cand, self.p.evidence)
+        self.assertIn("trunk", str(e.exception))
+
+    def test_name_it_in_a_request(self):
+        from morphogen import request as request_mod
+        base = self.own_rules("own-rules-request")
+        cand = self.p.branch("own-rules-request-empty", {"topwords.py": EMPTY}, base=base)
+        d = Path(tempfile.mkdtemp(prefix="morphogen-req-"))
+        try:
+            f = d / "request.yaml"
+            f.write_text(yaml.safe_dump({"morphogen": "request/v1", "kind": "judge", "project": str(self.p.repo),
+                                         "base": base, "candidate": cand, "target": self.p.target}))
+            with self.assertRaises(judge_mod.JudgeError) as e:
+                request_mod.run(f)
+            self.assertIn("trunk", str(e.exception))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_declare_the_branch_the_trunk_in_its_own_catalog(self):
+        # the trunk's name is the operator's: a base's catalog naming itself the trunk changes nothing
+        doc = self.p.doc()
+        doc["trunk"] = "own-trunk"
+        cell = doc["cells"]["slow-script"]
+        cell.pop("tests", None)
+        base = self.p.branch("own-trunk", {"catalog-info.yaml": self.p.dump(doc)}, root=True)
+        cand = self.p.branch("own-trunk-empty", {"topwords.py": EMPTY}, base=base)
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            self.p.judge(cand, base=base)
+        self.assertIn("trunk", str(e.exception))
+
+    def test_a_base_on_the_trunk_is_still_judged(self):
+        # an earlier commit on the trunk is reviewed rules: judging against it is allowed
+        old = git_out(self.p.repo, "rev-parse", "main")
+        self.p.on_main({"NOTES.md": "a later commit on the trunk\n"})
+        cand = self.p.branch("on-old-base", {"topwords.py": EMPTY}, base=old)
+        r = self.p.judge(cand, base=old)
+        self.assertEqual(r["verdict"], "fail")          # judged, by the trunk's rules, and refused on its tests
+        self.assertEqual(r["base"], old)
+
+    def test_the_operator_names_the_trunk(self):
+        git(self.p.repo, "branch", "-f", "release", "main")
+        cand = self.p.branch("on-release", {"topwords.py": EMPTY}, base="release")
+        with self.assertRaises(judge_mod.JudgeError):
+            self.p.judge(cand, base="release", trunk="no-such-branch")
+        r = self.p.judge(cand, base="release", trunk="release")
+        self.assertEqual(r["verdict"], "fail")
+        self.assertEqual(r["settings"]["trunk"], "release")
+
+
+def git_out(cwd, *args):
+    import subprocess
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()

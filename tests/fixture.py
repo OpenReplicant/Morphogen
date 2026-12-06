@@ -146,8 +146,11 @@ class Project:
         git(self.repo, "commit", "-q", "-m", "base: " + ", ".join(sorted(files or {}) or [FILE]))
         self.cfg = load_config(self.repo)
 
-    def judge(self, candidate, labels=None, target=None, base="main"):
-        return judge_mod.judge(self.repo, self.cfg, target or self.target, base, candidate, self.evidence, labels)
+    def judge(self, candidate, labels=None, target=None, base="main", trunk=None):
+        """`trunk` names the operator's trunk for this verdict (morphogen.local.yaml's `trunk`): a test whose
+        rules sit on a branch makes that branch the trunk, since the judge takes a verdict only against it."""
+        return judge_mod.judge(self.repo, with_trunk(self.cfg, trunk), target or self.target, base, candidate,
+                               self.evidence, labels)
 
     def judge_cell(self, candidate, cell=None):
         return self.judge(candidate, target=f"cell:{cell or self.cell}")
@@ -161,6 +164,16 @@ class Project:
 
     def close(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def with_trunk(cfg: dict, trunk: str | None) -> dict:
+    """`cfg` with the operator's `trunk` set, as morphogen.local.yaml would set it."""
+    if trunk is None:
+        return cfg
+    out = copy.deepcopy(cfg)
+    out["trunk"] = trunk
+    out["local"]["settings"]["trunk"] = trunk
+    return out
 
 
 SampleProject = Project

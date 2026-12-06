@@ -134,7 +134,8 @@ def judge(target: str, candidate: str, base: str = "main", labels: dict | None =
     """Score a candidate commit against the base by the base's rules (its catalog; default deny).
     With target `cell:NAME`, the candidate must also pass the tests of every interface the cell's scope
     touches, from the base's structure. The verdict is measured evidence. `labels` (optimizer,
-    approach) are recorded, never decide."""
+    approach) are recorded, never decide. `base` must be the trunk or a commit on it (the operator's
+    `trunk`, default main): the rules come from the base."""
     root, cfg = _ctx()
     tgt, cell = _target(target)
     return judge_mod.judge(root, cfg, tgt, base, candidate, Evidence.for_project(root), labels, cell=cell)
@@ -145,7 +146,8 @@ def judge(target: str, candidate: str, base: str = "main", labels: dict | None =
 def judge_change(candidate: str, base: str = "main") -> dict:
     """Judge a change that claims no improvement, by the base's rules: the cells it belongs to come from
     the files it changes; it passes when every file belongs to a cell that may change it and the tests of
-    every interface those cells touch, and their own tests, pass on the candidate. Recorded as a verdict."""
+    every interface those cells touch, and their own tests, pass on the candidate. Recorded as a verdict.
+    `base` must be the trunk or a commit on it."""
     root, cfg = _ctx()
     return judge_mod.judge_change(root, cfg, base, candidate, Evidence.for_project(root))
 
