@@ -1,7 +1,7 @@
 """Where a project stands, and the next step: what `morphogen status` reports.
 
-It reads; it never writes. The judge reads the rules from the base commit (the trunk, `main` by
-default), so status compares the trunk with the working tree: a cell counts once it is on the trunk.
+It reads; it never writes. The judge reads the rules from the base commit (the trunk: `main`, or morphogen.local.yaml's
+`trunk`), so status compares the trunk with the working tree: a cell counts once it is on the trunk.
 Each cell on the trunk is checked with the judge's own checks, so status and the judge agree on what
 is ready. The next step follows the map skill's order: one cell first, measured, then improved.
 """

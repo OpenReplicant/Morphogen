@@ -1,6 +1,6 @@
 """The documents people write and git versions, and the one way they are read.
 
-The project's settings (trunk, sandbox, budget: `spec.morphogen` on its System, see project.py), and the target spec a cell compiles to (how
+The project's settings (sandbox, budget: `spec.morphogen` on its System, see project.py; the trunk is morphogen.local.yaml's), and the target spec a cell compiles to (how
 the judge scores it; see project.py for the cell format the operator writes). Each has a schema;
 `load` reads a file, checks it and returns plain data, or raises DocumentError naming the file and
 every problem. Schemas check structure and types; what a value means is checked where it is used,

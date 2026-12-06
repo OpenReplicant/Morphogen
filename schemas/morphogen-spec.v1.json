@@ -217,10 +217,6 @@
       "description": "On the System entity: the judge's settings (SystemRules in morphogen/project.py), read from the base commit, and `defaults`: cell fields every cell with rules of its own in this System inherits unless it sets its own (the System too, when it has cell rules of its own). `autonomy`, `sandbox` and `budget` can be overridden by the operator's uncommitted morphogen.local.yaml where documents.py says so.",
       "type": "object",
       "properties": {
-        "trunk": {
-          "type": "string",
-          "default": "main"
-        },
         "sandbox": {
           "enum": [
             "auto",
