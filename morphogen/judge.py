@@ -280,6 +280,28 @@ def _reported(out: str) -> dict[str, float]:
     return {}
 
 
+def _per_case(out: str) -> dict[str, dict] | None:
+    """The scorer's result per case, when its last JSON line has `per_case`: {id: {"group": g, metric: value}}.
+    Returns {id: {"group": str, "values": {metric: float}}}, or None. A case without a group is its own group."""
+    for line in reversed(out.strip().splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            raw = json.loads(line).get("per_case")
+        except (ValueError, AttributeError):
+            return None
+        if raw is None:
+            return None
+        if not isinstance(raw, dict) or not all(isinstance(v, dict) for v in raw.values()):
+            raise JudgeError("the scorer's per_case must map each case id to an object of numbers (and a group)")
+        return {str(k): {"group": str(v.get("group", k)),
+                         "values": {m: float(x) for m, x in v.items()
+                                    if m != "group" and isinstance(x, (int, float)) and not isinstance(x, bool)}}
+                for k, v in raw.items()}
+    return None
+
+
 def _observe(spec: dict, observer_dir: Path, cfg: dict, env: dict, timeout: int) -> dict[str, float]:
     """Run the cell's observer after a workload run and return its metrics as observed.*.
 
@@ -296,15 +318,16 @@ def _observe(spec: dict, observer_dir: Path, cfg: dict, env: dict, timeout: int)
     return {f"observed.{k}": v for k, v in _reported(r.out).items()}
 
 
-def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int) -> dict[str, float]:
-    """Score one timed run's output outside the candidate, as scored.*.
+def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int) -> tuple[dict[str, float], dict | None]:
+    """Score one timed run's output outside the candidate, as scored.*, with its result per case when the scorer
+    prints one (`per_case`, see _per_case).
 
     The scorer comes from the base commit, runs in the base's directory in its own process, and reads
     the run's output on stdin. It runs without a container: it is the judge's code, and it needs the
     private directory (MORPHOGEN_PRIVATE), which no candidate run is given."""
     sc = (spec.get("measure") or {}).get("score") or {}
     if not sc.get("run"):
-        return {}
+        return {}, None
     env = dict(env)
     if sc.get("private"):
         env["MORPHOGEN_PRIVATE"] = sc["private"]
@@ -318,7 +341,7 @@ def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int) -
         raise JudgeError("the scorer printed no metrics (one JSON object of numbers on its last line)")
     if len(counts) == 2 and counts["cases_seen"] != counts["cases_expected"]:
         raise ShortRun(f"the scorer saw {counts['cases_seen']:g} of {counts['cases_expected']:g} cases")
-    return scores
+    return scores, _per_case(r.out)
 
 
 def _outside(path: str, repo: Path) -> Path | None:
@@ -568,21 +591,22 @@ def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: P
     repeats = int(m.get("repeats", 10)) if repeats is None else repeats
     max_repeats = int(m.get("max_repeats", 30)) if max_repeats is None else max_repeats
     r = into if into is not None else {}
-    r.update({"seeds": [], "outputs": [], "samples": [{} for _ in dirs], "comparisons": {}})
+    r.update({"seeds": [], "outputs": [], "samples": [{} for _ in dirs], "comparisons": {}, "cases": [{} for _ in dirs]})
 
-    def one(samples):
+    def one(samples, cases=None):
         r["seeds"].append(secrets.randbelow(2**31))
-        _one_round(spec, dirs, cfg, r["seeds"][-1], timeout, samples, scorer_dir, sides, outputs=r["outputs"])
+        _one_round(spec, dirs, cfg, r["seeds"][-1], timeout, samples, scorer_dir, sides, outputs=r["outputs"],
+                   cases=cases)
 
     for _ in range(warmup):
         one([{} for _ in dirs])
     for _ in range(repeats):
-        one(r["samples"])
+        one(r["samples"], r["cases"])
     if metrics_spec is not None and len(dirs) == 2:
-        r["comparisons"], undecided = _compare(metrics_spec, *r["samples"])
+        r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], cases=r["cases"])
         while undecided and len(r["samples"][0].get("wall_seconds", [])) < max_repeats:
-            one(r["samples"])
-            r["comparisons"], undecided = _compare(metrics_spec, *r["samples"])
+            one(r["samples"], r["cases"])
+            r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], cases=r["cases"])
     _check_inputs(spec)
     return r
 
@@ -594,10 +618,14 @@ def _otel(spec: dict) -> OtelObserver | None:
 
 def _one_round(spec: dict, dirs: list[Path], cfg: dict, seed: int, timeout: int,
                samples: list[dict[str, list[float]]], observer_dir: Path | None = None,
-               sides: tuple[str, ...] = ("base", "candidate"), outputs: list | None = None) -> None:
+               sides: tuple[str, ...] = ("base", "candidate"), outputs: list | None = None,
+               cases: list[dict] | None = None) -> None:
     """One run per side. Order alternates between rounds (ABBA) so drift and warm-up hit both.
-    With `outputs`, appends each side's result (stdout without reported metrics) for this round."""
+    With `outputs`, appends each side's result (stdout without reported metrics) for this round. With `cases`,
+    adds each side's result per case (from a scorer that prints `per_case`) to cases[side][id]; both sides of a
+    round must have been scored on the same cases."""
     results = [""] * len(dirs)
+    this_round: list[dict | None] = [None] * len(dirs)
     rnd = len(next(iter(samples[0].values()), []))
     order = list(range(len(dirs)))
     if rnd % 2:
@@ -632,7 +660,7 @@ def _one_round(spec: dict, dirs: list[Path], cfg: dict, seed: int, timeout: int,
             for k, v in observed.items():
                 samples[i].setdefault(f"observed.{k}", []).append(v)
         try:
-            scored = _score(spec, observer_dir or dirs[i], env, results[i], timeout)
+            scored, this_round[i] = _score(spec, observer_dir or dirs[i], env, results[i], timeout)
         except ShortRun as e:
             # A score over part of the cases is not the score: the candidate's own short run is its
             # fault; the base's is the harness's (a workload that loses a case), and nothing is judged.
@@ -645,6 +673,29 @@ def _one_round(spec: dict, dirs: list[Path], cfg: dict, seed: int, timeout: int,
             samples[i].setdefault(k, []).append(v)
     if outputs is not None:
         outputs.append(results)
+    if cases is not None and any(c is not None for c in this_round):
+        _add_cases(cases, this_round, sides)
+
+
+def _add_cases(cases: list[dict], this_round: list[dict | None], sides: tuple[str, ...]) -> None:
+    """Add one round's results per case. The base's cases are the round's; a candidate scored on other cases
+    (some dropped, some added) is the candidate's fault. Ids, never values, would name what differs, and not
+    even ids go into a message: the cases are the held-out set's."""
+    base = this_round[0]
+    if base is None:
+        raise JudgeError("the scorer printed per_case for the candidate's run and not for the base's: fix the scorer")
+    for i, got in enumerate(this_round[1:], start=1):
+        if got is None or set(got) != set(base):
+            missing = len(set(base) - set(got or {}))
+            extra = len(set(got or {}) - set(base))
+            raise CandidateFault(f"the {sides[i] if i < len(sides) else i}'s run was scored on other cases than the "
+                                 f"base's ({missing} missing, {extra} not in the base's): results are compared case "
+                                 "by case")
+    for i, got in enumerate(this_round):
+        for cid, c in got.items():
+            entry = cases[i].setdefault(cid, {"group": base[cid]["group"], "values": {}})
+            for m, v in c["values"].items():
+                entry["values"].setdefault(m, []).append(v)
 
 
 def _gain(b: float, c: float, lower: bool, absolute: bool = False) -> float:
@@ -681,11 +732,42 @@ def _recorded(metrics_spec: dict, bs: dict, cs: dict) -> dict:
             for k in sorted(bs) if k not in metrics_spec and not k.startswith("reported.") and bs[k] and cs.get(k)}
 
 
-def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01) -> tuple[dict, bool]:
+def _across_cases(metric: str, lower: bool, cases: list[dict]) -> dict | None:
+    """The test across cases for a scored metric, when the scorer printed it per case: each case's value averaged
+    over rounds on each side, the differences summed within each group (a document: its cases are not
+    independent), and a sign test across groups. None when there are no cases for this metric. Only counts are
+    returned, never a case or its value: the cases are the held-out set's."""
+    if not metric.startswith("scored.") or not cases or not cases[0]:
+        return None
+    name = metric[len("scored."):]
+    base, cand = cases[0], cases[1]
+    have = [cid for cid in base if name in base[cid]["values"]]
+    if not have:
+        return None
+    if len(have) != len(base):
+        raise JudgeError(f"the scorer's per_case gives {name} for {len(have)} of {len(base)} cases: give it for "
+                         "every case, or for none")
+    groups: dict[str, float] = {}
+    for cid in have:
+        b = statistics.fmean(base[cid]["values"][name])
+        c = statistics.fmean(cand[cid]["values"].get(name) or [b])
+        groups[base[cid]["group"]] = groups.get(base[cid]["group"], 0.0) + ((b - c) if lower else (c - b))
+    eps = 1e-12
+    wins = sum(d > eps for d in groups.values())
+    losses = sum(d < -eps for d in groups.values())
+    return {"cases": len(have), "groups": len(groups), "wins": wins, "losses": losses,
+            "ties": len(groups) - wins - losses, "sign_test_p": round(_sign_p(wins, wins + losses), 6)}
+
+
+def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01,
+             cases: list[dict] | None = None) -> tuple[dict, bool]:
     """Per-metric comparison over paired rounds, and whether more rounds could change the verdict.
 
     Primary metric: passes when the paired gain (median by default, or `aggregate: mean`) clears
     the bar and a sign test says the candidate wins more pairs than luck explains (p <= alpha).
+    When the scorer prints the metric per case (`per_case`), the pairs are the groups of cases, not the
+    rounds (_across_cases): on a fixed held-out set a deterministic score is the same every round, so a test
+    over rounds would only measure rerun noise. More rounds then add no groups, so the comparison is decided.
     Other metrics: fail only when a sign test says they regress beyond their limit.
     Tied pairs say nothing about which side is better and are left out of the sign test. Gains are
     relative to the base by default; `gain: absolute` uses the metric's units (for scores that can be 0).
@@ -701,7 +783,12 @@ def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01) -> tup
         pr = _paired(bs[metric], cs[metric], lower, absolute=ms.get("gain") == "absolute", aggregate=aggregate)
         n = len(pr["gains"])
         untied = sum(g != 0 for g in pr["gains"])
-        if ms.get("primary"):
+        across = _across_cases(metric, lower, cases) if ms.get("primary") else None
+        if across is not None:
+            bar = float(ms.get("min_improvement", 0.05))
+            p = across["sign_test_p"]
+            ok = pr["point"] >= bar and p <= alpha
+        elif ms.get("primary"):
             bar = float(ms.get("min_improvement", 0.05))
             p = _sign_p(sum(g > 0 for g in pr["gains"]), untied)
             ok = pr["point"] >= bar and p <= alpha
@@ -714,7 +801,8 @@ def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01) -> tup
         out[metric] = {"base": statistics.median(bs[metric]), "candidate": statistics.median(cs[metric]),
                        "gain": round(pr["point"], 4), "ci95": [round(x, 4) for x in pr["ci95"]],
                        "sign_test_p": round(p, 5), "ok": ok, "primary": bool(ms.get("primary")), "runs": n,
-                       "tied": n - untied, "gain_kind": ms.get("gain", "relative")}
+                       "tied": n - untied, "gain_kind": ms.get("gain", "relative"),
+                       **({"cases": across} if across is not None else {})}
     return out, undecided
 
 
@@ -1109,7 +1197,12 @@ def judge(root: Path, cfg: dict, target: str, base: str, candidate: str, evidenc
         reasons.append(f"{timed_mismatches} of {len(outputs)} timed runs gave different output from the base "
                        "on the same input")
     for metric, c in comparisons.items():
-        if not c["ok"]:
+        if not c["ok"] and c.get("cases"):
+            k = c["cases"]
+            reasons.append(f"{metric}: gain {c['gain']:+.1%}, better in {k['wins']} and worse in {k['losses']} of "
+                           f"{k['groups']} groups of cases (sign test across groups p={k['sign_test_p']}): does not "
+                           "meet the bar")
+        elif not c["ok"]:
             reasons.append(f"{metric}: gain {c['gain']:+.1%} (95% interval {c['ci95'][0]:+.1%} to "
                            f"{c['ci95'][1]:+.1%}, sign test p={c['sign_test_p']}) does not meet the bar")
     notes = []

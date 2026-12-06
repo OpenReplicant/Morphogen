@@ -230,3 +230,31 @@ class TextProject(Project):
     def close(self):
         shutil.rmtree(self.private_dir, ignore_errors=True)
         super().close()
+
+
+# --- the classifier's scorer printing a result per case (PLAN 8b): `per_case` beside the totals, each case
+# with its group (the document it came from). GROUP is an expression in x, the case's input.
+
+PER_CASE_SCORE = '''"""The scorer, per case: accuracy overall and for each case, with the case's group."""
+import json, os, sys
+
+gold = json.load(open(os.path.join(os.environ["MORPHOGEN_PRIVATE"], "gold.json")))
+inputs = json.load(open("inputs.json"))
+got = sys.stdin.read().split()
+cases = {f"case-{x}": {"group": str(GROUP), "accuracy": int(g == y)} for x, g, y in zip(inputs, gold, got)}
+print(json.dumps({"accuracy": sum(c["accuracy"] for c in cases.values()) / len(gold), "per_case": cases}))
+'''
+
+
+def per_case_score(group: str = "x") -> str:
+    return PER_CASE_SCORE.replace("GROUP", group)
+
+
+class PerCaseProject(ScoredProject):
+    """The classifier with a per-case scorer and a small bar (0.02 accuracy, one case is 0.029), so that only
+    the test across cases stands between a one-case gain and a pass."""
+
+    def __init__(self, group: str = "x"):
+        cell = copy.deepcopy(CLASSIFY_CELL)
+        cell["better"] = {"accuracy": {"higher": True, "min": 0.02, "gain": "absolute", "aggregate": "mean"}}
+        super().__init__(cells={"classify": cell}, files={"score.py": per_case_score(group)})
