@@ -155,7 +155,7 @@ def load_config(root: Path) -> dict:
     return cfg
 
 
-LOCAL_SETTINGS = ("sandbox", "sandbox_image", "budget")
+LOCAL_SETTINGS = ("sandbox", "sandbox_image", "budget", "trunk")   # trunk: what judge.on_trunk checks a base against
 LOCAL_SERVED = ("env", "services", "gateway")   # what runs are given beyond their tree (serve.py); only ever the operator's
 JUDGE_SETTINGS = ("trunk", "sandbox", "sandbox_image", "budget")
 

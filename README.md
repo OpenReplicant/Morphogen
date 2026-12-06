@@ -208,7 +208,8 @@ a rule file.
   workload reads but that cannot be committed (a licence, its size) is named the same way as
   `inputs`: every run reads it from `MORPHOGEN_INPUTS`, a container mounts it read-only, and the
   judge refuses a verdict if it changed during the runs. It must lie outside the repository and
-  away from the answers. The local file may also set `sandbox` and `budget`.
+  away from the answers. The local file may also set `sandbox`, `budget` and `trunk` (the branch a
+  verdict's base must be on; default `main`).
 - **Services and settings a run needs** (a database, values from an env file) are the operator's too,
   named in the same file:
   `env: {file: /outside/run.env, pass: [DATABASE_URL], public: [DB_PORT]}` and
@@ -501,6 +502,14 @@ the answers on disk. The trade-off is open (see "Limits").
   out is the gateway; a call around it has nowhere to go, and a call with a key of the candidate's own is
   the gateway's to refuse. Each run's calls, tokens and cost come from the operator's meter reading the
   gateway's record; the key the meter gives a run is scanned for in its output like any secret.
+- **The base is on the trunk.** The rules come from the base, so whoever names the base would name the
+  rules: an author could commit weaker ones on a branch and name it. A verdict (`judge`, `change`, and
+  `tune`'s) is taken only against the trunk's tip or a commit on it. The trunk's name is the operator's:
+  `trunk` in `morphogen.local.yaml` or a request's `local`, default `main`, never a commit's catalog or the
+  working copy. `morphogen pr` makes the pull request's base the trunk. Probes and measurements, which
+  decide nothing, take any base. This holds against a caller that names a base, not against one that can
+  edit the operator's files or move the trunk itself; for that, the judge belongs to another user (intake)
+  or to GitHub.
 - **The judge's own settings are the base's too.** The sandbox, its image and the budget come from
   the catalog's settings as committed on the base, with only the operator's `morphogen.local.yaml` (or a
   request's `local`) over them, never from the working copy; each verdict records them and where each

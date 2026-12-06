@@ -57,7 +57,7 @@ class JudgeOnSample(unittest.TestCase):
         doc["cells"]["slow-script"]["better"] = {"wall_seconds": {"lower": True, "gain": "huge"}}
         cand = self.p.branch("malformed-base", {"catalog-info.yaml": self.p.dump(doc)}, root=True)
         with self.assertRaises(judge_mod.JudgeError):
-            self.p.judge("main", base=cand)
+            self.p.judge("main", base=cand, trunk=cand)
 
 
 class Parameters(unittest.TestCase):
@@ -212,7 +212,7 @@ class CellGate(unittest.TestCase):
         cand = self.p.branch_files("cell-params-cand", {"targets/classify/classify.py":
                                                         CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 50") + "MARGIN = 1\n"},
                                    base=base)
-        r = self.p.judge(cand, base=base)
+        r = self.p.judge(cand, base=base, trunk=base)
         self.assertEqual(r["parameters"]["classify.MARGIN"], {"owner": "agent", "base": 0, "candidate": 1})
         self.assertEqual(sorted(r["parameters"]), ["classify.MARGIN", "classify.THRESHOLD"])
 
@@ -249,7 +249,7 @@ class SystemGuard(unittest.TestCase):
         doc["cells"]["fast"]["guard"] = False
         base = self.p.branch_root("no-guard-base", {"catalog-info.yaml": self.p.dump(doc)})
         cand = self.p.branch_root("faster-3", {"targets/system/compute.py": self.FASTER}, base=base)
-        self.assertIsNone(self.p.judge(cand, base=base)["system"])
+        self.assertIsNone(self.p.judge(cand, base=base, trunk=base)["system"])
 
 
 class Tune(unittest.TestCase):

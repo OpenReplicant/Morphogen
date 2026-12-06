@@ -6,6 +6,9 @@ What makes it hard to fool:
   names; each cell's workload, scorer and tests are `spec.morphogen` on its entity), and every file a
   cell's `change` does not name. Default deny: a candidate that changes anything else is refused
   before anything runs, so it cannot change how it is scored.
+- So a verdict is taken only against the trunk or a commit on it (`on_trunk`): whoever names the base
+  would otherwise name the rules. The trunk's name is the operator's (morphogen.local.yaml's `trunk`,
+  or a request's `local`, default `main`), never read from a commit or the working copy.
 - Time and memory are measured from outside the measured process, by a
   wrapper that waits for it and reads the operating system's resource usage.
   Numbers the measured code prints are recorded as "reported" and can never
@@ -109,6 +112,25 @@ def repo_root(root: Path) -> Path:
 
 def resolve(repo: Path, ref: str) -> str:
     return _git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
+
+
+def on_trunk(repo: Path, cfg: dict, base_sha: str) -> str:
+    """The trunk's name, when `base_sha` is its tip or a commit on it; otherwise JudgeError. The rules come from
+    the base, so a base off the trunk would be rules nobody reviewed: an author's branch with its tests removed
+    or its bar lowered. The name is the operator's (`cfg["local"]`: morphogen.local.yaml or a request's `local`),
+    never the base's catalog or the working copy's, which an author can write."""
+    trunk = str(((cfg.get("local") or {}).get("settings") or {}).get("trunk") or "main")
+    try:
+        tip = resolve(repo, trunk)
+    except JudgeError:
+        raise JudgeError(f"the trunk {trunk!r} is not a commit in this repository; the judge takes a verdict only "
+                         "against the trunk, so name it as `trunk` in morphogen.local.yaml (or a request's "
+                         "`local`)") from None
+    if base_sha != tip and subprocess.run(["git", "merge-base", "--is-ancestor", base_sha, tip], cwd=repo,
+                                          capture_output=True).returncode != 0:
+        raise JudgeError(f"the base {base_sha[:12]} is not on the trunk {trunk!r} ({tip[:12]}): the rules come from "
+                         "the base, so a verdict is taken only against the trunk or a commit on it")
+    return trunk
 
 
 @contextmanager
@@ -905,6 +927,7 @@ def judge_change(root: Path, cfg: dict, base: str, candidate: str, evidence, tim
     them), with the cells' own tests, pass on the candidate. Recorded as a verdict on the change."""
     repo = repo_root(root)
     base_sha, cand_sha = resolve(repo, base), resolve(repo, candidate)
+    on_trunk(repo, cfg, base_sha)
     cfg = rules_config(repo, base_sha, cfg)
     serve.prepare(cfg, repo)
     with worktrees(repo, [base_sha, cand_sha]) as (btree, ctree):
@@ -991,6 +1014,7 @@ def judge(root: Path, cfg: dict, target: str, base: str, candidate: str, evidenc
     `labels` (optimizer, member, values, approach) are recorded with the verdict and never affect it."""
     repo = repo_root(root)
     base_sha, cand_sha = resolve(repo, base), resolve(repo, candidate)
+    on_trunk(repo, cfg, base_sha)
     cfg = rules_config(repo, base_sha, cfg)
     serve.prepare(cfg, repo)
     limit = int((cfg.get("budget") or {}).get("trials_per_day", 0) or 0)
