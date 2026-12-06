@@ -35,6 +35,63 @@ default distribution (a configured harness, the kernel's modules and a default s
 like any user. **A planned consumer of the judge:** MetaSoar's System 1 skills convention (MetaSoar pull request #11:
 policies, observers and cases in a skill folder, each a Morphogen cell).
 
+## Phase 8: three roles, solid enough to dogfood and release (2026-12-06)
+
+The roles are in BRIEF.md ("Three roles, two boundaries"). This phase makes the judge hold on fixed
+held-out sets, gives the improver and the adversary their own surfaces, and makes Morphogen easy to set up in
+another project. Each item is one pull request; judge items start with their cheats in the red team and end
+with the suite passing locally and in Podman, plus an A/A check where the statistics change.
+
+**The judge**
+- **8a. The base is on the trunk** (#117). A verdict is taken only against the trunk or a commit on it; the
+  trunk's name is the operator's. Then one place names the trunk: `morphogen.local.yaml` (default `main`),
+  and the System's `trunk` setting is removed, so `status`, probes and verdicts agree.
+- **8b. Verdicts across cases.** A scorer may print a result per case (an id, a group such as the document, a
+  value per metric) beside its totals. The judge then averages each case over rounds, sums within groups, and
+  runs the sign test across groups; rounds stay for timing noise. Per-case values from the private set never
+  reach the evidence log or the verdict an author sees: only groups, wins, losses, ties, p and the gain.
+  Red team first: a candidate that drops or adds cases; ids that differ between sides; a leak of per-case
+  values.
+- **8c. A verdict budget per held-out set.** The set's identity is the digest of its sorted (id, label) pairs.
+  The operator sets `verdicts` and `alpha` beside `private` in `morphogen.local.yaml`; each verdict that ran the
+  scorer on the set gets `alpha / verdicts` (refusals before anything runs do not count); a spent set is
+  refused with "fresh data needed". Each verdict records the set, its count and the alpha it used.
+- **8d. Shown no worse.** A constraint (`max_regression`) can require that the candidate is shown no worse
+  than the limit across cases, not only that a regression was not detected.
+- **8e. What a candidate runs from its own tree.** `tests` and `run` execute in the candidate's checkout, so a
+  `change` that covers them lets a candidate rewrite them. Refuse such a cell on the base (as a structure
+  error), with an explicit opt-in for cells whose workload is the thing being changed.
+
+**The boundary, easy to set up**
+- **8f. `morphogen intake` as the default way to judge.** A setup guide and a `morphogen intake doctor`
+  that checks the judge's user, the sudoers rule, the clone, the private store, rootless Podman and the
+  gateway under that user. Creating users stays the operator's (it needs root).
+
+**The improver**
+- **8g. The drop-in loop.** `morphogen improve cell:NAME`: optimizers limited to the cell's approved list
+  (`optimizers:` on the cell, from the base), probes on the `search` set, one verdict on the best through the
+  judge (intake when set up), a proposal with its evidence. `prior_from_evidence` is recorded in the tune
+  record when used.
+
+**The adversary**
+- **8h. Proposals.** A queue the adversary writes and the judge never reads: a cheat (as a red-team test), a
+  test of the intent (for the mapper or operator), a case set (for the held-out store). `morphogen proposals`
+  lists them; adopting one is a person's commit or `intake` command.
+- **8i. The adversary agent and skill.** Reads candidate diffs and the judge's red team, researches known
+  attacks, writes proposals. First target: Morphogen's own judge.
+- **8j. Fresh held-out cases.** Generated cases with labels checked by construction or by a person, stored
+  on the judge's side, start a new budget when a set is spent (8c).
+
+**Dogfood and release**
+- **8k. A quickstart that is tested.** A fresh repository, one cell, one judged change, run in CI from the
+  README's own commands.
+- **8l. Dogfood.** The first outside cells: the harness's System 1 cell (generated BabyAI seeds, usable after
+  8a), then mapkit's replay cell (fixed sets, after 8b and 8c), each through intake or GitHub.
+- **8m. Prove it, then release.** 7e's comparison on a cell where the improver edits code or text, scored on a
+  final set no arm has touched; then 7f, the changelog and the tag.
+
+Order: 8a, 8b, 8c, 8e, 8f, 8g, 8k, then 8l in parallel with 8d and 8h to 8j, then 8m.
+
 Morphogen keeps the part nothing else provides: a judge the improver cannot edit, the "still
 works" gate, the system guard and the evidence log. Everything else is a source it reads or a slot
 it fills:
