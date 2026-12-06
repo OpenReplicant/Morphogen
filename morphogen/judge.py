@@ -260,12 +260,11 @@ def _timed(cmd: str, cwd: Path, cfg: dict, env: dict, timeout: int, inputs: str 
 
 
 def _result(out: str) -> str:
-    """What a measured run produced, without the line of reported metrics (timings vary run to run)."""
+    """What a measured run produced, without its line of reported metrics (timings vary run to run): the last
+    line, when it is a JSON object. A JSON line followed by a closing line is output, and stays."""
     lines = out.strip().splitlines()
-    for i in range(len(lines) - 1, -1, -1):
-        if lines[i].strip().startswith("{"):
-            del lines[i]
-            break
+    if lines and lines[-1].strip().startswith("{"):
+        del lines[-1]
     return "\n".join(line.rstrip() for line in lines).strip()
 
 
