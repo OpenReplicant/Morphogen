@@ -1,0 +1,21 @@
+# Morphogen's own catalog: the dogfood cell its GitHub judge (.github/workflows/morphogen.yml) judges pull requests
+# by. The toy and its held-out cases are in dogfood/ (README there); the answers are in a private repository and
+# reach only the base's scorer. The judge's own code is not a cell: a pull request that touches it is refused by
+# the workflow's protected paths and merged by a person, on the `tests` workflow's checks.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: topwords
+  description: The dogfood toy, the k most frequent words of a text.
+spec:
+  type: library
+  lifecycle: experimental
+  owner: user:default/openreplicant
+  morphogen:
+    dir: dogfood
+    change: dogfood/topwords/core.py
+    run: python bench.py
+    score: python score.py
+    better: {accuracy: {higher: true, min: 0.02, gain: absolute, aggregate: mean}}
+    tests: python -m unittest -q test_topwords
+    rounds: {warmup: 0, repeats: 2, max_repeats: 2}
