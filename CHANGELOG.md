@@ -1,13 +1,31 @@
 # Changelog
 
-## 0.10.0 (draft, not tagged)
+## 0.10.0 (2026-12-06)
 
-The first public release of rebuild 7: the judge, the kit around it, and the GitHub judge that reads the catalog.
+The first public release of rebuild 7: the judge, the loop around it, and the GitHub judge that reads the catalog.
 
 **The judge.** Scores a candidate commit against a base by the base's rules: measurement outside the candidate,
 paired rounds with a sign test (A/A: identical code passed 0 of 12), held-out answers given only to the base's
 scorer, default deny on what a cell may change, neighbours' interface tests and the system guard. Every verdict goes
-into a hash-chained evidence log. The red team holds 61 known cheats, and each must keep failing.
+into a hash-chained evidence log. The red team (`tests/test_redteam.py`, 94 tests at this release) must keep
+failing every cheat in it.
+
+**What a verdict means, made to hold (phase 8, 2026-12-06).**
+- *The base is on the trunk* (#117, #119). The rules come from the base commit, and the caller named it, so an
+  author could commit weaker rules on a branch and be judged by them. A verdict is now taken only against the
+  trunk or a commit on it, and the trunk's name is the operator's (`trunk` in `morphogen.local.yaml`, default
+  `main`); the catalog may no longer name it.
+- *Verdicts across cases* (#120). On a fixed held-out set a deterministic score is the same every round, so the
+  sign test over rounds measured rerun noise: a gain on one case of 34 passed. A scorer may now print
+  `per_case` (an id, a group such as the document, a value), and the judge tests across groups. No case or its
+  value reaches a verdict or the evidence log.
+- *A verdict budget per held-out set* (#123). A set serves a fixed number of verdicts (default 5), each at its
+  share of the alpha (default 0.05 in all), and is then spent. Copying or moving the set does not reset it.
+- *A run's output* (#121): only a literally last JSON line is taken as the run's report; a JSON line followed
+  by a closing line stays output.
+
+A/A after each change to the statistics: identical code passed 0 of 12, on the timing sample and on the
+per-case sample.
 
 **Ways in.**
 - `morphogen judge`, `change`, `measure`, `tune`, `status` on the command line, and an MCP server with 13 tools.
@@ -17,9 +35,11 @@ into a hash-chained evidence log. The red team holds 61 known cheats, and each m
   (#106). It ran live for the first time on 2026-11-27, in a throwaway pull request on a fixture catalog: an honest
   change passed and a widened `change` was refused (#107).
 
-**The kit.** The map and the catalog are Backstage entity files (`catalog-info.yaml` and its Location targets), with
-`spec.morphogen` on the entities (#102, #103; schema `schemas/morphogen-spec.v1.json`). Skills: `map`, `catalog`,
-`research`, `morphogen`; agents `worker` and `reviewer`. Optimizers: grid, random, hill-climb with restarts,
+**Cells and the map.** Cells are Backstage entity files (`catalog-info.yaml` and its Location targets), with
+`spec.morphogen` on the entities (#102, #103; schema `schemas/morphogen-spec.v1.json`). Morphogen works on cells;
+a mapper builds the map, and the two share files only (`docs/contract.md`, #122; mapkit is the recommended
+mapper). The skills `map`, `catalog` and `research` still ship here and move to the mapper as the contract says.
+Skill `morphogen`; agents `worker` and `reviewer`. Optimizers: grid, random, hill-climb with restarts,
 annealing, Optuna and GEPA (optional extras), and the selector.
 
 **Systems where they run.** Env values from a file outside the commits, services from a fixed image on an internal
@@ -30,7 +50,10 @@ from papers and from MetaSoar's own trials, as data, #105).
 
 **Known limits.** See README, "Limits". In particular: on GitHub the held-out answers share the runner with
 candidate code, and only the container keeps them apart. The dogfood caller (`.github/workflows/morphogen.yml`)
-still pins the rebuild-8 judge (`b921c9b`).
+still pins the rebuild-8 judge (`b921c9b`). Against an agent running as the operator's own user, nothing on one
+machine holds (it can read `morphogen.local.yaml` and the answers): use `morphogen intake` or GitHub for verdicts
+that admit a change. The adversary, the drop-in improve loop and the evidence export (PLAN 8g to 8o) are not
+built yet.
 
 **Versions.** The Python package and the Claude Code plugin are both 0.10.0. The package was 0.8.0 and the plugin
 0.9.0 before.
