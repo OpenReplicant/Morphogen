@@ -451,6 +451,12 @@ that commit the base and be judged by them.
 Rootless Podman keeps images and containers per user, so the judge needs the sandbox image, any
 service images and its own model gateway in its own store.
 
+[docs/intake.md](docs/intake.md) sets it up step by step. `morphogen intake doctor NAME --judge USER` checks it
+from the author's side (the judge is another user; its home, requests and answers are closed to you; the
+script is root's and runs only `intake judge`; sudo lets you run that and nothing else as the judge), and
+`morphogen intake doctor NAME --side judge`, run as the judge, checks the other side (its home's mode, the
+request, its clone, the answers, its own install, rootless Podman and the images and gateway in its store).
+
 ## On GitHub: the judge as a reusable workflow
 
 `.github/workflows/judge.yml` judges every pull request into your main branch by the catalog on main. Your repository

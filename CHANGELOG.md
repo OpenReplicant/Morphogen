@@ -20,6 +20,12 @@
   observer or interfaces' tests name is refused on the base, and `status` reports it, since those run in the
   candidate's checkout. `runs_what_it_changes: true` exempts the workload, never the tests.
 
+- **`morphogen intake doctor`, and a setup guide** (8f, docs/intake.md). Checks the intake from both sides:
+  as the author, that the judge is another user you cannot reach, that the script is root's and runs only
+  `intake judge`, and what sudo lets you run as the judge; as the judge, its home, request, clone, answers,
+  install and rootless Podman store. A password sudo rule is reported for a person to check: an agent can use
+  it while the password is cached.
+
 ## 0.10.0 (2026-12-06)
 
 The first public release of rebuild 7: the judge, the loop around it, and the GitHub judge that reads the catalog.
