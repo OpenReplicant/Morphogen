@@ -73,12 +73,17 @@ facts observed about a cell: what was measured, what passed, what was refused an
   its value, so evidence can be shared without the answers.
 
 **Where the records are:** in SQLite under git's own directory (`<git common dir>/morphogen/evidence.db`),
-read with `morphogen evidence` and checked with `morphogen evidence --verify`. **To build (PLAN 8o):** the
-judge also appends each record, as one line of canonical JSON in `seq` order, to a JSON Lines file at a
-stable path: `<git common dir>/morphogen/evidence.jsonl` by default, or `evidence_file` in
-`morphogen.local.yaml`. When the judge is another Unix user (intake), the operator points `evidence_file`
-at a place the author's side can read. Records hold no held-out cases, so sharing the file shares no
-answers. A mapper reads the file; nothing is pushed.
+and, one line of canonical JSON per record in `seq` order, in a JSON Lines file at a stable path:
+`<git common dir>/morphogen/evidence.jsonl` by default, or `evidence_file` in `morphogen.local.yaml`. Every
+record the log takes is appended to the file, which catches up on the next append if it ever falls behind;
+the log decides. `morphogen evidence --export FILE` writes the same lines anywhere. When the judge is another
+Unix user (intake), the operator points `evidence_file` at a place the author's side can read. Records hold
+no held-out cases, so sharing the file shares no answers. A mapper reads the file; nothing is pushed.
+
+**A mapper's copy is an anchor.** The chain shows an edited record, but a log rewritten from the edit to its
+end, every hash recomputed, is a chain again. The copy a mapper keeps shows it: `morphogen evidence --verify
+--against COPY.jsonl` names the first record the log no longer holds as the copy does. So a mapper should
+keep the lines it has read, not only what it derived from them.
 
 ## What moves, and when
 

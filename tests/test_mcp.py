@@ -18,7 +18,7 @@ TOOLS = {
     "judge": ["target", "candidate", "base", "labels"], "judge_change": ["candidate", "base"],
     "tune": ["target", "optimizer", "steps", "trials", "rounds", "base", "seed"],
     "evidence_query": ["contains", "by", "limit"],
-    "evidence_note": ["claim", "source", "trust", "supports", "challenges"], "evidence_verify": [],
+    "evidence_note": ["claim", "source", "trust", "supports", "challenges"], "evidence_verify": ["against"],
     "optimizers_list": [], "status": [],
 }
 

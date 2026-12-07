@@ -90,21 +90,24 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 **The mapping contract** (operator, 2026-12-06: mapping lives with the mapper; files only between them)
 - **8n. The contract** ([docs/contract.md](docs/contract.md)): what Morphogen reads from the catalog and writes
   as evidence, and the rules a mapper keeps. Checked with mapkit.
-- **8o. Evidence as a file, and anchored.** Each record also appended to a JSON Lines file at a stable path
-  (docs/contract.md), and `morphogen evidence --export FILE`. The chain shows an edited record but not a
-  rewritten log, so the latest hash is also written where the log's writer cannot rewrite it (a git note pushed
-  with the verdict, the GitHub run's summary, the mapper's copy), and `--verify` checks against it.
+- **8o. Evidence as a file, and anchored.** Done. Each record also appended to a JSON Lines file at a stable
+  path (docs/contract.md), and `morphogen evidence --export FILE`. The chain shows an edited record but not a
+  rewritten log, so `--head` gives an anchor to keep where the log's writer cannot rewrite it (the mapper's
+  copy, a head sent to someone else), and `--verify --against` checks the log still agrees with it.
 - **8p. The mapping skills move.** `map`, `catalog`, `research`, `research-loop`, `research.py` and the site go to
   mapkit (or their own repository) once mapkit writes the same entity files; nothing moves before.
 
 **Smaller, and easy to start** (weak point 8 of the 0.10.0 review)
-- **8s. A supported surface.** The core is what a verdict depends on: `judge`, `change`, `measure`, `status`,
+- **8s. A supported surface.** The read-only web UI goes (operator, 2026-12-06): a person's decisions are
+  made in pull requests, setup in the terminal, data in files. The core is what a verdict depends on: `judge`, `change`, `measure`, `status`,
   `evidence`, `request`, `intake`, `pr`, the MCP tools over them, and the cell format. The red team's scope
   and the release's promises are the core; `tune` and the optimizers are the improver's (8g), and anything
   else is an extra or goes. The research code and site leave with 8p (about 1,100 lines and `site/`).
 - **8k. Start in minutes, tested.** `morphogen init`: asks for the file to change, the command to run and how
   to score it, and writes one cell (a Component with `spec.morphogen`, no System needed), a `per_case` scorer
-  template, and `morphogen.local.yaml` pointing at a held-out directory outside the repository. A quickstart
+  template, and `morphogen.local.yaml` pointing at a held-out directory outside the repository. A verdict
+  readable by a person (the GitHub summary's text, moved into the package), the same in the terminal, the
+  GitHub run and the improver's pull requests. A quickstart
   from a fresh repository to one judged change, run in CI from the README's own commands.
 - **8t. Morphogen judged by its current judge.** The dogfood workflow pins the release tag (v0.10.0, then each
   next), not the rebuild-8 commit, so pull requests that leave the judge alone are judged by the judge as
