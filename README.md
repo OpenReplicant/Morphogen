@@ -316,7 +316,6 @@ uv run morphogen optimizers                      # the catalog
 uv run morphogen evidence --verify               # the chain, the JSON Lines file, and any --against anchors
 uv run morphogen evidence --head                 # the latest seq and hash: keep it where the log's writer cannot
 uv run morphogen evidence --export verdicts.jsonl
-uv run morphogen ui                              # http://127.0.0.1:8765/
 ```
 
 ### A request: one document in, one verdict out
@@ -376,7 +375,7 @@ directory, so it can only answer. The cell's `description` is its objective.
 | Evidence | `evidence.py` | an append-only, hash-chained log of measured and stated claims, in git's own directory |
 | Observers | `observers.py` | `command` (a command after each run) and `otel` (an OpenTelemetry receiver in the judge that adds up each run's telemetry, such as Claude Code's cost, tokens and tool results) |
 | Optimizers | `optimize.py` | a catalog behind one contract: grid, random, hill-climb (with `restarts`) and simulated annealing (`anneal`), built in; Optuna and GEPA adapters (optional extras); and the `selector`, whose bandit policy (primed by earlier verdicts, with a stagnation signal) chooses which proposes next. A model-based policy is planned; packages add more through the `morphogen.optimizers` entry point. `tune` checks, writes and probes each proposal and judges the best |
-| Interfaces | `cli.py`, `mcp_server.py`, `ui.py` | the command line, an MCP server with 13 tools, and a local read-only web UI |
+| Interfaces | `cli.py`, `mcp_server.py` | the command line and an MCP server with 13 tools |
 | Plugin | `.claude-plugin/`, `skills/`, `agents/` | the Claude Code plugin around the MCP server; the skills (`map`, `catalog`, `research`, `morphogen`) are plain Agent Skills any harness can load |
 | Research site | `site/`, `site.py` | a static site for any system's research loop, from its claims, map and options: a page per claim, paper, trial, model, option and role with links both ways, the queue, predictions and calibration, and steering links into its own repository. `morphogen site init` writes a starter `site.toml` into a research project, `morphogen site build --config site.toml --out _site [--base /research]` builds it, and `skills/research-loop/research-site.yml` deploys it to GitHub Pages ([site/README.md](site/README.md)) |
 | Schemas | `schemas/` | the evidence record (v1); the `spec.morphogen` fields of the catalog entities the code loads (v1; a test keeps them equal); the research loop's evidence claim (v1, draft) |
@@ -591,8 +590,6 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
   catch. TOML keys can be read but not yet written by `tune`.
 - **Default deny is as narrow as `change`.** `change: "**"` would open everything but the project
   file; keep each cell's `change` to what it should touch.
-- **The web UI** binds to localhost, has no authentication and only reads. It loads Alpine.js 3.17.5
-  and Mermaid 12.2.0 (both MIT) from cdn.jsdelivr.net, so the diagram needs network access.
 - **The evidence log** refuses edits through SQLite triggers; whoever can write the file can drop
   them, and the hash chain then shows the edit, but not a log rewritten from the edit to its end with every
   hash recomputed. That shows only against an anchor kept elsewhere: a record's seq and hash
@@ -610,7 +607,7 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
 
 ## Layout
 
-    morphogen/       the core, its CLI, MCP server and web UI
+    morphogen/       the core, its CLI and MCP server
     tests/           its tests and red team; fixture projects in tests/fixture*.py
     .claude-plugin/  the plugin and marketplace manifests
     skills/, agents/ the skills (Agent Skills format) and Claude Code agents
