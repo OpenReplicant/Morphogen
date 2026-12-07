@@ -82,6 +82,14 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 - **8j. Fresh held-out cases.** Generated cases with labels checked by construction or by a person, stored
   on the judge's side, start a new budget when a set is spent (8c).
 
+**The mapping contract** (operator, 2026-12-06: mapping lives with the mapper; files only between them)
+- **8n. The contract** ([docs/contract.md](docs/contract.md)): what Morphogen reads from the catalog and writes
+  as evidence, and the rules a mapper keeps. Checked with mapkit.
+- **8o. Evidence as a file.** `morphogen evidence --export FILE`: JSON Lines in `seq` order, chain intact, so a
+  mapper reads a plain file.
+- **8p. The mapping skills move.** `map`, `catalog`, `research`, `research-loop`, `research.py` and the site go to
+  mapkit (or their own repository) once mapkit writes the same entity files; nothing moves before.
+
 **Dogfood and release**
 - **8k. A quickstart that is tested.** A fresh repository, one cell, one judged change, run in CI from the
   README's own commands.
@@ -90,7 +98,8 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 - **8m. Prove it, then release.** 7e's comparison on a cell where the improver edits code or text, scored on a
   final set no arm has touched; then 7f, the changelog and the tag.
 
-Order: 8a, 8b, 8c, 8e, 8f, 8g, 8k, then 8l in parallel with 8d and 8h to 8j, then 8m.
+Order: 8a, 8b, 8c, then the 0.10.0 tag (operator, 2026-12-06), then 8n and 8o, 8e, 8f, 8g, 8k, then 8l in
+parallel with 8d, 8h to 8j and 8p, then 8m.
 
 Morphogen keeps the part nothing else provides: a judge the improver cannot edit, the "still
 works" gate, the system guard and the evidence log. Everything else is a source it reads or a slot

@@ -8,14 +8,15 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 
 ## Morphogen in one page
 
-**What it is now: the kit, with the judge at its core.** Morphogen maps a system, researches and catalogues the
-options for each role, and optimises behind its judge, on files only, on any harness. The map, the options and
-the cells are all Backstage catalog entities, with Morphogen's own fields under one namespaced key,
-`spec.morphogen`; documentation is fetched into markdown files. The judge stays the core and stays independent:
-the skills that write the map and the catalog write what the judge reads from the base commit, and no candidate
-may touch it. Everything below about the judge, the cell and the optimizers is unchanged. The cell format
-is `spec.morphogen` on the entity a cell judges (`schemas/morphogen-spec.v1.json`), read from the project's
-`catalog-info.yaml`: there is no other project file.
+**What it is now: cells, the judge, the improver and the adversary.** Morphogen works on cells: parts
+of a system marked as optimisable, each with rules saying what may change and how a change is judged. It
+improves them behind a judge the improver cannot edit, on files only, on any harness. It does not build the
+map the cells sit in: a mapper does, and the two share files only ([docs/contract.md](docs/contract.md)).
+Backstage entity files with `spec.morphogen` on the cells go in; evidence records come out. mapkit is the
+recommended mapper, and optional: one cell written by hand is enough. The cell format is `spec.morphogen` on
+the entity a cell judges (`schemas/morphogen-spec.v1.json`), read from the project's `catalog-info.yaml`:
+there is no other project file. (From 2026-11-24 to 2026-12-06 Morphogen was also "the kit", mapping and
+researching options itself; those skills move to the mapper as the contract says.)
 
 **Where it sits.** The Knowledge Kernel is an optional layer above the kit: it ingests the same Backstage files when
 someone wants indexing, search or graph traversal, and the kit never requires it. Substrate is the default
