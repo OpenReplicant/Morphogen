@@ -48,14 +48,17 @@ installs a copy of main. A
 local clone added as a marketplace runs the plugin from the clone, so the judge would be the
 candidate. Never edit the installed plugin's directory.
 
-## State (2026-11-05)
-- On main through phase 5 of PLAN.md (#65-#70). Phase 6 has started: `inputs` outside the
-  repository, and the entity-resolution demo judged in Podman (see its README).
-- Tests pass (1 container-only case skipped without Podman); run the whole suite in Podman after
-  judge or runner changes. A/A: 0 of 12 in the cell format.
-- CI: `judge` runs the candidate's tests (required on main); `base-tests` runs main's red team
-  against the candidate (every cheat main refuses must still be refused). It is not required yet;
-  it can be now that it no longer fails on intended changes.
+## State (2026-12-06)
+- 0.10.0. PLAN phase 8 is the work: 8a (the base on the trunk, #117, #119), 8b (verdicts across cases,
+  #120) and 8c (a verdict budget per held-out set, #123) are done; next in PLAN's order. Mapping lives with
+  the mapper (mapkit), files only between them: docs/contract.md (#122).
+- Tests pass locally and in Podman (skips: Node for the site build, container-only cases without Podman);
+  run the whole suite in Podman after judge or runner changes. A/A: 0 of 12 on the timing sample and on the
+  per-case sample (`PerCaseProject`).
+- CI: the dogfood GitHub judge (`.github/workflows/morphogen.yml`, pinned to an older judge) refuses a pull
+  request that touches the judge's own paths; those are a person's to merge, by the ruleset's bypass, after
+  the suites pass locally and in Podman.
+- Outside callers trialling it: the Dual-Process Harness (a System 1 cell) and mapkit (a PET replay cell).
 - Podman, Docker and bubblewrap are installed in the cloud container; only Podman's service runs.
 - Model calls: run them through this session's Claude Code (the user's subscription), never an API
   key. Headless runs and subagents use sonnet: `claude -p --model sonnet`, and `model: sonnet` for
