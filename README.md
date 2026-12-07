@@ -186,6 +186,11 @@ a rule file.
 - **Default deny.** A candidate may change only what the judged cell's scope names in `change`.
   Anything else changed, the catalog files, the bench, the scorer and every test included, refuses
   the candidate before anything runs. Candidates may not add symbolic links.
+- **A cell cannot change what judges it.** `tests` and `run` execute in the candidate's checkout, so a
+  `change` that covers a file they name (or a file its interfaces' tests name) would let a candidate rewrite
+  them: the judge refuses such a cell on the base, and `status` reports it. A cell whose workload is the thing
+  being changed says so with `runs_what_it_changes: true`; its tests are never exempt. Files are found as the
+  commands name them (a path, or a module after `python -m`); what they import is the code being judged.
 - **`change`**: a path or glob (`src/**`, `prompts/`), or a setting: `path#NAME` (a Python constant)
   or `path:dotted.key` (YAML, JSON, TOML), bounded with `in lo..hi` or `in [a, b]`. A setting entry
   lets only that setting change in its file. `keep: path#NAME` holds a setting fixed inside a file
@@ -588,8 +593,10 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
   reach ("A judge the author cannot reach"), or accept that a container escape on the runner would expose them.
 - **Settings are read statically.** Code that changes a setting at run time is the reviewer's to
   catch. TOML keys can be read but not yet written by `tune`.
-- **Default deny is as narrow as `change`.** `change: "**"` would open everything but the project
-  file; keep each cell's `change` to what it should touch.
+- **Default deny is as narrow as `change`.** `change: "**"` would open everything but the catalog files
+  and what judges the cell (which the judge refuses to let it cover); keep each cell's `change` to what it
+  should touch. A test file a command does not name (say, found by `unittest discover`) is not seen by
+  that refusal.
 - **The evidence log** refuses edits through SQLite triggers; whoever can write the file can drop
   them, and the hash chain then shows the edit, but not a log rewritten from the edit to its end with every
   hash recomputed. That shows only against an anchor kept elsewhere: a record's seq and hash

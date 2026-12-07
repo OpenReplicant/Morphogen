@@ -51,7 +51,8 @@ write as much of Backstage as it likes.
    against live outside the repository.
 4. **A cell's `change` must not cover what judges it:** its tests, its `run` workload, or its scorer.
    The scorer runs from the base wherever it lies; tests and the workload run in the candidate's
-   checkout. (PLAN 8e makes the judge refuse such a cell; until then the mapper must avoid it.)
+   checkout. The judge refuses such a cell on the base and `status` reports it (8e); a cell whose
+   workload is what changes says `runs_what_it_changes: true`, and its tests are never exempt.
 5. **A person marks the cells.** Which parts become cells, and their rules, are a person's decision,
    marked in the map. A mapper exports them; it never infers rules on its own.
 
@@ -112,5 +113,5 @@ anyone using the skills.
 - **Options for a role:** mapkit's catalogs are slots with compatible options and ports; `fills` maps to a
   slot, and `licence`, `docs` and `parameters` would become properties of the option. Not mapped until
   the judge reads those fields.
-- **Rule 4:** mapkit's export checks it and warns until the judge refuses such a cell (8e).
+- **Rule 4:** mapkit's export checks it and warns; since 8e the judge also refuses such a cell.
 - **Per-case data:** none in the evidence, by design, so no view of which documents changed. Accepted.

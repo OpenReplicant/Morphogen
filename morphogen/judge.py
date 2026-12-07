@@ -565,6 +565,11 @@ def _admit(root: Path, repo: Path, cfg: dict, target: str, cell: str | None, bas
     changed = _changed(repo, base_sha, cand_sha)
     gate = _cell_gate(proj, cell, ctree, btree)
     denied = proj.check_changes(gate["scope"], changed, btree, ctree)
+    # a candidate that changed what it may not is refused for that first; otherwise a cell whose change covers
+    # what judges it (its tests, its workload) is refused before anything runs (PLAN 8e)
+    own = [] if denied else proj.judged_by_own_change(cell, gate["scope"], btree)
+    if own:
+        raise JudgeError("the cell on the base commit can rewrite what judges it: " + "; ".join(own))
     # Shadowing matters where commands run; default deny already limits what can be added.
     forbidden = _forbidden([p for p in changed if _under(p, rel)], rel)
     parameters, violations = _parameters(gate["parameters"])
