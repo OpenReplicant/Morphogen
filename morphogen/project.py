@@ -472,7 +472,8 @@ class Project:
         if c.rounds:
             measure.update(c.rounds.model_dump(exclude_none=True))
         if c.score:
-            measure["score"] = {"run": c.score, **{k: local[k] for k in ("private", "search") if local.get(k)}}
+            measure["score"] = {"run": c.score, **{k: local[k] for k in ("private", "search", "verdicts", "alpha")
+                                                    if local.get(k) is not None}}
         if local.get("inputs"):
             measure["inputs"] = local["inputs"]
         if observer:

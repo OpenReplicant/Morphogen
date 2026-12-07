@@ -419,6 +419,36 @@ def _prepare_score(spec: dict, repo: Path, phase: str = "verdict") -> None:
                      "read or copy anything inside it")
 
 
+HELDOUT_VERDICTS, HELDOUT_ALPHA = 5, 0.05     # by default each of 5 verdicts gets 0.01, the judge's alpha before 8c
+
+
+def heldout(spec: dict, evidence) -> dict | None:
+    """The verdict budget of the scorer's held-out set (PLAN 8c), or None when the cell has none. Every verdict
+    tells the improver a little about the held-out cases, and at a fixed alpha some candidates pass by luck, so
+    a set serves `verdicts` verdicts (default 5), each at `alpha / verdicts` (default 0.05 in all: 0.01 each),
+    and is then spent: fresh held-out data is needed. The set is known by the digest of its files, wherever it
+    lies, so a copy or a move does not start a new count. `verdicts: 0` turns the budget off; the verdict
+    records that, at alpha 0.01. Called only for a verdict that will run the scorer on the set."""
+    sc = (spec.get("measure") or {}).get("score") or {}
+    if not sc.get("private"):
+        return None
+    verdicts = int(sc.get("verdicts", HELDOUT_VERDICTS))
+    family = float(sc.get("alpha", HELDOUT_ALPHA))
+    if verdicts < 0 or not 0 < family <= 1:
+        raise JudgeError("the held-out set's budget: `verdicts` is 0 (no budget) or more, `alpha` above 0 and at most 1")
+    digest = inputs_digest(Path(sc["private"]))
+    n = sum(1 for r in evidence.dump()
+            if r.get("kind") == "verdict" and (r.get("heldout") or {}).get("digest") == digest)
+    if not verdicts:
+        return {"digest": digest, "n": n + 1, "verdicts": 0, "alpha": 0.01, "budget": "off"}
+    if n >= verdicts:
+        raise JudgeError(f"the held-out set is spent: it has served {n} of its {verdicts} verdicts. Each verdict "
+                         "tells a little about its cases and may pass by luck; judge on fresh held-out data (a new "
+                         "`private`), or, knowing that, raise `verdicts` in morphogen.local.yaml")
+    return {"digest": digest, "n": n + 1, "verdicts": verdicts, "family_alpha": family,
+            "alpha": round(family / verdicts, 10)}
+
+
 def _names_private(spec: dict, ctree: Path, changed: list[str]) -> list[str]:
     """Changed files that name the scorer's private directory. morphogen.local.yaml says where it is, and
     an agent can read it; without a container nothing stops a candidate opening that path, so a
@@ -579,7 +609,7 @@ def _run_interface_tests(gate: dict, cfg: dict, timeout: int) -> list[dict]:
 def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: Path, *,
             sides: tuple[str, ...] = ("base", "candidate"), metrics_spec: dict | None = None,
             warmup: int | None = None, repeats: int | None = None, max_repeats: int | None = None,
-            into: dict | None = None) -> dict:
+            into: dict | None = None, alpha: float = 0.01) -> dict:
     """The one measuring loop: warm-up rounds, then repeated rounds and, with `metrics_spec` and two sides,
     more rounds while the comparison is still undecided, up to `max_repeats`. Every round gets a fresh
     seed, shared by the sides within it (a fair pair) and new each round, so nothing learned in one
@@ -602,10 +632,10 @@ def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: P
     for _ in range(repeats):
         one(r["samples"], r["cases"])
     if metrics_spec is not None and len(dirs) == 2:
-        r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], cases=r["cases"])
+        r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], alpha=alpha, cases=r["cases"])
         while undecided and len(r["samples"][0].get("wall_seconds", [])) < max_repeats:
             one(r["samples"], r["cases"])
-            r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], cases=r["cases"])
+            r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], alpha=alpha, cases=r["cases"])
     _check_inputs(spec)
     return r
 
@@ -758,6 +788,9 @@ def _across_cases(metric: str, lower: bool, cases: list[dict]) -> dict | None:
             "ties": len(groups) - wins - losses, "sign_test_p": round(_sign_p(wins, wins + losses), 6)}
 
 
+CONSTRAINT_ALPHA = 0.01
+
+
 def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01,
              cases: list[dict] | None = None) -> tuple[dict, bool]:
     """Per-metric comparison over paired rounds, and whether more rounds could change the verdict.
@@ -795,7 +828,7 @@ def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01,
         else:
             limit = float(ms.get("max_regression", 0.05))
             p = _sign_p(sum(g < -limit for g in pr["gains"]), untied)
-            ok = not (p <= alpha)
+            ok = not (p <= CONSTRAINT_ALPHA)   # a smaller primary alpha must not make a regression easier to miss
             undecided |= ok and pr["point"] < -limit
         out[metric] = {"base": statistics.median(bs[metric]), "candidate": statistics.median(cs[metric]),
                        "gain": round(pr["point"], 4), "ci95": [round(x, 4) for x in pr["ci95"]],
@@ -1150,11 +1183,14 @@ def judge(root: Path, cfg: dict, target: str, base: str, candidate: str, evidenc
         comparisons, perf_ok, bench_seeds, outputs, timed_mismatches, system = {}, False, [], [], 0, None
         recorded: dict = {}
         candidate_fault = None
+        held = None
         if check_ok and equivalent and not refused:
             m = spec["measure"]
+            held = heldout(spec, evidence)      # counted only when the scorer will run on the held-out set
             rounds: dict = {}
             try:
-                _rounds(spec, [bdir, cdir], cfg, timeout, bdir, metrics_spec=metrics_spec, into=rounds)
+                _rounds(spec, [bdir, cdir], cfg, timeout, bdir, metrics_spec=metrics_spec, into=rounds,
+                        alpha=held["alpha"] if held else 0.01)
             except CandidateFault as e:
                 candidate_fault = str(e)
             comparisons, outputs, bench_seeds = rounds["comparisons"], rounds["outputs"], rounds["seeds"]
@@ -1231,6 +1267,7 @@ def judge(root: Path, cfg: dict, target: str, base: str, candidate: str, evidenc
         "interface": interface,
         **({"simulates": spec["simulates"]} if interface == "simulated" else {}),
         **({"inputs": spec["measure"]["inputs_digest"]} if spec["measure"].get("inputs") else {}),
+        **({"heldout": held} if held else {}),
         "gate": a["proj"].gate(name, passed),
         "sandbox": sandbox_mode(cfg),
         "runner": capabilities(cfg),
@@ -1260,4 +1297,5 @@ def judge(root: Path, cfg: dict, target: str, base: str, candidate: str, evidenc
         "sandbox": rec["sandbox"],
         "settings": rec["settings"],
         "evidence_seq": rec["seq"],
+        **({"heldout": held} if held else {}),
     }

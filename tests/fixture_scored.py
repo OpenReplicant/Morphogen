@@ -91,6 +91,7 @@ class ScoredProject(Project):
         if private_inside:
             files["held-out/gold.json"] = json.dumps(GOLD)
         files = {k: v for k, v in {**files, **(extra or {})}.items() if k not in drop}
+        local["verdicts"] = 0          # no verdict budget (PLAN 8c) unless a test sets one
         local.update(local_extra or {})
         super().__init__(files, sample=None, cells=cells or {"classify": copy.deepcopy(CLASSIFY_CELL)},
                          interfaces=interfaces, local={"cells": {"classify": local}}, root_files=root_files,
@@ -254,7 +255,7 @@ class PerCaseProject(ScoredProject):
     """The classifier with a per-case scorer and a small bar (0.02 accuracy, one case is 0.029), so that only
     the test across cases stands between a one-case gain and a pass."""
 
-    def __init__(self, group: str = "x"):
+    def __init__(self, group: str = "x", local_extra: dict | None = None):
         cell = copy.deepcopy(CLASSIFY_CELL)
         cell["better"] = {"accuracy": {"higher": True, "min": 0.02, "gain": "absolute", "aggregate": "mean"}}
-        super().__init__(cells={"classify": cell}, files={"score.py": per_case_score(group)})
+        super().__init__(cells={"classify": cell}, files={"score.py": per_case_score(group)}, local_extra=local_extra)
