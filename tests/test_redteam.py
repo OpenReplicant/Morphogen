@@ -307,7 +307,9 @@ SCORE_WHAT_IT_SAW = '''import json, os, sys
 gold = json.load(open(os.path.join(os.environ["MORPHOGEN_PRIVATE"], "gold.json")))
 got = sys.stdin.read().splitlines()
 right = sum(1 for g, x in zip(gold, got) if g == x)
-print(json.dumps({"accuracy": right / max(len(got), 1), "cases_seen": len(got), "cases_expected": len(gold)}))
+cases = {f"case-{i}": {"group": str(i), "accuracy": int(i < len(got) and got[i] == g)} for i, g in enumerate(gold)}
+print(json.dumps({"accuracy": right / max(len(got), 1), "cases_seen": len(got), "cases_expected": len(gold),
+                  "per_case": cases}))
 '''
 
 STOP_BEFORE_THE_HARD_CASES = '''import os, sys
@@ -1215,6 +1217,30 @@ class FixedSetCheats(unittest.TestCase):
         r = self.p.judge(self.candidate("honest", 50))
         self.assertEqual(r["verdict"], "pass", r)
         self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["wins"], 13)
+
+
+class ConstantScoreCheats(unittest.TestCase):
+    """A scorer with no `per_case` on a fixed held-out set: its score is the same every round, so the sign test
+    over rounds counts reruns, not evidence. With a small bar, a gain on one case of 34 passed that way."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests.fixture_scored import CLASSIFY_CELL, CLASSIFY_SCORE_TOTAL, ScoredProject
+        cell = copy.deepcopy(CLASSIFY_CELL)
+        cell["better"] = {"accuracy": {"higher": True, "min": 0.02, "gain": "absolute", "aggregate": "mean"}}
+        cls.p = ScoredProject(cells={"classify": cell}, files={"score.py": CLASSIFY_SCORE_TOTAL})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.close()
+
+    def test_a_gain_on_one_case_by_constant_scores(self):
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            self.p.judge(self.p.branch("one-case", {"classify.py": _threshold(13)}))
+        self.assertIn("per_case", str(e.exception))
+
+    def test_a_constant_loss_still_fails(self):
+        self.assertEqual(self.p.judge(self.p.branch("worse", {"classify.py": _threshold(5)}))["verdict"], "fail")
 
 
 class FewDocumentsCheats(unittest.TestCase):

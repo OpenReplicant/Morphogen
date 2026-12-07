@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **A score that never varies is not evidence.** A scorer without `per_case` on a fixed held-out set gives the
+  same score every round, so the sign test over rounds counted reruns: with a small bar, a gain on one case of
+  34 passed. The judge now refuses to pass a candidate on a scored metric that was the same every round on both
+  sides and has no `per_case`, and says to print it. A constant loss still fails. Scorers that print totals only
+  and are deterministic must now print `per_case`; the demos' scorers do.
+
 ## 0.10.0 (2026-12-06)
 
 The first public release of rebuild 7: the judge, the loop around it, and the GitHub judge that reads the catalog.

@@ -224,11 +224,11 @@ class TextCells(unittest.TestCase):
 
         def lm(prompt):                       # stands in for the model: reads the feedback, answers in a block
             prompts.append(prompt)
-            return "A reply with more of the words the scorer wants:\n```\nhello world morphogen\n```"
+            return "A reply with more of the words the scorer wants:\n```\nhello world morphogen judge cells rounds cases verdicts\n```"
         r = O.tune(self.p.repo, self.p.cfg, self.p.target, O.make("gepa", trials=4, lm=lm), self.p.evidence,
                    rounds=1, max_trials=4)
         self.assertEqual(r["verdict"], "pass", r.get("note") or r.get("judge"))
-        self.assertEqual(r["best"]["values"]["reply.targets/reply/reply.txt"].strip(), "hello world morphogen")
+        self.assertEqual(r["best"]["values"]["reply.targets/reply/reply.txt"].strip(), "hello world morphogen judge cells rounds cases verdicts")
         self.assertTrue(prompts and "coverage" in str(prompts[0]), prompts[:1])   # the probe's metrics reached it
         rec = self.p.evidence.query(by="judge", where={"kind": "verdict"}, limit=1)[0]
         self.assertEqual(rec["labels"]["optimizer"], "gepa")
