@@ -313,7 +313,9 @@ uv run morphogen pr --base main --head HEAD --sandbox podman --local /outside/mo
                                                  # a pull request, as the GitHub judge runs it
 uv run morphogen tune cell:classify              # the selector chooses optimizers
 uv run morphogen optimizers                      # the catalog
-uv run morphogen evidence --verify
+uv run morphogen evidence --verify               # the chain, the JSON Lines file, and any --against anchors
+uv run morphogen evidence --head                 # the latest seq and hash: keep it where the log's writer cannot
+uv run morphogen evidence --export verdicts.jsonl
 uv run morphogen ui                              # http://127.0.0.1:8765/
 ```
 
@@ -592,7 +594,11 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
 - **The web UI** binds to localhost, has no authentication and only reads. It loads Alpine.js 3.17.5
   and Mermaid 12.2.0 (both MIT) from cdn.jsdelivr.net, so the diagram needs network access.
 - **The evidence log** refuses edits through SQLite triggers; whoever can write the file can drop
-  them, and the hash chain then shows the edit.
+  them, and the hash chain then shows the edit, but not a log rewritten from the edit to its end with every
+  hash recomputed. That shows only against an anchor kept elsewhere: a record's seq and hash
+  (`morphogen evidence --head`, sent to someone else), or a mapper's copy of the
+  JSON Lines file, checked with `morphogen evidence --verify --against`. Without an anchor held by someone
+  else, the log is only as trustworthy as whoever can write its file.
 - **Backstage is read from files only:** `$text`, `$json` and `$yaml` substitutions, URL targets and
   the catalog's REST API are not read. A live catalog could change during a search, so if it is
   ever read, it will be as a snapshot whose hash the evidence records; verdicts would flow back to

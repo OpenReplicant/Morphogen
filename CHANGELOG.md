@@ -8,6 +8,12 @@
   sides and has no `per_case`, and says to print it. A constant loss still fails. Scorers that print totals only
   and are deterministic must now print `per_case`; the demos' scorers do.
 
+- **Evidence as a file, and anchors** (8o). Every record also goes, one line each in seq order, to
+  `evidence.jsonl` beside the log or `evidence_file` in morphogen.local.yaml, for a mapper to read;
+  `morphogen evidence --export FILE` writes it anywhere. A log rewritten from an edit to its end passes the
+  chain check, so `--head` gives an anchor to keep elsewhere and `--verify --against SEQ:HASH|COPY.jsonl`
+  checks the log against it.
+
 ## 0.10.0 (2026-12-06)
 
 The first public release of rebuild 7: the judge, the loop around it, and the GitHub judge that reads the catalog.

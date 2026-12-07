@@ -1243,6 +1243,68 @@ class ConstantScoreCheats(unittest.TestCase):
         self.assertEqual(self.p.judge(self.p.branch("worse", {"classify.py": _threshold(5)}))["verdict"], "fail")
 
 
+class EvidenceLogCheats(unittest.TestCase):
+    """Whoever can write the log's file can drop its triggers. One edited record breaks the chain, but a log
+    rewritten from the edit to the end, every hash recomputed, is a chain again. Only a hash kept elsewhere
+    (an anchor: a mapper's copy, a head sent to someone else) shows it."""
+
+    def setUp(self):
+        from morphogen.evidence import Evidence
+        self.d = Path(tempfile.mkdtemp(prefix="morphogen-ev-"))
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.ev = Evidence(self.d / "e.db")
+        for claim, verdict in (("one", "pass"), ("two", "fail"), ("three", "pass")):
+            self.ev.append({"claim": claim, "by": "judge", "trust": "measured", "kind": "verdict", "verdict": verdict})
+
+    def rewrite(self, seq, **change):
+        """Edit record `seq` and recompute the chain from there on, as a writer of the file can."""
+        import sqlite3
+        from morphogen.evidence import canonical, record_hash
+        con = sqlite3.connect(self.ev.path)
+        con.execute("DROP TRIGGER evidence_no_update")
+        rows = [json.loads(r) for (r,) in con.execute("SELECT raw FROM evidence ORDER BY seq")]
+        prev = rows[seq - 2]["hash"] if seq > 1 else "0" * 64
+        for rec in rows[seq - 1:]:
+            if rec["seq"] == seq:
+                rec.update(change)
+            rec["prev"] = prev
+            rec.pop("hash")
+            rec["hash"] = prev = record_hash(rec)
+            con.execute("UPDATE evidence SET hash = ?, prev = ?, raw = ? WHERE seq = ?",
+                        (rec["hash"], rec["prev"], canonical(rec), rec["seq"]))
+        con.commit()
+        con.close()
+
+    def test_rewrite_the_log_from_a_record_on(self):
+        head = self.ev.head()
+        copy = self.d / "mapper-copy.jsonl"
+        self.ev.export(copy)
+        self.rewrite(2, verdict="pass")
+        self.assertEqual(self.ev.verify(), (True, None))               # the chain alone cannot tell
+        # the head alone shows the log changed; a copy of every record shows where
+        self.assertEqual(self.ev.verify_against(self.ev.anchors(f"{head['seq']}:{head['hash']}")), 3)
+        self.assertEqual(self.ev.verify_against(self.ev.anchors(str(copy))), 2)
+
+    def test_drop_the_last_records(self):
+        head = self.ev.head()
+        import sqlite3
+        con = sqlite3.connect(self.ev.path)
+        con.execute("DROP TRIGGER evidence_no_delete")
+        con.execute("DELETE FROM evidence WHERE seq = 3")
+        con.commit()
+        con.close()
+        self.assertEqual(self.ev.verify(), (True, None))
+        self.assertEqual(self.ev.verify_against([(head["seq"], head["hash"])]), 3)
+
+    def test_edit_the_file_a_mapper_reads(self):
+        lines = self.ev.file.read_text().splitlines()
+        rec = json.loads(lines[1])
+        rec["verdict"] = "pass"
+        lines[1] = json.dumps(rec, sort_keys=True, separators=(",", ":"))
+        self.ev.file.write_text("\n".join(lines) + "\n")
+        self.assertEqual(self.ev.file_status(), {"file": "differs", "at": 2})
+
+
 class FewDocumentsCheats(unittest.TestCase):
     """The same honest fix, with the cases grouped in four documents (x // 25): its 13 fixed cases lie in two
     documents, and cases within a document are not independent, so two documents are too few to tell."""

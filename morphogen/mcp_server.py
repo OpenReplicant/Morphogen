@@ -207,12 +207,12 @@ def evidence_note(claim: str, source: str | None = None, trust: str = "inferred"
 
 @server.tool()
 @_safe
-def evidence_verify() -> dict:
-    """Check the evidence log's hash chain: intact, or the first record that was changed."""
+def evidence_verify(against: list[str] | None = None) -> dict:
+    """Check the evidence log: its hash chain (intact, or the first record that was changed), whether the JSON
+    Lines file matches it, and the anchors given (`SEQ:HASH`, or the path of a JSON Lines copy), which show a
+    log rewritten from an edit to its end. Returns the head to keep as the next anchor."""
     root, _ = _ctx()
-    ev = Evidence.for_project(root)
-    ok, at = ev.verify()
-    return {"chain": "intact" if ok else f"broken at record {at}", "records": len(ev.dump()), "path": str(ev.path)}
+    return Evidence.for_project(root).report(against)
 
 
 def main() -> None:

@@ -157,11 +157,16 @@ def cmd_optimizers(a) -> int:
 
 def cmd_evidence(a) -> int:
     ev = Evidence.for_project(_root())
-    if a.verify:
-        ok, at = ev.verify()
-        _print({"chain": "intact" if ok else f"broken at record {at}", "records": len(ev.dump()),
-                "path": str(ev.path)})
-        return 0 if ok else 1
+    if a.export:
+        _print({"exported": ev.export(Path(a.export)), "to": a.export, "head": ev.head()})
+        return 0
+    if a.head:
+        _print(ev.head())
+        return 0
+    if a.verify or a.against:
+        r = ev.report(a.against)
+        _print(r)
+        return 0 if ev.intact(r) else 1
     _print(ev.query(by=a.by, limit=a.limit))
     return 0
 
@@ -273,7 +278,11 @@ def main(argv: list[str] | None = None) -> int:
     op.set_defaults(fn=cmd_optimizers)
 
     ev = sub.add_parser("evidence", help="read or verify the evidence log")
-    ev.add_argument("--verify", action="store_true")
+    ev.add_argument("--verify", action="store_true", help="check the chain, the JSON Lines file and any anchors")
+    ev.add_argument("--against", action="append", metavar="ANCHOR",
+                    help="SEQ:HASH, or a JSON Lines copy of the log, kept where the log's writer cannot rewrite it")
+    ev.add_argument("--head", action="store_true", help="the latest record's seq and hash: the anchor to keep")
+    ev.add_argument("--export", metavar="FILE", help="write the whole log as JSON Lines in seq order")
     ev.add_argument("--limit", type=int, default=20)
     ev.add_argument("--by")
     ev.set_defaults(fn=cmd_evidence)
