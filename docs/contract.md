@@ -52,6 +52,8 @@ write as much of Backstage as it likes.
 4. **A cell's `change` must not cover what judges it:** its tests, its `run` workload, or its scorer.
    The scorer runs from the base wherever it lies; tests and the workload run in the candidate's
    checkout. (PLAN 8e makes the judge refuse such a cell; until then the mapper must avoid it.)
+5. **A person marks the cells.** Which parts become cells, and their rules, are a person's decision,
+   marked in the map. A mapper exports them; it never infers rules on its own.
 
 ## Morphogen to map: evidence
 
@@ -70,10 +72,13 @@ facts observed about a cell: what was measured, what passed, what was refused an
 - **Never per-case data.** Records hold counts (cases, groups, wins, losses), never a held-out case or
   its value, so evidence can be shared without the answers.
 
-**Where the records are today:** in SQLite under git's own directory
-(`<git common dir>/morphogen/evidence.db`), read with `morphogen evidence` (newest first, JSON) and
-checked with `morphogen evidence --verify`. **To build:** an export to a JSON Lines file, one record per
-line in `seq` order, so a mapper reads a plain file.
+**Where the records are:** in SQLite under git's own directory (`<git common dir>/morphogen/evidence.db`),
+read with `morphogen evidence` and checked with `morphogen evidence --verify`. **To build (PLAN 8o):** the
+judge also appends each record, as one line of canonical JSON in `seq` order, to a JSON Lines file at a
+stable path: `<git common dir>/morphogen/evidence.jsonl` by default, or `evidence_file` in
+`morphogen.local.yaml`. When the judge is another Unix user (intake), the operator points `evidence_file`
+at a place the author's side can read. Records hold no held-out cases, so sharing the file shares no
+answers. A mapper reads the file; nothing is pushed.
 
 ## What moves, and when
 
@@ -90,11 +95,17 @@ Under this contract the mapping skills belong with the mapper:
 Nothing moves before mapkit produces the same files. Until then both work, and nothing breaks for
 anyone using the skills.
 
-## Open questions for the mapper
+## mapkit's answers (2026-12-06)
 
-- Can mapkit write Backstage entity files directly, with `spec.morphogen` on the entities it marks as
-  cells, or does it need an export step from its own store?
-- Does mapkit want evidence as a file it reads (the JSON Lines export), or pushed to it?
-- Options for a role (`lifecycle: candidate`) carry `fills`, `parameters`, `licence`, `docs` and
-  `evaluation` under `spec.morphogen`. The judge does not read them yet. Is this the shape mapkit's
-  option catalogs want?
+- **Entity files:** an export step from mapkit's own typed graph (`map.yaml`), not yet built. It writes
+  only to a branch or a path the owner reviews, never to the trunk, and never `morphogen.local.yaml`.
+  Cells are the items a person marked.
+- **Evidence:** read as the JSON Lines file, the chain verified with the rules above, each record attached
+  to its cell's item under a proof kind of its own ("measured by the judge", citing `seq` and `hash`),
+  not one of mapkit's weaker kinds (stated, inferred, recalled). mapkit asks that the file's path stay
+  stable.
+- **Options for a role:** mapkit's catalogs are slots with compatible options and ports; `fills` maps to a
+  slot, and `licence`, `docs` and `parameters` would become properties of the option. Not mapped until
+  the judge reads those fields.
+- **Rule 4:** mapkit's export checks it and warns until the judge refuses such a cell (8e).
+- **Per-case data:** none in the evidence, by design, so no view of which documents changed. Accepted.
