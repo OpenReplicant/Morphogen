@@ -112,9 +112,12 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   readable by a person (the GitHub summary's text, moved into the package), the same in the terminal, the
   GitHub run and the improver's pull requests. A quickstart
   from a fresh repository to one judged change, run in CI from the README's own commands.
-- **8t. Morphogen judged by its current judge.** The dogfood workflow pins the release tag (v0.10.0, then each
-  next), not the rebuild-8 commit, so pull requests that leave the judge alone are judged by the judge as
-  released.
+- **8t. Morphogen judged by its current judge.** The dogfood workflow pins the current judge, not the rebuild-8
+  commit, and judges `catalog-info.yaml`'s `topwords` cell (dogfood/); the judge's own paths are protected, and
+  pull requests that touch them are merged by a person on the `tests` workflow's checks (#131). Part 1: the cell
+  and the one-off split of the held-out set into inputs and answers, run inside Actions so no agent reads the
+  answers. Part 2: the switch. Found on the way: on GitHub the verdict budget cannot hold (each run's evidence log
+  is new); recorded in README's limits.
 
 **Dogfood and release**
 - **8l. Dogfood.** The first outside cells: the harness's System 1 cell (generated BabyAI seeds, usable after

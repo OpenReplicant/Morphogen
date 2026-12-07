@@ -1,0 +1,50 @@
+# One-off: split the dogfood's held-out set in the private repository OpenReplicant/morphogen-judge into what the
+# current judge takes: the inputs (given read-only to the workload) apart from the answers (given only to the
+# base's scorer), and the operator's morphogen.local.yaml naming them. It runs here, inside Actions, so no agent
+# working on Morphogen reads the answers. Refuses to overwrite. Run by hand: Actions -> morphogen-split-cases.
+#
+# The verdict budget (PLAN 8c) is set off (`verdicts: 0`), and the verdicts say so: on GitHub each run's evidence
+# log is new, so a count of the verdicts a set has served would not survive the run.
+name: morphogen-split-cases
+on: workflow_dispatch
+permissions: {}
+jobs:
+  split:
+    runs-on: ubuntu-24.04
+    environment: morphogen-judge
+    permissions: {contents: read}
+    steps:
+      - env:
+          CASES_TOKEN: ${{ secrets.MORPHOGEN_CASES_TOKEN }}
+        run: |
+          set -eu
+          auth="http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$CASES_TOKEN" | base64 -w0)"
+          git -c "$auth" clone -q https://github.com/OpenReplicant/morphogen-judge.git cases
+          cd cases
+          if [ -e morphogen.local.yaml ] || [ -e topwords-heldout/inputs ] || [ -e topwords-heldout/answers ]; then
+            echo "already split; not overwriting"; exit 1
+          fi
+          mkdir -p topwords-heldout/inputs topwords-heldout/answers
+          python3 - <<'PY'
+          import json
+          rows = [json.loads(x) for x in open("topwords-heldout/cases.jsonl") if x.strip()]
+          with open("topwords-heldout/inputs/inputs.jsonl", "w") as f:
+              f.writelines(json.dumps({"id": r["id"], "input": r["input"]}) + "\n" for r in rows)
+          with open("topwords-heldout/answers/answers.jsonl", "w") as f:
+              f.writelines(json.dumps({"id": r["id"], "answer": r["answer"]}) + "\n" for r in rows)
+          print(f"split {len(rows)} cases")
+          PY
+          cat > morphogen.local.yaml <<'YAML'
+          # The operator's settings for OpenReplicant/Morphogen's GitHub judge (its catalog-info.yaml, cell topwords).
+          # Relative paths are read from this file's directory.
+          cells:
+            topwords:
+              private: topwords-heldout/answers
+              inputs: topwords-heldout/inputs
+              verdicts: 0     # a count would not survive a GitHub run (see the workflow that wrote this)
+          YAML
+          git checkout -q -B main
+          git add -A
+          git -c user.name=morphogen-judge -c user.email=judge@invalid commit -qm "topwords-heldout: inputs and answers apart; morphogen.local.yaml"
+          git -c "$auth" push -q origin main
+          echo "split pushed"

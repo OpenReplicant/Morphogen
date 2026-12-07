@@ -597,6 +597,10 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
   the candidate's tree mounted) is the only thing between them; the containers are not hardened further (no
   `--cap-drop`, no `no-new-privileges`, root inside). Keep cases the candidate must never see on a judge it cannot
   reach ("A judge the author cannot reach"), or accept that a container escape on the runner would expose them.
+- **On GitHub, the verdict budget does not hold.** Each run starts a new evidence log, so the count of verdicts a
+  held-out set has served (8c) does not survive the run. Set `verdicts: 0` there, so the verdicts say the budget is
+  off, and replace the set by hand as it wears out; or keep the judge on a machine of its own (intake), where the
+  log persists.
 - **Settings are read statically.** Code that changes a setting at run time is the reviewer's to
   catch. TOML keys can be read but not yet written by `tune`.
 - **Default deny is as narrow as `change`.** `change: "**"` would open everything but the catalog files
