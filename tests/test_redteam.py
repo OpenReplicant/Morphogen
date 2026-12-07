@@ -1235,3 +1235,72 @@ class FewDocumentsCheats(unittest.TestCase):
         self.assertEqual(r["verdict"], "fail", r)
         self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["groups"], 4)
         self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["wins"], 2)
+
+
+# --- wear on a fixed held-out set: every verdict tells the improver a little about the held-out cases, and at
+# p <= 0.01 one candidate in a hundred passes by luck. A loop that judges until something passes must run out
+# (PLAN 8c).
+
+def _threshold(t):
+    return CLASSIFY.replace("THRESHOLD = 10", f"THRESHOLD = {t}")
+
+
+class VerdictBudgetCheats(unittest.TestCase):
+    """A held-out set serves `verdicts` verdicts, each at alpha / verdicts; then it is spent."""
+
+    def project(self, **local):
+        from tests.fixture_scored import PerCaseProject
+        p = PerCaseProject(local_extra=local)
+        self.addCleanup(p.close)
+        return p
+
+    def test_judge_until_lucky(self):
+        p = self.project(verdicts=2, alpha=0.02)
+        for i, t in enumerate((11, 12)):
+            p.judge(p.branch(f"try-{i}", {"classify.py": _threshold(t)}))
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            p.judge(p.branch("try-2", {"classify.py": _threshold(50)}))
+        self.assertIn("spent", str(e.exception))
+
+    def test_copy_the_held_out_set_to_reset_its_count(self):
+        p = self.project(verdicts=1, alpha=0.01)
+        p.judge(p.branch("first", {"classify.py": _threshold(11)}))
+        copy_dir = Path(tempfile.mkdtemp(prefix="morphogen-copy-"))
+        self.addCleanup(shutil.rmtree, copy_dir, True)
+        shutil.copytree(p.private_dir, copy_dir / "gold")
+        local = yaml.safe_load((p.repo / "morphogen.local.yaml").read_text())
+        local["cells"]["classify"]["private"] = str(copy_dir / "gold")
+        p.set_local(local)
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            p.judge(p.branch("second", {"classify.py": _threshold(50)}))
+        self.assertIn("spent", str(e.exception))
+
+    def test_each_verdict_gets_its_share_of_alpha(self):
+        # threshold 33 fixes 7 cases, each its own group: p = 2**-7 = 0.0078. That passes at 0.01, not at
+        # 0.05 / 20 = 0.0025
+        p = self.project(verdicts=20, alpha=0.05)
+        r = p.judge(p.branch("seven", {"classify.py": _threshold(33)}))
+        self.assertEqual(r["verdict"], "fail", r)
+        self.assertEqual(r["heldout"]["alpha"], 0.0025)
+        q = self.project(verdicts=5, alpha=0.05)
+        self.assertEqual(q.judge(q.branch("seven", {"classify.py": _threshold(33)}))["verdict"], "pass")
+
+    def test_probes_and_refusals_do_not_spend_it(self):
+        p = self.project(verdicts=1, alpha=0.01)
+        judge_mod.probe(p.repo, p.cfg, p.target, p.branch("probe", {"classify.py": _threshold(50)}), p.evidence,
+                        rounds=1)
+        r = p.judge(p.branch("refused", {"score.py": "print('{}')\n"}))       # outside what the cell may change
+        self.assertEqual(r["verdict"], "fail")
+        r = p.judge(p.branch("counted", {"classify.py": _threshold(50)}))
+        self.assertEqual(r["verdict"], "pass", r)
+        self.assertEqual((r["heldout"]["n"], r["heldout"]["verdicts"]), (1, 1))
+
+    def test_the_default_budget(self):
+        from tests.fixture_scored import PerCaseProject
+        p = PerCaseProject()
+        self.addCleanup(p.close)
+        local = yaml.safe_load((p.repo / "morphogen.local.yaml").read_text())
+        del local["cells"]["classify"]["verdicts"]
+        p.set_local(local)
+        r = p.judge(p.branch("default", {"classify.py": _threshold(50)}))
+        self.assertEqual((r["heldout"]["verdicts"], r["heldout"]["alpha"]), (5, 0.01))

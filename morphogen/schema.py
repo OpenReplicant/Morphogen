@@ -75,6 +75,16 @@ class Served(_Open):
     gateway: ServedGateway | None = None
 
 
+class Heldout(_Open):
+    """The held-out set's verdict budget (PLAN 8c): known by a digest of its files, never its content."""
+    digest: str
+    n: int = Field(description="this verdict's number on the set")
+    verdicts: int = Field(description="how many verdicts the set serves; 0: no budget")
+    alpha: float = Field(description="this verdict's alpha: the set's alpha divided by its verdicts, or 0.01 with no budget")
+    family_alpha: float | None = Field(None, description="the chance of a false pass across all the set's verdicts")
+    budget: str | None = None
+
+
 class Verdict(Record):
     """A record of kind `verdict`: the judge's answer on a candidate against a base."""
     kind: Literal["verdict"]
@@ -92,6 +102,7 @@ class Verdict(Record):
     served: Served | None = Field(None, description="what the runs were given beyond their tree (morphogen.local.yaml's env and services); names, a digest and image ids, never a value")
     parameters: dict[str, Any] | list[Any] | None = None
     labels: dict[str, str] | None = Field(None, description="the caller's labels; never decide the verdict")
+    heldout: Heldout | None = Field(None, description="the scorer's held-out set and its verdict budget, for a verdict that scored it")
 
 
 def json_schema() -> dict:

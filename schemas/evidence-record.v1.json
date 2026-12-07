@@ -15,6 +15,64 @@
       "title": "Gate",
       "type": "object"
     },
+    "Heldout": {
+      "additionalProperties": true,
+      "description": "The held-out set's verdict budget (PLAN 8c): known by a digest of its files, never its content.",
+      "properties": {
+        "alpha": {
+          "description": "this verdict's alpha: the set's alpha divided by its verdicts, or 0.01 with no budget",
+          "title": "Alpha",
+          "type": "number"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "family_alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "the chance of a false pass across all the set's verdicts",
+          "title": "Family Alpha"
+        },
+        "n": {
+          "description": "this verdict's number on the set",
+          "title": "N",
+          "type": "integer"
+        },
+        "verdicts": {
+          "description": "how many verdicts the set serves; 0: no budget",
+          "title": "Verdicts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "digest",
+        "n",
+        "verdicts",
+        "alpha"
+      ],
+      "title": "Heldout",
+      "type": "object"
+    },
     "Refs": {
       "additionalProperties": true,
       "properties": {
@@ -247,6 +305,18 @@
       "minLength": 64,
       "title": "Hash",
       "type": "string"
+    },
+    "heldout": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Heldout"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "the scorer's held-out set and its verdict budget, for a verdict that scored it"
     },
     "kind": {
       "const": "verdict",

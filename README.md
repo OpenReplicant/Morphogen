@@ -199,7 +199,10 @@ a rule file.
   `simulates`, `requires`, `description`.
 - **Held-out answers** never go in the repository. The operator names them in an uncommitted
   `morphogen.local.yaml`: `cells: {classify: {private: /outside/the/repo, search: /another}}`.
-  Verdicts score against `private`; probes, and so every optimizer, against `search`. A scorer
+  Verdicts score against `private`; probes, and so every optimizer, against `search`. The private set
+  has a verdict budget: it serves `verdicts` verdicts (default 5), each at `alpha / verdicts` (default
+  `alpha` 0.05, so 0.01 each), and is then spent, so the judge asks for fresh held-out data. Set both beside
+  `private`; `verdicts: 0` turns the budget off, and the verdict says so. A scorer
   should also print `cases_seen` (the cases it found in the run's output) and `cases_expected` (the
   answers it holds) beside its metrics: when they differ the judge refuses a candidate's run, and
   refuses to judge at all when the base's run is the short one. A scorer on a fixed held-out set
@@ -531,6 +534,12 @@ the answers on disk. The trade-off is open (see "Limits").
   the scorer prints them per case, otherwise across rounds (which, on a fixed set scored the same way
   every round, measures only rerun noise). Identical code passed 0 of 12
   times (A/A, 2026-11-05).
+- **A held-out set wears out.** Every verdict tells the improver a little about the held-out cases,
+  and at a fixed alpha some candidates pass by luck, so a loop that judges until something passes would
+  find one. Each set serves a fixed number of verdicts, with the chance of a false pass split among them;
+  it is known by the digest of its files, so a copy or a move does not reset its count. Probes, and
+  candidates refused before anything runs, do not count. Each verdict records its number on the set and
+  the alpha it was held to.
 - **Neighbours and the whole are protected.** The tests of every interface the cell's scope
   touches must pass, and the system guard must hold.
 - **The runner says what it guarantees.** Podman by default: no network, read-only tree, only the

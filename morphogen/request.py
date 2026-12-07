@@ -48,6 +48,8 @@ class CellLocal(_Strict):
     private: str | None = None
     search: str | None = None
     inputs: str | None = None
+    verdicts: int | None = None       # how many verdicts the private set serves (judge.heldout); 0: no budget
+    alpha: float | None = None        # the chance of a false pass across all of them
 
 
 class Local(_Strict):
