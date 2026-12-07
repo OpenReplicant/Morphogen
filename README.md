@@ -1,27 +1,26 @@
 # Morphogen
 
-**A kit for improving a system, with a judge at its core.** Morphogen **maps** a system (what it is made of, the
-role each part plays, the interfaces that make parts interchangeable), **researches and catalogues** the options
-for each role, and **optimises** behind a judge: point any optimizer or coding agent at part of the system (a
-prompt, a setting, a function, a skill, a service) and the judge decides whether the change is really better, by
-rules taken from the last approved version, with measurements taken outside the code, on cases the optimizer
-never saw, without breaking a neighbour or making the whole system worse. Every verdict goes into a log that
-cannot be quietly edited.
+**A judge for improving a system, and the loop around it.** Point any optimizer or coding agent at a cell, a
+part of a system marked as optimisable (a prompt, a setting, a function, a skill, a service), and the judge
+decides whether the change is really better: by rules taken from the last approved version on the trunk,
+with measurements taken outside the code, across held-out cases the optimizer never saw (each held-out set
+serving a fixed number of verdicts), without breaking a neighbour or making the whole system worse. Every
+verdict goes into a log that cannot be quietly edited.
 
-It works on files only, on any harness that reads Agent Skills: the map and the catalog are Backstage catalog
-entity files in your repository (no database, no server), the documentation of an option is markdown files, and
-the judge is a Python package with an MCP server. The Claude Code plugin is the first packaging; other
-harnesses get a thin manifest over the same core and skills.
+It works on files only, on any harness that reads Agent Skills. Cells are Backstage catalog entity files in
+your repository, with Morphogen's fields under `spec.morphogen` (no database, no server), and the judge is a
+Python package with a command line and an MCP server. The Claude Code plugin is the first packaging.
 
-**The judge stays the core, and stays independent.** The mapping and cataloguing skills write the map and the
-catalog, which the judge reads from the base commit and no candidate may touch: what an optimizer may edit is
-still only what a cell's `change` names. Morphogen does not propose changes itself; optimizers do that, and they
-plug into it. [BRIEF.md](BRIEF.md) is the design (its first section is
-the one-page version) and [PLAN.md](PLAN.md) the way there; this file is the case for Morphogen and
-how to use what is built.
+**Morphogen does not build the map.** A mapper does, and the two share files only
+([docs/contract.md](docs/contract.md)): entity files with cells go in, evidence records come out. mapkit is
+the recommended mapper; one cell written by hand is enough to start. The mapping and research skills still
+shipped here (`map`, `catalog`, `research`, `research-loop`) move to the mapper as the contract says. Morphogen
+does not propose changes itself either: optimizers and agents do, and plug into it. [BRIEF.md](BRIEF.md) is
+the design (its first section is the one-page version) and [PLAN.md](PLAN.md) the way there; this file is the
+case for Morphogen and how to use what is built.
 
-**Where it sits.** The Knowledge Kernel is an optional layer above the kit: it ingests the same Backstage files for
-indexing, search and graph traversal, and the kit never requires it. Substrate is the default distribution (a
+**Where it sits.** The Knowledge Kernel is an optional layer above Morphogen: it ingests the same Backstage files for
+indexing, search and graph traversal, and Morphogen never requires it. Substrate is the default distribution (a
 configured harness, the kernel and a default stack) and installs Morphogen's plugin like any user. MetaSoar's
 System 1 skills convention (policies, observers and cases in a skill folder, each a Morphogen cell) is a planned
 consumer of the judge. The way there is [PLAN.md](PLAN.md).
