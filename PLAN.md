@@ -71,7 +71,9 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 **The boundary, easy to set up**
 - **8f. `morphogen intake` as the default way to judge.** A setup guide and a `morphogen intake doctor`
   that checks the judge's user, the sudoers rule, the clone, the private store, rootless Podman and the
-  gateway under that user. Creating users stays the operator's (it needs root).
+  gateway under that user. Creating users stays the operator's (it needs root). Done: docs/intake.md and
+  `morphogen intake doctor` (author's side and judge's side); it passed the author's side on the owner's
+  machine, whose sudo rule also restricts the request name.
 
 **The improver**
 - **8g. The drop-in loop.** `morphogen improve cell:NAME`: optimizers limited to the cell's approved list

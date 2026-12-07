@@ -127,6 +127,18 @@ def cmd_pr(a) -> int:
 
 def cmd_intake(a) -> int:
     from . import intake
+    if a.action == "doctor":
+        from . import doctor
+        if a.side == "judge":
+            checks = doctor.judge_side(a.name, Path(a.home) if a.home else None)
+        else:
+            if not a.judge:
+                raise SystemExit("morphogen intake doctor NAME --judge USER (or --side judge, as the judge)")
+            checks = doctor.author_side(a.name, a.judge, Path(a.home) if a.home else None,
+                                        Path(a.script) if a.script else doctor.SCRIPT)
+        r = doctor.report(checks)
+        _print(r)
+        return 0 if r["ok"] else 1
     home = Path(a.home) if a.home else Path.home()
     if a.action == "advance":
         _print(intake.advance(home, a.name, sys.stdin.buffer))
@@ -243,9 +255,13 @@ def main(argv: list[str] | None = None) -> int:
 
     it = sub.add_parser("intake", help="the judge held by another user: judge the candidate bundled on standard "
                         "input by a request that user keeps, or (the owner's) advance its base")
-    it.add_argument("action", choices=["judge", "advance"])
+    it.add_argument("action", choices=["judge", "advance", "doctor"],
+                    help="doctor: check the setup from this side (--side author, the default, or judge)")
     it.add_argument("name", help="the request's name: HOME/requests/NAME.yaml on the judge's side")
     it.add_argument("--home", help="the judge's home (default: the home of the user running this)")
+    it.add_argument("--side", choices=["author", "judge"], default="author", help="doctor: which side this runs as")
+    it.add_argument("--judge", help="doctor, as the author: the judge's user name")
+    it.add_argument("--script", help="doctor, as the author: the intake script (default /usr/local/bin/morphogen-intake)")
     it.set_defaults(fn=cmd_intake)
 
     tu = sub.add_parser("tune", help="search a cell's bounded settings; judge the best")
