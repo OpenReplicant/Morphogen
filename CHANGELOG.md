@@ -26,6 +26,11 @@
   install and rootless Podman store. A password sudo rule is reported for a person to check: an agent can use
   it while the password is cached.
 
+- **Morphogen judged by its current judge** (8t). A `tests` workflow runs the suites and main's red team on
+  every pull request; the dogfood GitHub judge moves from the rebuild-8 judge to the current one, judging the
+  cell `topwords` in the root `catalog-info.yaml` and refusing the judge's own paths. On GitHub the verdict
+  budget cannot hold (each run's evidence log is new): README's limits.
+
 ## 0.10.0 (2026-12-06)
 
 The first public release of rebuild 7: the judge, the loop around it, and the GitHub judge that reads the catalog.

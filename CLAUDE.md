@@ -55,9 +55,11 @@ candidate. Never edit the installed plugin's directory.
 - Tests pass locally and in Podman (skips: Node for the site build, container-only cases without Podman);
   run the whole suite in Podman after judge or runner changes. A/A: 0 of 12 on the timing sample and on the
   per-case sample (`PerCaseProject`).
-- CI: the dogfood GitHub judge (`.github/workflows/morphogen.yml`, pinned to an older judge) refuses a pull
-  request that touches the judge's own paths; those are a person's to merge, by the ruleset's bypass, after
-  the suites pass locally and in Podman.
+- CI: `tests` (`.github/workflows/tests.yml`) runs the suite, the suite in Podman and main's red team on every
+  pull request. The dogfood GitHub judge (`.github/workflows/morphogen.yml`, the current judge pinned by commit)
+  judges the cell `topwords` (catalog-info.yaml, dogfood/) and refuses a pull request that touches the judge's own
+  paths; those are a person's to merge, by the ruleset's bypass, on the `tests` checks. Never read the held-out
+  answers in OpenReplicant/morphogen-judge: anything done with them runs inside Actions.
 - Outside callers trialling it: the Dual-Process Harness (a System 1 cell) and mapkit (a PET replay cell).
 - Podman, Docker and bubblewrap are installed in the cloud container; only Podman's service runs.
 - Model calls: run them through this session's Claude Code (the user's subscription), never an API

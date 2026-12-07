@@ -502,8 +502,9 @@ into the runner's temporary directory, on the same virtual machine where the can
 cannot read it because its container mounts only the candidate's tree, read-only, with no network. Nothing else
 stands between them: the containers run as the image's user (root, for `python:3.12-slim`) under the runner's Docker
 daemon, with Docker's default capabilities, so a container escape would reach the answers and anything else on the
-runner. The rebuild-8 judge that the dogfood caller still pins (`b921c9b`) ran candidates in a job that never had
-the answers on disk. The trade-off is open (see "Limits").
+runner. Morphogen's own repository is judged this way (`.github/workflows/morphogen.yml`, the cell `topwords` in
+its `catalog-info.yaml`). The rebuild-8 judge it replaced ran candidates in a job that never had the answers on
+disk. The trade-off is open (see "Limits").
 
 ## What the judge guarantees
 

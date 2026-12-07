@@ -1,8 +1,10 @@
-# Dogfood: the rebuild-8 judge (pinned by commit) sees every pull request to main. Those touching the
-# toy in dogfood/topwords are judged; the rest get a signed "pass (not judged)", or a refusal if they
-# touch the judge's own ground (workflows, .morphogen/, protected paths), which a person then merges
-# by the ruleset's bypass. GitHub takes a pull_request_target workflow from the default branch whatever
-# the pull request's base, so `branches` keeps this caller to pull requests into main.
+# Dogfood: Morphogen's current judge sees every pull request to main, by the rules in catalog-info.yaml on main.
+# A pull request that changes the cell topwords (dogfood/topwords/core.py) is judged on held-out cases in the private
+# repository OpenReplicant/morphogen-judge; one that touches no cell and none of the judge's ground is "not judged"
+# (a pass); one that touches the judge's own ground (the protected paths below, and the catalog) is refused, and a
+# person merges it by the ruleset's bypass on the `tests` workflow's checks. GitHub takes a pull_request_target
+# workflow from the default branch whatever the pull request's base, so `branches` keeps this to pull requests
+# into main. The judge is pinned by commit; move the pin (both places) by a pull request of its own.
 name: morphogen
 on:
   pull_request_target:
@@ -11,7 +13,14 @@ on:
 permissions: {}
 jobs:
   judge:
-    uses: OpenReplicant/Morphogen/.github/workflows/judge.yml@b921c9b34970d5896cf8e2f1ecd436cf53788444
+    uses: OpenReplicant/Morphogen/.github/workflows/judge.yml@6462ba47b87b76ee0d29a9340b2aa2f04f162942
     permissions: {contents: read, statuses: write, id-token: write, actions: write}
     secrets: inherit
-    with: {judge-ref: b921c9b34970d5896cf8e2f1ecd436cf53788444, cases-repo: OpenReplicant/morphogen-judge, subdir: dogfood, module: topwords, verdict-poster: app}
+    with:
+      judge-ref: 6462ba47b87b76ee0d29a9340b2aa2f04f162942
+      cases-repo: OpenReplicant/morphogen-judge
+      sandbox: podman
+      verdict-poster: app
+      protected: >-
+        .github/** morphogen/** tests/** schemas/** pyproject.toml uv.lock requirements.lock
+        dogfood/bench.py dogfood/score.py dogfood/test_topwords.py dogfood/make_cases.py
