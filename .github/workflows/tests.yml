@@ -27,11 +27,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - name: Install uv
-        run: pipx install uv==0.8.6
+        run: pipx install uv==0.8.6 && command -v uv
       - name: Git identity for the fixtures' commits
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: The suite
-        run: ~/.local/bin/uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
+        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
 
   suite-podman:
     runs-on: ubuntu-24.04
@@ -40,14 +40,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - name: Install uv
-        run: pipx install uv==0.8.6
+        run: pipx install uv==0.8.6 && command -v uv
       - name: Git identity for the fixtures' commits
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: Podman
         run: podman --version && podman pull docker.io/library/python:3.12-slim
       - name: The suite, candidates in Podman
         env: {MORPHOGEN_TEST_SANDBOX: podman}
-        run: ~/.local/bin/uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
+        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
 
   base-red-team:
     if: github.event_name == 'pull_request'
@@ -62,8 +62,8 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           rm -rf tests && git checkout "$BASE" -- tests
       - name: Install uv
-        run: pipx install uv==0.8.6
+        run: pipx install uv==0.8.6 && command -v uv
       - name: Git identity for the fixtures' commits
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: main's red team
-        run: ~/.local/bin/uv run --extra optuna --extra gepa python -m unittest -v tests.test_redteam
+        run: uv run --extra optuna --extra gepa python -m unittest -v tests.test_redteam
