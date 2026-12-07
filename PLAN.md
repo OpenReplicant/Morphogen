@@ -98,7 +98,7 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   mapkit (or their own repository) once mapkit writes the same entity files; nothing moves before.
 
 **Smaller, and easy to start** (weak point 8 of the 0.10.0 review)
-- **8s. A supported surface.** The read-only web UI goes (operator, 2026-12-06): a person's decisions are
+- **8s. A supported surface.** The read-only web UI is gone (operator, 2026-12-06): a person's decisions are
   made in pull requests, setup in the terminal, data in files. The core is what a verdict depends on: `judge`, `change`, `measure`, `status`,
   `evidence`, `request`, `intake`, `pr`, the MCP tools over them, and the cell format. The red team's scope
   and the release's promises are the core; `tune` and the optimizers are the improver's (8g), and anything

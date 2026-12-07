@@ -14,6 +14,9 @@
   chain check, so `--head` gives an anchor to keep elsewhere and `--verify --against SEQ:HASH|COPY.jsonl`
   checks the log against it.
 
+- **The web UI is gone** (`morphogen ui`, `ui.py`, `ui.html`). A person's decisions are made in pull
+  requests, setup in the terminal, and data in files; `status` and `evidence` read what the UI showed.
+
 ## 0.10.0 (2026-12-06)
 
 The first public release of rebuild 7: the judge, the loop around it, and the GitHub judge that reads the catalog.
