@@ -194,6 +194,11 @@
             ]
           },
           "description": "Guarantees the runner must provide for the cell to be judged at all."
+        },
+        "runs_what_it_changes": {
+          "type": "boolean",
+          "default": false,
+          "description": "The workload (`run`) is what the cell changes, so `change` may cover the files `run` names. Never the tests: the judge refuses a cell whose `change` covers a file its tests (or its interfaces' tests) run."
         }
       }
     },

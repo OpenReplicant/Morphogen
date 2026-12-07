@@ -37,7 +37,7 @@ def _load(tree: Path) -> tuple[Project | None, str | None]:
         return None, str(e)
 
 
-def _cell_report(proj: Project, name: str, local: dict) -> dict:
+def _cell_report(proj: Project, name: str, local: dict, tree: Path | None = None) -> dict:
     c = proj.doc.cells[name]
     out: dict = {"cell": name, "source": proj.sources.get(name, FILE),
                  **{k: v for k, v in (("owner", c.owner), ("lifecycle", c.lifecycle)) if v}}
@@ -54,6 +54,8 @@ def _cell_report(proj: Project, name: str, local: dict) -> dict:
         judge_mod._check_spec(spec)
     except (ProjectError, judge_mod.JudgeError) as e:
         problems.append(str(e))
+    if tree is not None:
+        problems += proj.judged_by_own_change(name, proj.structure().scope(name), tree)
     has_children = any(proj.resolve(x.in_ or "") == name for x in proj.doc.cells.values() if x.in_)
     if not proj.changes[name]:
         if has_children:
@@ -147,7 +149,7 @@ def status(start: Path, cfg: dict | None = None, evidence=None) -> dict:
     if base_sha:
         with judge_mod.worktrees(repo, [base_sha]) as (btree,):
             base, base_problem = _load(btree)
-            cells = [_cell_report(base, n, local) for n in base.doc.cells] if base else []
+            cells = [_cell_report(base, n, local, btree) for n in base.doc.cells] if base else []
             errors = base.errors() if base else []
     else:
         cells, errors = [], []

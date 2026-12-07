@@ -60,7 +60,8 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   than the limit across cases, not only that a regression was not detected.
 - **8e. What a candidate runs from its own tree.** `tests` and `run` execute in the candidate's checkout, so a
   `change` that covers them lets a candidate rewrite them. Refuse such a cell on the base (as a structure
-  error), with an explicit opt-in for cells whose workload is the thing being changed.
+  error), with an explicit opt-in for cells whose workload is the thing being changed. Done:
+  `runs_what_it_changes`; files are found as commands name them, so a test found by discovery is not seen.
 - **8q. A score that never varies is not evidence** (weak point 4 of the 0.10.0 review). A scored metric the
   same every round on both sides, with no `per_case`, cannot pass: the judge refuses and asks for `per_case`.
 - **8r. A set too small to pass.** At the per-verdict alpha a sign test needs at least log2(1/alpha) groups that

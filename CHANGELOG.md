@@ -16,6 +16,9 @@
 
 - **The web UI is gone** (`morphogen ui`, `ui.py`, `ui.html`). A person's decisions are made in pull
   requests, setup in the terminal, and data in files; `status` and `evidence` read what the UI showed.
+- **A cell cannot change what judges it** (8e). A cell whose `change` covers a file its `tests`, `run`,
+  observer or interfaces' tests name is refused on the base, and `status` reports it, since those run in the
+  candidate's checkout. `runs_what_it_changes: true` exempts the workload, never the tests.
 
 ## 0.10.0 (2026-12-06)
 

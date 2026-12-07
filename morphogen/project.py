@@ -101,6 +101,7 @@ class CellRules(_Strict):
     timeout: int | None = None
     simulates: str | None = None
     requires: list[str] = []
+    runs_what_it_changes: bool = False   # the workload (`run`) is the thing being changed; never the tests
 
 
 CELL_FIELDS = tuple(CellRules.model_fields)
@@ -499,6 +500,33 @@ class Project:
 
     # default deny
 
+    def judged_by_own_change(self, name: str, scope, tree: Path) -> list[str]:
+        """The files that judge cell `name` and that its scope's `change` lets a candidate rewrite, one line each.
+        `tests` and `run` (and an observer's command) execute in the candidate's checkout, as do the tests of
+        the interfaces its gate runs: a file they name, which the change covers, could be rewritten to pass.
+        `runs_what_it_changes` exempts the workload, never the tests. Files are found as a command names
+        them (a path, or a module after `python -m`, relative to where the command runs, `cd` followed);
+        what those files import is the code being judged, and is not followed."""
+        c = self.cell(name)
+        s = self._structure
+        commands = [("tests", t, c.dir) for t in _listed(c.tests)]
+        if c.run and not c.runs_what_it_changes:
+            commands.append(("run", c.run, c.dir))
+        if isinstance(c.observe, str) and c.observe != "otel":
+            commands.append(("observe", c.observe, c.dir))
+        for i in s.gate_interfaces(name):
+            commands += [(f"interface {i}'s tests", t, ".") for t in s.interfaces[i].tests]
+        whole = [e for e in self._entries(scope) if "name" not in e and "key" not in e]
+        out = []
+        for what, cmd, where in commands:
+            for f in _files_named(cmd, where, Path(tree)):
+                if any(_glob_re(e["path"]).match(f) for e in whole):
+                    out.append(f"cell {name}: its change covers {f}, which its {what} run ({cmd!r}), so a "
+                               "candidate could rewrite what judges it; narrow `change`"
+                               + ("" if what != "run" else ", or set runs_what_it_changes if the workload is "
+                                  "what is being changed"))
+        return sorted(set(out))
+
     def _entries(self, cells) -> list[dict]:
         return [e for c in cells for e in self.changes.get(c, [])]
 
@@ -528,6 +556,37 @@ class Project:
             if not c.exists() or not only_settings_differ(btree / path, c, names, keys):
                 bad.append(f"{path}: may change only in {', '.join(sorted(names | keys))}")
         return bad
+
+
+def _files_named(cmd: str, where: str, tree: Path) -> list[str]:
+    """Project-relative files that exist in `tree` and that `cmd`, run in `where`, names: a path argument, or a
+    dotted module (`python -m pkg.mod`, `unittest pkg.test_x`) as `pkg/mod.py` or `pkg/mod/__init__.py`."""
+    import shlex
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        tokens = cmd.split()
+    here, out, i = PurePosixPath(where), [], 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t == "cd" and i + 1 < len(tokens):
+            here = here / tokens[i + 1]
+            i += 2
+            continue
+        i += 1
+        if t.startswith("-") or t in ("&&", "||", ";", "|"):
+            continue
+        cands = [t]
+        if re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", t) and not t.endswith(".py"):
+            m = t.replace(".", "/")
+            cands += [f"{m}.py", f"{m}/__init__.py"]
+        for c in cands:
+            rel = PurePosixPath(*[x for x in (here / c).parts if x != "."]) if (here / c).parts else None
+            if rel is None or ".." in rel.parts or rel.is_absolute():
+                continue
+            if (tree / rel).is_file():
+                out.append(str(rel))
+    return out
 
 
 def structure_file(root: Path, cfg: dict) -> str:

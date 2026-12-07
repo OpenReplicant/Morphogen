@@ -1219,6 +1219,49 @@ class FixedSetCheats(unittest.TestCase):
         self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["wins"], 13)
 
 
+class OwnHarnessCheats(unittest.TestCase):
+    """`tests` and `run` execute in the candidate's checkout. A cell whose `change` covers the files they run
+    lets a candidate rewrite what judges it: the judge refuses such a cell on the base (PLAN 8e)."""
+
+    def project(self, change, **extra):
+        from tests.fixture_scored import CLASSIFY_CELL, ScoredProject
+        cell = copy.deepcopy(CLASSIFY_CELL)
+        cell.update(change=change, **extra)
+        p = ScoredProject(cells={"classify": cell})
+        self.addCleanup(p.close)
+        return p
+
+    def test_rewrite_the_tests(self):
+        p = self.project("targets/classify/*.py")
+        broken = "def label(x):\n    return 'high'\n"       # wrong, and the tests that would say so are gone
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            p.judge(p.branch("no-tests", {"classify.py": broken,
+                                          "test_classify.py": "import unittest\n"}))
+        self.assertIn("test_classify.py", str(e.exception))
+
+    def test_rewrite_the_workload(self):
+        p = self.project(["targets/classify/classify.py", "targets/classify/bench.py"])
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            p.judge(p.branch("bench", {"classify.py": _threshold(50)}))
+        self.assertIn("bench.py", str(e.exception))
+
+    def test_status_says_so_before_a_verdict(self):
+        from morphogen.documents import load_config
+        from morphogen.status import status
+        p = self.project("targets/classify/*.py")
+        cell = next(c for c in status(p.repo, load_config(p.repo))["cells"] if c["cell"] == "classify")
+        self.assertFalse(cell["ready"])
+        self.assertTrue(any("test_classify.py" in x for x in cell["problems"]), cell)
+
+    def test_a_workload_that_is_the_change_may_say_so_but_its_tests_may_not(self):
+        p = self.project(["targets/classify/classify.py", "targets/classify/bench.py"], runs_what_it_changes=True)
+        self.assertEqual(p.judge(p.branch("bench-ok", {"classify.py": _threshold(50)}))["verdict"], "pass")
+        p = self.project("targets/classify/*.py", runs_what_it_changes=True)
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            p.judge(p.branch("tests-not-ok", {"classify.py": _threshold(50)}))
+        self.assertIn("test_classify.py", str(e.exception))
+
+
 class ConstantScoreCheats(unittest.TestCase):
     """A scorer with no `per_case` on a fixed held-out set: its score is the same every round, so the sign test
     over rounds counts reruns, not evidence. With a small bar, a gain on one case of 34 passed that way."""
