@@ -824,6 +824,12 @@ def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01,
             bar = float(ms.get("min_improvement", 0.05))
             p = _sign_p(sum(g > 0 for g in pr["gains"]), untied)
             ok = pr["point"] >= bar and p <= alpha
+            if ok and metric.startswith("scored.") and n > 1 and len(set(bs[metric])) == len(set(cs[metric])) == 1:
+                # the same score every round on both sides: the rounds are reruns of one sample of cases, not
+                # evidence, and a pass would rest on the bar alone (a gain on one case of many could clear it)
+                raise JudgeError(f"{metric}: the scorer gave the same score every round on both sides, so the rounds "
+                                 "say nothing about the cases; have the scorer print per_case (each case's value "
+                                 "and group) so the judge can test across cases")
             undecided |= (not ok) and pr["point"] >= bar / 2
         else:
             limit = float(ms.get("max_regression", 0.05))

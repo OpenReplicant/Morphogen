@@ -61,6 +61,11 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 - **8e. What a candidate runs from its own tree.** `tests` and `run` execute in the candidate's checkout, so a
   `change` that covers them lets a candidate rewrite them. Refuse such a cell on the base (as a structure
   error), with an explicit opt-in for cells whose workload is the thing being changed.
+- **8q. A score that never varies is not evidence** (weak point 4 of the 0.10.0 review). A scored metric the
+  same every round on both sides, with no `per_case`, cannot pass: the judge refuses and asks for `per_case`.
+- **8r. A set too small to pass.** At the per-verdict alpha a sign test needs at least log2(1/alpha) groups that
+  all win (7 at 0.01). `status` and the judge say so before a verdict is spent, instead of failing honest gains
+  on a set that can never pass.
 
 **The boundary, easy to set up**
 - **8f. `morphogen intake` as the default way to judge.** A setup guide and a `morphogen intake doctor`
@@ -85,21 +90,35 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 **The mapping contract** (operator, 2026-12-06: mapping lives with the mapper; files only between them)
 - **8n. The contract** ([docs/contract.md](docs/contract.md)): what Morphogen reads from the catalog and writes
   as evidence, and the rules a mapper keeps. Checked with mapkit.
-- **8o. Evidence as a file.** `morphogen evidence --export FILE`: JSON Lines in `seq` order, chain intact, so a
-  mapper reads a plain file.
+- **8o. Evidence as a file, and anchored.** Each record also appended to a JSON Lines file at a stable path
+  (docs/contract.md), and `morphogen evidence --export FILE`. The chain shows an edited record but not a
+  rewritten log, so the latest hash is also written where the log's writer cannot rewrite it (a git note pushed
+  with the verdict, the GitHub run's summary, the mapper's copy), and `--verify` checks against it.
 - **8p. The mapping skills move.** `map`, `catalog`, `research`, `research-loop`, `research.py` and the site go to
   mapkit (or their own repository) once mapkit writes the same entity files; nothing moves before.
 
+**Smaller, and easy to start** (weak point 8 of the 0.10.0 review)
+- **8s. A supported surface.** The core is what a verdict depends on: `judge`, `change`, `measure`, `status`,
+  `evidence`, `request`, `intake`, `pr`, the MCP tools over them, and the cell format. The red team's scope
+  and the release's promises are the core; `tune` and the optimizers are the improver's (8g), and anything
+  else is an extra or goes. The research code and site leave with 8p (about 1,100 lines and `site/`).
+- **8k. Start in minutes, tested.** `morphogen init`: asks for the file to change, the command to run and how
+  to score it, and writes one cell (a Component with `spec.morphogen`, no System needed), a `per_case` scorer
+  template, and `morphogen.local.yaml` pointing at a held-out directory outside the repository. A quickstart
+  from a fresh repository to one judged change, run in CI from the README's own commands.
+- **8t. Morphogen judged by its current judge.** The dogfood workflow pins the release tag (v0.10.0, then each
+  next), not the rebuild-8 commit, so pull requests that leave the judge alone are judged by the judge as
+  released.
+
 **Dogfood and release**
-- **8k. A quickstart that is tested.** A fresh repository, one cell, one judged change, run in CI from the
-  README's own commands.
 - **8l. Dogfood.** The first outside cells: the harness's System 1 cell (generated BabyAI seeds, usable after
   8a), then mapkit's replay cell (fixed sets, after 8b and 8c), each through intake or GitHub.
 - **8m. Prove it, then release.** 7e's comparison on a cell where the improver edits code or text, scored on a
   final set no arm has touched; then 7f, the changelog and the tag.
 
-Order: 8a, 8b, 8c, then the 0.10.0 tag (operator, 2026-12-06), then 8n and 8o, 8e, 8f, 8g, 8k, then 8l in
-parallel with 8d, 8h to 8j and 8p, then 8m.
+Order: 8a, 8b, 8c, then the 0.10.0 tag (operator, 2026-12-06), then 8n. After the 0.10.0 review (operator,
+2026-12-06): 8q, 8o, 8e, 8f, then 8s, 8k and 8t (start in minutes before the loop), 8r, 8g, then 8l in parallel
+with 8d, 8h to 8j and 8p, then 8m.
 
 Morphogen keeps the part nothing else provides: a judge the improver cannot edit, the "still
 works" gate, the system guard and the evidence log. Everything else is a source it reads or a slot

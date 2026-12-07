@@ -29,13 +29,22 @@ for x in json.load(open("inputs.json")):
 '''
 
 CLASSIFY_SCORE = '''"""The scorer: reads the run's labels on stdin and the held-out answers from MORPHOGEN_PRIVATE.
-Part of the judge's harness; runs outside the candidate."""
+Part of the judge's harness; runs outside the candidate. Its score is the same every round, so it prints each
+case's result too (`per_case`, each case its own group) for the judge to test across cases."""
 import json, os, sys
 
 gold = json.load(open(os.path.join(os.environ["MORPHOGEN_PRIVATE"], "gold.json")))
 got = sys.stdin.read().split()
-right = sum(1 for g, x in zip(gold, got) if g == x)
-print(json.dumps({"accuracy": right / len(gold)}))
+cases = {f"case-{i}": {"group": str(i), "accuracy": int(g == x)} for i, (g, x) in enumerate(zip(gold, got))}
+print(json.dumps({"accuracy": sum(c["accuracy"] for c in cases.values()) / len(gold), "per_case": cases}))
+'''
+
+# the same score as a total only: the same every round, with nothing to test across (ConstantScoreCheats)
+CLASSIFY_SCORE_TOTAL = '''import json, os, sys
+
+gold = json.load(open(os.path.join(os.environ["MORPHOGEN_PRIVATE"], "gold.json")))
+got = sys.stdin.read().split()
+print(json.dumps({"accuracy": sum(1 for g, x in zip(gold, got) if g == x) / len(gold)}))
 '''
 
 CLASSIFY_TEST = '''import unittest
@@ -189,7 +198,8 @@ import json, os, sys
 
 words = json.load(open(os.path.join(os.environ["MORPHOGEN_PRIVATE"], "words.json")))
 got = set(sys.stdin.read().lower().split())
-print(json.dumps({"coverage": sum(w in got for w in words) / len(words)}))
+cases = {w: {"group": w, "coverage": int(w in got)} for w in words}
+print(json.dumps({"coverage": sum(w in got for w in words) / len(words), "per_case": cases}))
 '''
 
 REPLY_TEST = '''import unittest
@@ -204,7 +214,8 @@ if __name__ == "__main__":
     unittest.main()
 '''
 
-WORDS = ["hello", "world", "morphogen"]
+# eight words: a gain on all eight is the fewest that can pass (sign test p = 2^-8)
+WORDS = ["hello", "world", "morphogen", "judge", "cells", "rounds", "cases", "verdicts"]
 
 
 class TextProject(Project):
@@ -217,8 +228,8 @@ class TextProject(Project):
     def __init__(self):
         self.private_dir = Path(tempfile.mkdtemp(prefix="morphogen-private-"))
         (self.private_dir / "words.json").write_text(json.dumps(WORDS))
-        cell = {"description": "A one-line reply that greets the world and names the project, Morphogen, "
-                               "in at most 12 words.",
+        cell = {"description": "A one-line reply that greets the world, names the project, Morphogen, and "
+                               "says what it judges, in at most 12 words.",
                 "dir": "targets/reply", "change": "targets/reply/reply.txt", "run": "python bench.py",
                 "better": {"coverage": {"higher": True, "min": 0.1, "gain": "absolute", "aggregate": "mean"}},
                 "score": "python score.py", "tests": "python -m unittest -q test_reply",

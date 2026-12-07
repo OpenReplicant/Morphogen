@@ -205,11 +205,12 @@ a rule file.
   should also print `cases_seen` (the cases it found in the run's output) and `cases_expected` (the
   answers it holds) beside its metrics: when they differ the judge refuses a candidate's run, and
   refuses to judge at all when the base's run is the short one. A scorer on a fixed held-out set
-  should also print its result per case, `"per_case": {"doc7#12": {"group": "doc7", "accuracy": 1}, ...}`:
+  must also print its result per case, `"per_case": {"doc7#12": {"group": "doc7", "accuracy": 1}, ...}`:
   the judge then compares base and candidate case by case, sums within each group (the document a case
   came from, since its cases are not independent; a case without a group is its own), and runs the sign
   test across groups. Without it, a deterministic score is the same every round, and a test over rounds
-  says nothing about the held-out cases. Both sides must be scored on the same cases, and no case or its
+  says nothing about the held-out cases: the judge refuses to pass a candidate on a scored metric that was
+  the same every round on both sides and has no `per_case`. Both sides must be scored on the same cases, and no case or its
   value is written to a verdict or the evidence log. A workload whose last line of output
   is a JSON line loses that line (it is kept as what the run reports about itself, not passed to the
   scorer), so a workload that prints its results as JSON lines ends on a closing line. The scorer is
@@ -530,8 +531,8 @@ the answers on disk. The trade-off is open (see "Limits").
   setting's base and candidate values.
 - **Luck is not progress.** Paired rounds in alternating order; the median (or mean) paired gain
   must clear the bar, and a sign test must reject luck at p ≤ 0.01: across groups of held-out cases when
-  the scorer prints them per case, otherwise across rounds (which, on a fixed set scored the same way
-  every round, measures only rerun noise). Identical code passed 0 of 12
+  the scorer prints them per case, otherwise across rounds. On a fixed set scored the same way every round,
+  rounds measure only rerun noise, so the judge refuses to pass on them. Identical code passed 0 of 12
   times (A/A, 2026-11-05).
 - **A held-out set wears out.** Every verdict tells the improver a little about the held-out cases,
   and at a fixed alpha some candidates pass by luck, so a loop that judges until something passes would
