@@ -6,7 +6,7 @@ docs/restart/LESSONS.md.
 ## Layout
 - `morphogen/`: the core. `structure.py` (cells, interfaces, parameters; checks, scopes,
   boundaries, intended against observed), `render.py` (Mermaid), `judge.py` and `runner.py` (the
-  judge), `serve.py` (the env values, services and model gateway a run is given; the meter), `errors.py`, `evidence.py`, `optimize.py` (the optimizer catalog, the selector and `tune`), `observers.py` (`command`,
+  judge), `serve.py` (the env values, services and model gateway a run is given; the meter), `errors.py`, `evidence.py`, `optimize.py` (the optimizer catalog, the selector and `tune`), `improve.py` (`morphogen improve`: the loop on a cell's approved optimizers, a proposal file), `events.py` (event.v1 lines in, the router role, diagnoses out), `observers.py` (`command`,
   `otel`), `project.py` (the cell format: `spec.morphogen` on the catalog's entities, default deny),
   `backstage.py` (the catalog: `catalog-info.yaml` and its Location targets, read into cells, interfaces and settings),
   `status.py` (where a project stands and the next step),

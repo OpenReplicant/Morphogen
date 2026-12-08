@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The improve loop, and events as its live trigger** (8g, 8u). `morphogen improve cell:NAME` (and the MCP tool
+  `improve`) uses only the optimizers the cell approves (`optimizers:`, read from the base; none is a refusal),
+  probes on the `search` set (a cell with held-out answers and no `search` set is refused), sends the best to the
+  judge once and writes a proposal file with the verdict's evidence seq. `morphogen improve --events FILE` reads
+  `event.v1` lines a component writes (schemas/event.v1.json, docs/contract.md), routes each signature by
+  `--rules` and then `--router CMD` to a cell and an approach, and runs the loop where the cell approves it.
+  `tune` records `prior_from_evidence` when the selector was primed with it.
+
 - **A set too small to pass is refused** (8r). At a verdict's alpha a one-sided sign test needs at least
   log2(1/alpha) groups that all win (7 at 0.01, 9 at 0.0025). After the first measured round the judge counts the
   base's groups of cases; with too few it refuses the set before any comparison, says how many it needs, and

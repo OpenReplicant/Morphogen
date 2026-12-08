@@ -165,7 +165,19 @@ def tune(target: str, optimizer: str = "selector", steps: int = 5, trials: int =
     if optimizer == "selector":
         options["prior"] = prior_from_evidence(ev, tgt)
     return tune_mod(root, cfg, tgt, make(optimizer, **options), ev, base=base, rounds=rounds,
-                    max_trials=trials, cell=cell)
+                    max_trials=trials, cell=cell, prior=options.get("prior"))
+
+
+@server.tool()
+@_safe
+def improve(target: str, optimizer: str | None = None, trials: int = 20, rounds: int = 2,
+            base: str = "main") -> dict:
+    """The improve loop on one cell: only the optimizers the cell approves (`optimizers:` on the base), probes
+    on its `search` set, one verdict on the best, and a proposal file. Merging stays a person's."""
+    from .improve import improve as improve_mod
+    root, cfg = _ctx()
+    return improve_mod(root, cfg, target, Evidence.for_project(root), base=base, optimizer=optimizer,
+                       trials=trials, rounds=rounds)
 
 
 @server.tool()

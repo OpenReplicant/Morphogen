@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OpenReplicant/Morphogen/schemas/event.v1.json",
+  "title": "event.v1",
+  "description": "One line of an events file: what a running component's own monitor saw in use (docs/contract.md, Events). The improve loop reads it as one optional trigger (morphogen/events.py); the judge never reads it. Never in an event, at any depth: reward, labels, gold, answers, scores, held-out data (morphogen/events.py FORBIDDEN).",
+  "type": "object",
+  "required": [
+    "schema",
+    "at",
+    "source",
+    "entity",
+    "signature",
+    "kind",
+    "severity"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "event.v1"
+    },
+    "at": {
+      "type": "string",
+      "description": "ISO 8601 time, UTC"
+    },
+    "source": {
+      "type": "string",
+      "description": "the component that wrote it, a Backstage ref"
+    },
+    "entity": {
+      "type": "string",
+      "description": "the entity it concerns, a Backstage ref"
+    },
+    "signature": {
+      "type": "string",
+      "description": "the normalised form events are grouped and routed by"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "warn",
+        "error"
+      ]
+    },
+    "cell": {
+      "type": "string",
+      "description": "the cell the component believes it concerns; a router may override"
+    },
+    "versions": {
+      "type": "object"
+    },
+    "run": {
+      "type": "string"
+    },
+    "detail": {
+      "type": "string"
+    },
+    "stop": {
+      "type": "boolean"
+    },
+    "first_seen": {
+      "type": "boolean"
+    }
+  }
+}

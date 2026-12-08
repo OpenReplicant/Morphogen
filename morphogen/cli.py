@@ -7,6 +7,7 @@
     morphogen request FILE          # one document: what to judge, and the operator's local settings
     morphogen pr --base B --head H --sandbox docker --out FILE   # a pull request, as the GitHub judge runs it
     morphogen tune TARGET [--optimizer NAME] [--steps N] [--trials N]
+    morphogen improve TARGET [--optimizer NAME] | --events FILE [--rules FILE] [--router CMD] [--dry-run]
     morphogen optimizers
     morphogen evidence [--verify] [--limit N] [--by judge]
     morphogen site init [ROOT] [--repo OWNER/NAME] [--system system:default/NAME]   # a starter research site config
@@ -156,7 +157,35 @@ def cmd_tune(a) -> int:
     if a.optimizer == "selector":
         options["prior"] = prior_from_evidence(ev, target)
     opt = make(a.optimizer, **options)
-    r = tune(root, cfg, target, opt, ev, base=a.base, rounds=a.rounds, max_trials=a.trials, cell=cell)
+    r = tune(root, cfg, target, opt, ev, base=a.base, rounds=a.rounds, max_trials=a.trials, cell=cell,
+             prior=options.get("prior"))
+    _print(r)
+    return 0 if r.get("verdict") == "pass" else 1
+
+
+def cmd_improve(a) -> int:
+    from . import improve as im
+    root = _root()
+    cfg, ev = load_config(root), Evidence.for_project(root)
+    proposals = Path(a.proposals) if a.proposals else None
+    if a.events:
+        if a.target:
+            print("morphogen: give a target or --events, not both", file=sys.stderr)
+            return 2
+        r = im.from_events(root, cfg, Path(a.events), ev, rules=Path(a.rules) if a.rules else None,
+                           router=a.router, base=a.base, trials=a.trials, rounds=a.rounds,
+                           min_confidence=a.min_confidence, min_severity=a.min_severity, dry_run=a.dry_run,
+                           proposals=proposals, diagnoses_out=Path(a.diagnoses) if a.diagnoses else None)
+        _print(r)
+        return 0
+    if not a.target:
+        print("morphogen: improve needs a target (cell:NAME) or --events FILE", file=sys.stderr)
+        return 2
+    if a.dry_run:
+        _print(im.plan(root, cfg, a.target, a.base, a.optimizer))
+        return 0
+    r = im.improve(root, cfg, a.target, ev, base=a.base, optimizer=a.optimizer, trials=a.trials, rounds=a.rounds,
+                   proposals=proposals)
     _print(r)
     return 0 if r.get("verdict") == "pass" else 1
 
@@ -274,6 +303,26 @@ def main(argv: list[str] | None = None) -> int:
     tu.add_argument("--rounds", type=int, default=2, help="probe rounds per proposal")
     tu.add_argument("--base", default="main")
     tu.set_defaults(fn=cmd_tune)
+
+    im = sub.add_parser("improve", help="the improve loop on a cell: only the optimizers the cell approves "
+                        "(`optimizers:`, from the base), probes on its `search` set, one verdict on the best, a "
+                        "proposal file; or, with --events, for each signature a router maps to a cell")
+    im.add_argument("target", nargs="?", help="cell:NAME")
+    im.add_argument("--optimizer", help="one of the cell's approved optimizers (default: the only one, or the "
+                    "selector over them)")
+    im.add_argument("--events", help="an event.v1 JSON Lines file a component writes (the live trigger)")
+    im.add_argument("--rules", help="with --events: the rules router (YAML: rules: [{match, cell, approach}])")
+    im.add_argument("--router", help="with --events: a command that reads events on stdin and writes "
+                    "diagnosis.v1 lines; gets what the rules leave unrouted")
+    im.add_argument("--min-confidence", type=float, default=0.5)
+    im.add_argument("--min-severity", choices=["info", "warn", "error"], default="warn")
+    im.add_argument("--diagnoses", help="with --events: write the router's diagnoses here (JSON Lines)")
+    im.add_argument("--proposals", help="where proposal files go (default: beside the evidence log)")
+    im.add_argument("--dry-run", action="store_true", help="decide what would run, run nothing")
+    im.add_argument("--trials", type=int, default=20)
+    im.add_argument("--rounds", type=int, default=2)
+    im.add_argument("--base", default="main")
+    im.set_defaults(fn=cmd_improve)
 
     op = sub.add_parser("optimizers", help="list the optimizer catalog")
     op.set_defaults(fn=cmd_optimizers)

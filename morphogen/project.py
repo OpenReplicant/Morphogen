@@ -102,6 +102,7 @@ class CellRules(_Strict):
     simulates: str | None = None
     requires: list[str] = []
     runs_what_it_changes: bool = False   # the workload (`run`) is the thing being changed; never the tests
+    optimizers: str | list[str] = []     # the optimizers `morphogen improve` may use on it (default deny)
 
 
 CELL_FIELDS = tuple(CellRules.model_fields)

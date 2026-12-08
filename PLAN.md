@@ -79,7 +79,13 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
 - **8g. The drop-in loop.** `morphogen improve cell:NAME`: optimizers limited to the cell's approved list
   (`optimizers:` on the cell, from the base), probes on the `search` set, one verdict on the best through the
   judge (intake when set up), a proposal with its evidence. `prior_from_evidence` is recorded in the tune
-  record when used.
+  record when used. Built (2026-12-08, `morphogen/improve.py`): `optimizers:` on the cell (schema too), read from
+  the base commit, none listed is a refusal; one approved runs alone, several run as the selector over them,
+  primed by earlier verdicts and recorded in the result and the verdict's labels; a cell with held-out answers
+  and no `search` set is refused (probes would score on the answers); a proposal file (`improve-proposal.v1`)
+  beside the evidence log names the branch, the verdict's evidence seq and the person's next step. `--dry-run`
+  decides without running. Open: the verdict goes to the local judge only, not yet through intake; the
+  approaches are the optimizer catalog only (a worker agent writing code is not an approach yet).
 
 - **8u. Live events, as a file (proposed 2026-12-08, the operator: "there should be a live monitor").** Today the
   improver's Monitor is the observers, which measure only during a judged run; nothing watches a system in use. A
@@ -93,6 +99,14 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   the component, and Morphogen runs unchanged without an events file. The judge never reads events; nothing in
   an event may hold held-out data or a score. First source: the Dual-Process Harness's monitor (its
   `docs/integrations/morphogen-live-monitor.md`). Replay test: its two bugs of 2026-12-08.
+  Built with 8g (2026-12-08, `morphogen/events.py`, `schemas/event.v1.json`): `morphogen improve --events FILE`
+  reads and checks events (a bad line is reported and skipped; a key that could carry a score or held-out data,
+  at any depth, refuses the line), groups them by signature, drops those below `--min-severity`, and routes them:
+  `--rules FILE` (globs on the signature to a cell and an approach) first, `--router CMD` (diagnosis.v1 lines
+  out) for what the rules leave. A diagnosis at or above `--min-confidence` whose approach the cell approves
+  starts the loop; the event and diagnosis are kept in the proposal, never in the judge's record. Open: the
+  replay test waits for the harness to write `event.v1` and declare its cells; signatures already handled are
+  not remembered between calls (each call reads the whole file).
 
 **The adversary**
 - **8h. Proposals.** A queue the adversary writes and the judge never reads: a cheat (as a red-team test), a
