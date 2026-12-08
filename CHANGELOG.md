@@ -13,6 +13,12 @@
   approach `worker`) have an agent edit the cell's files: attempts on branches from the base, each probed, the
   probe's diagnostics fed to the next, the best judged once. `--worker CMD`; default Claude Code (sonnet), file
   tools only. A missing or bad rules file is now a `morphogen:` error, not a traceback.
+- `improve --events`: a diagnosis naming a cell the catalog lacks (or any other refusal) is recorded for that
+  signature and the rest still run; it used to stop the batch. Found on the harness's first trial (below).
+- **First trial on an outside cell** (the Dual-Process Harness's `s1pair-harness`, 2026-12-08): a planted bug that
+  broke 40% of episodes, its `harness_error` events, rules to the cell, the worker (sonnet) fixed it on the first
+  attempt (probe +0.5). The judge failed it on 10 held-out seeds (3 wins, 7 ties, p 0.125) and passed it on 40
+  (17 wins, 0 losses, p 8e-6): a fix that touches a fraction of cases needs a set sized for that fraction.
 
 - **A set too small to pass is refused** (8r). At a verdict's alpha a one-sided sign test needs at least
   log2(1/alpha) groups that all win (7 at 0.01, 9 at 0.0025). After the first measured round the judge counts the

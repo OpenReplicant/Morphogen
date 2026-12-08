@@ -154,6 +154,18 @@ class Loop(unittest.TestCase):
             self.assertEqual(ran["s2_invalid:unknown params requires__*"]["would_use"], "hillclimb")
             self.assertIn("approves no optimizer", ran["report:bad"]["refused"])
             self.assertEqual(len((Path(d) / "diagnoses.jsonl").read_text().splitlines()), 2)
+            # a diagnosis naming a cell the catalog does not have is refused alone; the rest still run
+            f.write_text(f.read_text() + json.dumps({**EVENT, "signature": "report:gone", "cell": "nonesuch"}) + "\n")
+            rules.write_text(yaml.safe_dump({"rules": [{"match": "s2_invalid:*", "approach": "hillclimb"},
+                                                       {"match": "report:gone", "approach": "hillclimb"},
+                                                       {"match": "report:*", "approach": "hillclimb"}]}))
+            r = I.from_events(self.p.repo, self.p.cfg, f, self.p.evidence, rules=rules, dry_run=True)
+            ran = {x["signature"]: x for x in r["runs"]}
+            self.assertIn("no cell", ran["report:gone"]["refused"])
+            self.assertEqual(ran["s2_invalid:unknown params requires__*"]["would_use"], "hillclimb")
+            f.write_text("".join(x + "\n" for x in f.read_text().splitlines()[:-1]))
+            rules.write_text(yaml.safe_dump({"rules": [{"match": "s2_invalid:*", "approach": "hillclimb"},
+                                                       {"match": "report:*", "approach": "hillclimb"}]}))
             r = I.from_events(self.p.repo, self.p.cfg, f, self.p.evidence, rules=rules, rounds=1,
                               proposals=Path(d) / "proposals")
             ran = {x["signature"]: x for x in r["runs"]}
