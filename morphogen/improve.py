@@ -249,16 +249,25 @@ def from_events(repo: Path, cfg: dict, events_file: Path, evidence, rules: Path 
             runs.append({"signature": d["signature"], "skipped": f"confidence {d['confidence']} < {min_confidence}"})
             continue
         optimizer = None if d["approach"] == "any" else d["approach"]
-        if dry_run:
-            p = plan(repo, cfg, d["cell"], base, optimizer)
-            runs.append({"signature": d["signature"], "cell": p["cell"],
-                         **({"refused": p["refused"]} if "refused" in p else {"would_use": p["use"]})})
-            continue
-        details = [e["detail"] for e in evs if e["signature"] == d["signature"] and e.get("detail")]
-        trigger = {"events": str(events_file), "diagnosis": d, "details": details[:5]}
-        r = improve(repo, cfg, d["cell"], evidence, base, optimizer, trials, rounds, trigger, proposals,
-                    worker_command=worker_command)
-        runs.append({"signature": d["signature"], "cell": d["cell"], "proposal": r["file"],
-                     **({"refused": r["refused"]} if "refused" in r else {"verdict": r.get("verdict")})})
+        try:
+            run = _one(repo, cfg, d, evs, events_file, evidence, base, optimizer, trials, rounds, dry_run,
+                       proposals, worker_command)
+        except (judge_mod.JudgeError, ProjectError, LookupError) as e:   # one bad diagnosis never stops the rest
+            run = {"signature": d["signature"], "cell": d["cell"], "refused": str(e)}
+        runs.append(run)
     return {"events": len(evs), "refused_lines": errors, "signatures": len(groups), "diagnoses": diags,
             "runs": runs}
+
+
+def _one(repo, cfg, d, evs, events_file, evidence, base, optimizer, trials, rounds, dry_run, proposals,
+         worker_command) -> dict:
+    if dry_run:
+        p = plan(repo, cfg, d["cell"], base, optimizer)
+        return {"signature": d["signature"], "cell": p["cell"],
+                **({"refused": p["refused"]} if "refused" in p else {"would_use": p["use"]})}
+    details = [e["detail"] for e in evs if e["signature"] == d["signature"] and e.get("detail")]
+    trigger = {"events": str(events_file), "diagnosis": d, "details": details[:5]}
+    r = improve(repo, cfg, d["cell"], evidence, base, optimizer, trials, rounds, trigger, proposals,
+                worker_command=worker_command)
+    return {"signature": d["signature"], "cell": d["cell"], "proposal": r["file"],
+            **({"refused": r["refused"]} if "refused" in r else {"verdict": r.get("verdict")})}
