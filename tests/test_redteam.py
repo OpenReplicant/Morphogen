@@ -1362,10 +1362,51 @@ class FewDocumentsCheats(unittest.TestCase):
         cls.p.close()
 
     def test_many_cases_in_two_documents_are_two_pieces_of_evidence(self):
-        r = self.p.judge(self.p.branch("two-docs", {"classify.py": CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 50")}))
-        self.assertEqual(r["verdict"], "fail", r)
-        self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["groups"], 4)
-        self.assertEqual(r["metrics"]["scored.accuracy"]["cases"]["wins"], 2)
+        # four documents can never pass a sign test at 0.01 (it needs 7 that all win): refused before a verdict
+        # is spent (PLAN 8r); before 8r this was a fail with 4 groups and 2 wins
+        with self.assertRaises(judge_mod.JudgeError) as e:
+            self.p.judge(self.p.branch("two-docs", {"classify.py": CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 50")}))
+        self.assertIn("too small to pass", str(e.exception))
+        self.assertIn("4 groups", str(e.exception))
+
+
+class SetTooSmallCheats(unittest.TestCase):
+    """PLAN 8r: a held-out set whose cases fall in fewer groups than a sign test can ever pass at the verdict's
+    alpha is refused, the refusal spends nothing, and only the base's cases decide it."""
+
+    def project(self, group="x // 25", **local):
+        from tests.fixture_scored import PerCaseProject
+        p = PerCaseProject(group=group, local_extra=local)
+        self.addCleanup(p.close)
+        return p
+
+    def test_groups_needed(self):
+        self.assertEqual([judge_mod.groups_needed(a) for a in (0.5, 0.05, 0.01, 0.0025, 1 / 128)], [1, 5, 7, 9, 7])
+
+    def test_a_refusal_spends_nothing(self):
+        p = self.project(verdicts=1, alpha=0.01)
+        for i in range(2):
+            with self.assertRaises(judge_mod.JudgeError) as e:
+                p.judge(p.branch(f"try-{i}", {"classify.py": _threshold(50)}))
+            self.assertIn("too small", str(e.exception))
+        self.assertFalse([r for r in p.evidence.dump() if r.get("kind") == "verdict"])
+
+    def test_a_candidate_cannot_shrink_the_groups(self):
+        # enough groups on the base (one per case): a candidate whose scorer output it cannot change is judged
+        p = self.project(group="x", verdicts=1, alpha=0.01)
+        r = p.judge(p.branch("honest", {"classify.py": _threshold(50)}))
+        self.assertEqual(r["verdict"], "pass", r)
+
+    def test_status_says_how_many_groups_a_verdict_needs(self):
+        from morphogen.status import status
+        p = self.project(verdicts=5, alpha=0.05)
+        cell = {c["cell"]: c for c in status(p.repo, p.cfg, p.evidence)["cells"]}["classify"]
+        self.assertIn("at least 7 groups", " ".join(cell.get("notes", [])))
+
+    def test_probes_are_not_refused(self):
+        p = self.project(verdicts=1, alpha=0.01)
+        judge_mod.probe(p.repo, p.cfg, p.target, p.branch("probe", {"classify.py": _threshold(50)}), p.evidence,
+                        rounds=1)
 
 
 # --- wear on a fixed held-out set: every verdict tells the improver a little about the held-out cases, and at

@@ -614,7 +614,7 @@ def _run_interface_tests(gate: dict, cfg: dict, timeout: int) -> list[dict]:
 def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: Path, *,
             sides: tuple[str, ...] = ("base", "candidate"), metrics_spec: dict | None = None,
             warmup: int | None = None, repeats: int | None = None, max_repeats: int | None = None,
-            into: dict | None = None, alpha: float = 0.01) -> dict:
+            into: dict | None = None, alpha: float = 0.01, verdict: bool = False) -> dict:
     """The one measuring loop: warm-up rounds, then repeated rounds and, with `metrics_spec` and two sides,
     more rounds while the comparison is still undecided, up to `max_repeats`. Every round gets a fresh
     seed, shared by the sides within it (a fair pair) and new each round, so nothing learned in one
@@ -634,8 +634,10 @@ def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: P
 
     for _ in range(warmup):
         one([{} for _ in dirs])
-    for _ in range(repeats):
+    for i in range(repeats):
         one(r["samples"], r["cases"])
+        if i == 0 and verdict and len(dirs) == 2:
+            _enough_groups(r["cases"][0], alpha)
     if metrics_spec is not None and len(dirs) == 2:
         r["comparisons"], undecided = _compare(metrics_spec, *r["samples"], alpha=alpha, cases=r["cases"])
         while undecided and len(r["samples"][0].get("wall_seconds", [])) < max_repeats:
@@ -739,6 +741,26 @@ def _gain(b: float, c: float, lower: bool, absolute: bool = False) -> float:
     if not b:
         return 0.0
     return (b - c) / b if lower else (c - b) / b
+
+
+def groups_needed(alpha: float) -> int:
+    """The fewest groups a one-sided sign test can pass at `alpha`: all n win, p = 2**-n <= alpha (PLAN 8r)."""
+    return max(1, math.ceil(math.log2(1 / alpha) - 1e-9))
+
+
+def _enough_groups(base_cases: dict, alpha: float) -> None:
+    """Refuse, before any comparison, a held-out set whose cases fall in too few groups to ever pass at this
+    verdict's alpha (PLAN 8r). Counted from the base's own cases only, so a candidate cannot move it, and raised
+    as a refusal: the verdict is not recorded, so the set's budget is not spent."""
+    if not base_cases:
+        return
+    groups = len({c.get("group") for c in base_cases.values()})
+    need = groups_needed(alpha)
+    if groups < need:
+        raise JudgeError(f"the held-out set is too small to pass: its cases fall in {groups} groups, and at this "
+                         f"verdict's alpha ({alpha:g}) a sign test needs at least {need} groups that all win. "
+                         "No verdict was spent; judge on a set with more groups (documents), or, knowing that a "
+                         "pass is impossible here, lower `verdicts` or raise `alpha` in morphogen.local.yaml")
 
 
 def _sign_p(wins: int, n: int) -> float:
@@ -1201,7 +1223,7 @@ def judge(root: Path, cfg: dict, target: str, base: str, candidate: str, evidenc
             rounds: dict = {}
             try:
                 _rounds(spec, [bdir, cdir], cfg, timeout, bdir, metrics_spec=metrics_spec, into=rounds,
-                        alpha=held["alpha"] if held else 0.01)
+                        alpha=held["alpha"] if held else 0.01, verdict=True)
             except CandidateFault as e:
                 candidate_fault = str(e)
             comparisons, outputs, bench_seeds = rounds["comparisons"], rounds["outputs"], rounds["seeds"]
