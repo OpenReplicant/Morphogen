@@ -64,7 +64,7 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   `runs_what_it_changes`; files are found as commands name them, so a test found by discovery is not seen.
 - **8q. A score that never varies is not evidence** (weak point 4 of the 0.10.0 review). A scored metric the
   same every round on both sides, with no `per_case`, cannot pass: the judge refuses and asks for `per_case`.
-- **8r. A set too small to pass.** At the per-verdict alpha a sign test needs at least log2(1/alpha) groups that
+- **8r. A set too small to pass** (done). At the per-verdict alpha a sign test needs at least log2(1/alpha) groups that
   all win (7 at 0.01). `status` and the judge say so before a verdict is spent, instead of failing honest gains
   on a set that can never pass.
 

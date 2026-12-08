@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A set too small to pass is refused** (8r). At a verdict's alpha a one-sided sign test needs at least
+  log2(1/alpha) groups that all win (7 at 0.01, 9 at 0.0025). After the first measured round the judge counts the
+  base's groups of cases; with too few it refuses the set before any comparison, says how many it needs, and
+  records no verdict, so the set's budget is not spent. Counted from the base only, so a candidate cannot move
+  it; probes are not refused. `status` notes the minimum for each scored cell with held-out answers. A cell
+  judged on a few documents that failed before is now refused instead.
+
 - **A score that never varies is not evidence.** A scorer without `per_case` on a fixed held-out set gives the
   same score every round, so the sign test over rounds counted reruns: with a small bar, a gain on one case of
   34 passed. The judge now refuses to pass a candidate on a scored metric that was the same every round on both
