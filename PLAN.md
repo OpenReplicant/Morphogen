@@ -85,7 +85,14 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   and no `search` set is refused (probes would score on the answers); a proposal file (`improve-proposal.v1`)
   beside the evidence log names the branch, the verdict's evidence seq and the person's next step. `--dry-run`
   decides without running. Open: the verdict goes to the local judge only, not yet through intake; the
-  approaches are the optimizer catalog only (a worker agent writing code is not an approach yet).
+  approaches were the optimizer catalog only; the worker came next.
+  The worker approach (2026-12-08, after the harness's replay showed both real fixes were code or prompt edits):
+  `worker` in a cell's `optimizers:` lets an agent edit the files `change` names. Each attempt runs in a fresh
+  checkout of the base with a task (the cell's description, change, keep, tests, the diagnosis and event
+  details; never where the answers or the search set are) on stdin and in `$MORPHOGEN_TASK`; the change is
+  committed on a branch and probed, and the probe's diagnostics go into the next attempt. The first attempt with a
+  gain goes to the judge once. `--worker CMD` sets the agent; default Claude Code (sonnet) with file tools only.
+  Open: the worker runs as the operator's user, so where held-out answers are readable by that user, use intake.
 
 - **8u. Live events, as a file (proposed 2026-12-08, the operator: "there should be a live monitor").** Today the
   improver's Monitor is the observers, which measure only during a judged run; nothing watches a system in use. A

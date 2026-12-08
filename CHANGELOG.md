@@ -9,6 +9,10 @@
   `event.v1` lines a component writes (schemas/event.v1.json, docs/contract.md), routes each signature by
   `--rules` and then `--router CMD` to a cell and an approach, and runs the loop where the cell approves it.
   `tune` records `prior_from_evidence` when the selector was primed with it.
+- **The worker approach.** `worker` in a cell's `optimizers:` lets `morphogen improve` (and an event routed with
+  approach `worker`) have an agent edit the cell's files: attempts on branches from the base, each probed, the
+  probe's diagnostics fed to the next, the best judged once. `--worker CMD`; default Claude Code (sonnet), file
+  tools only. A missing or bad rules file is now a `morphogen:` error, not a traceback.
 
 - **A set too small to pass is refused** (8r). At a verdict's alpha a one-sided sign test needs at least
   log2(1/alpha) groups that all win (7 at 0.01, 9 at 0.0025). After the first measured round the judge counts the

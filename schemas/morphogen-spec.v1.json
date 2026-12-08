@@ -202,7 +202,7 @@
         },
         "optimizers": {
           "$ref": "#/$defs/StringOrList",
-          "description": "The optimizers (names from `morphogen optimizers`) that `morphogen improve` may use on this cell, read from the base. None listed: the improve loop refuses the cell (default deny); `morphogen tune` is unaffected."
+          "description": "The approaches `morphogen improve` may use on this cell, read from the base: optimizer names from `morphogen optimizers`, and `worker` (an agent edits the files `change` names). None listed: the improve loop refuses the cell (default deny); `morphogen tune` is unaffected."
         }
       }
     },
