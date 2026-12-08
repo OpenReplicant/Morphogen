@@ -199,6 +199,10 @@
           "type": "boolean",
           "default": false,
           "description": "The workload (`run`) is what the cell changes, so `change` may cover the files `run` names. Never the tests: the judge refuses a cell whose `change` covers a file its tests (or its interfaces' tests) run."
+        },
+        "optimizers": {
+          "$ref": "#/$defs/StringOrList",
+          "description": "The optimizers (names from `morphogen optimizers`) that `morphogen improve` may use on this cell, read from the base. None listed: the improve loop refuses the cell (default deny); `morphogen tune` is unaffected."
         }
       }
     },

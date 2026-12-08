@@ -642,8 +642,9 @@ def diagnostics(pr: dict) -> dict:
 
 
 def tune(root: Path, cfg: dict, target: str, optimizer: Optimizer, evidence, base: str = "main",
-         rounds: int = 2, max_trials: int = 50, cell: str | None = None) -> dict:
-    """Search the cell's space with `optimizer`; probe every proposal; judge the best."""
+         rounds: int = 2, max_trials: int = 50, cell: str | None = None, prior: dict | None = None) -> dict:
+    """Search the cell's space with `optimizer`; probe every proposal; judge the best. `prior` (from
+    `prior_from_evidence`), when the optimizer was primed with it, is recorded with the result and the verdict."""
     repo = judge_mod.repo_root(root)
     base_sha = judge_mod.resolve(repo, base)
     trials: list[Trial] = []
@@ -735,6 +736,8 @@ def tune(root: Path, cfg: dict, target: str, optimizer: Optimizer, evidence, bas
            "trials": [{"values": {k: _short(v) for k, v in t.values.items()}, "branch": t.branch,
                        "probe_gain": t.gain, "optimizer": t.optimizer, **({"refused": t.refused} if t.refused else {})}
                       for t in trials]}
+    if prior:
+        out["prior_from_evidence"] = {k: list(v) for k, v in prior.items()}
     if best is None or best.gain <= 0:
         out["verdict"] = None
         out["note"] = "no proposal improved on the base in probes; nothing sent to the judge"
@@ -743,6 +746,8 @@ def tune(root: Path, cfg: dict, target: str, optimizer: Optimizer, evidence, bas
                                                                 sort_keys=True)}
     if best.optimizer and best.optimizer != optimizer.name:
         labels["member"] = best.optimizer
+    if prior:
+        labels["prior_from_evidence"] = json.dumps(out["prior_from_evidence"], sort_keys=True)
     v = judge_mod.judge(repo, cfg, subject, base_sha, best.branch, evidence, labels, cell=cell)
     out.update({"best": {"values": best.values, "branch": best.branch, "probe_gain": best.gain,
                          "optimizer": best.optimizer}, "verdict": v["verdict"], "judge": v})
