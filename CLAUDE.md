@@ -36,6 +36,9 @@ docs/restart/LESSONS.md.
 - Changes reach main by pull request. Before merging, check GitHub shows the head you pushed.
 
 ## Checks before every commit
+Skip them for a commit that changes only Markdown no test reads (docs/, PLAN.md, BRIEF.md, CHANGELOG.md); the
+`tests` workflow still runs on its pull request. Anything else, including README.md (its quickstart runs in CI),
+schemas and skills, runs them:
 ```
 uv run --extra optuna --extra gepa python -m unittest discover -s tests -t . -v
 MORPHOGEN_TEST_SANDBOX=podman uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .   # judge or runner changes
