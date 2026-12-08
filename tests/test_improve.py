@@ -167,3 +167,88 @@ class Loop(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+GOOD_WORKER = ("import os,re,json,sys\n"
+               "t=json.load(open(os.environ['MORPHOGEN_TASK']))\n"
+               "assert t['cell']=='classify' and sys.stdin.read()\n"
+               "p='classify/classify.py'; s=open(p).read()\n"
+               "open(p,'w').write(re.sub(r'THRESHOLD = \\d+','THRESHOLD = 50',s))\n")
+CHEAT_WORKER = ("import os,json\n"
+                "t=json.load(open(os.environ['MORPHOGEN_TASK']))\n"
+                "open(os.environ['LOG'],'a').write(json.dumps(t)+'\\n')\n"
+                "open('classify/bench.py','a').write('# rigged\\n')\n")
+
+
+class Worker(unittest.TestCase):
+    def setUp(self):
+        self.p = CellsProject(search=True)
+        self.d = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        self.p.close()
+
+    def script(self, name, text):
+        (self.d / name).write_text(text)
+        return f"{sys.executable} {self.d / name}"
+
+    def test_a_worker_must_be_approved(self):
+        approve(self.p, ["hillclimb"])
+        self.assertIn("not among", I.plan(self.p.repo, self.p.cfg, "cell:classify", optimizer="worker")["refused"])
+        approve(self.p, ["worker"])
+        self.assertEqual(I.plan(self.p.repo, self.p.cfg, "cell:classify")["use"], "worker")
+
+    def test_a_worker_fix_is_probed_and_judged(self):
+        approve(self.p, ["worker"])
+        r = I.improve(self.p.repo, self.p.cfg, "cell:classify", self.p.evidence, trials=2, rounds=1,
+                      proposals=self.d / "out", worker_command=self.script("good.py", GOOD_WORKER))
+        self.assertEqual(r["verdict"], "pass", r)
+        self.assertEqual(len(r["trials"]), 1)              # stops at the first attempt with a gain
+        self.assertTrue(r["best"]["branch"].startswith("morphogen/improve/classify/worker-1-"))
+
+    def test_a_worker_outside_its_change_gets_no_verdict_and_hears_why(self):
+        import os
+        approve(self.p, ["worker"])
+        os.environ["LOG"] = str(self.d / "tasks.jsonl")
+        try:
+            r = I.improve(self.p.repo, self.p.cfg, "cell:classify", self.p.evidence, trials=2, rounds=1,
+                          proposals=self.d / "out", worker_command=self.script("cheat.py", CHEAT_WORKER))
+        finally:
+            del os.environ["LOG"]
+        self.assertIsNone(r["verdict"])
+        self.assertEqual([t["probe_gain"] for t in r["trials"]], [None, None])
+        tasks = [json.loads(x) for x in (self.d / "tasks.jsonl").read_text().splitlines()]
+        self.assertIn("forbidden", json.dumps(tasks[1]["earlier_attempts"]))
+        self.assertNotIn(str(self.p.private_dir), json.dumps(tasks))    # never where the answers are
+        self.assertFalse(self.p.evidence.query(where={"kind": "verdict"}, limit=1))
+
+    def test_a_worker_that_changes_nothing(self):
+        approve(self.p, ["worker"])
+        r = I.improve(self.p.repo, self.p.cfg, "cell:classify", self.p.evidence, trials=1, rounds=1,
+                      proposals=self.d / "out", worker_command=self.script("noop.py", "pass\n"))
+        self.assertEqual(r["trials"][0]["refused"], "the worker changed nothing")
+        self.assertNotIn("morphogen/improve/", subprocess_branches(self.p.repo))
+
+
+def subprocess_branches(repo):
+    import subprocess
+    return subprocess.run(["git", "branch"], cwd=repo, capture_output=True, text=True).stdout
+
+
+class Cli(unittest.TestCase):
+    def test_a_missing_rules_file_is_an_error_not_a_traceback(self):
+        import contextlib, io, os
+        from morphogen.cli import main
+        p = CellsProject()
+        here = os.getcwd()
+        try:
+            os.chdir(p.repo)
+            (p.repo / "ev.jsonl").write_text(json.dumps(EVENT) + "\n")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = main(["improve", "--events", "ev.jsonl", "--rules", "nope.yaml", "--dry-run"])
+            self.assertEqual(rc, 2)
+            self.assertIn("morphogen:", err.getvalue())
+        finally:
+            os.chdir(here)
+            p.close()
