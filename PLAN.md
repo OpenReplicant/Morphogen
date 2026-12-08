@@ -81,6 +81,19 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   judge (intake when set up), a proposal with its evidence. `prior_from_evidence` is recorded in the tune
   record when used.
 
+- **8u. Live events, as a file (proposed 2026-12-08, the operator: "there should be a live monitor").** Today the
+  improver's Monitor is the observers, which measure only during a judged run; nothing watches a system in use. A
+  managed component writes events as JSON Lines (`event.v1`, docs/contract.md "Events"); 8g's loop takes an
+  events file as one optional trigger: a known signature maps to a cell and an approach by rules, a new one goes
+  to a model diagnoser, and either opens an improve request on the cell. **The router is a role with an
+  interface, not a part:** events in, a diagnosis out (cell, approach, confidence) as a file, so any option can
+  fill it: fixed rules, a model, or a self-compiling cascade such as the Dual-Process Harness. None is the
+  default; the harness is under active development, and a router that improves itself must stay a candidate
+  behind the judge like any other cell (the judge itself stays model-free, which is where the recursion stops). Files only: no import of, or call into,
+  the component, and Morphogen runs unchanged without an events file. The judge never reads events; nothing in
+  an event may hold held-out data or a score. First source: the Dual-Process Harness's monitor (its
+  `docs/integrations/morphogen-live-monitor.md`). Replay test: its two bugs of 2026-12-08.
+
 **The adversary**
 - **8h. Proposals.** A queue the adversary writes and the judge never reads: a cheat (as a red-team test), a
   test of the intent (for the mapper or operator), a case set (for the held-out store). `morphogen proposals`
@@ -126,7 +139,7 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   final set no arm has touched; then 7f, the changelog and the tag.
 
 Order: 8a, 8b, 8c, then the 0.10.0 tag (operator, 2026-12-06), then 8n. After the 0.10.0 review (operator,
-2026-12-06): 8q, 8o, 8e, 8f, then 8s, 8k and 8t (start in minutes before the loop), 8r, 8g, then 8l in parallel
+2026-12-06): 8q, 8o, 8e, 8f, then 8s, 8k and 8t (start in minutes before the loop), 8r, 8g (with 8u), then 8l in parallel
 with 8d, 8h to 8j and 8p, then 8m.
 
 Morphogen keeps the part nothing else provides: a judge the improver cannot edit, the "still

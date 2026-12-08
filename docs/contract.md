@@ -13,6 +13,7 @@ the other's output without the other's code.
 |---|---|---|
 | map to Morphogen | Backstage entity files: `catalog-info.yaml` at the repository root and the files its `Location` entities name | [`schemas/morphogen-spec.v1.json`](../schemas/morphogen-spec.v1.json) for `spec.morphogen`; Backstage's own descriptor format for the rest |
 | Morphogen to map | evidence records: verdicts, probes, measurements | [`schemas/evidence-record.v1.json`](../schemas/evidence-record.v1.json) |
+| a running component to Morphogen (proposed, PLAN 8u) | events: what a component's own monitor saw in use | `event.v1`, draft below; a schema file once 8u is built |
 
 ## Map to Morphogen: the catalog
 
@@ -85,6 +86,28 @@ no held-out cases, so sharing the file shares no answers. A mapper reads the fil
 end, every hash recomputed, is a chain again. The copy a mapper keeps shows it: `morphogen evidence --verify
 --against COPY.jsonl` names the first record the log no longer holds as the copy does. So a mapper should
 keep the lines it has read, not only what it derived from them.
+
+## A running component to Morphogen: events (proposed, PLAN 8u)
+
+The improver's live Monitor. Any component in use (an agent harness, a service) appends one JSON object per line
+to an events file; the improver reads it as one optional trigger for its loop (8g). A mapper may ingest the same
+file for knowledge (signature, diagnosis, fix, verdict), and offer what it learns back only as files.
+
+```json
+{"schema": "event.v1", "at": "2026-12-08T14:02:11Z", "source": "component:s1pair",
+ "entity": "component:tau2-retail-skill", "cell": "tau2-retail-skill",
+ "versions": {"harness": "09118fc", "skill": "5cf44756"}, "run": "runs/t2-pair-flash-precond-train74",
+ "kind": "s2_invalid", "signature": "s2_invalid:unknown params requires__*",
+ "detail": "unknown params ['requires__confirmed', 'requires__order_ok'] for exchange_delivered_order_items",
+ "severity": "warn", "stop": false, "first_seen": true}
+```
+
+- Required: `schema`, `at`, `source`, `entity` (a Backstage reference, so a mapper joins it to the map),
+  `signature` (the normalised form events are grouped and matched by), `kind`, `severity`. Optional: `cell`,
+  `versions`, `run`, `detail`, `stop`, `first_seen`.
+- **Never in an event:** held-out cases or answers, reward, labels, scores. The judge never reads events; an
+  event can start a candidate, never decide one.
+- The component owns its events file and its own fast reactions (stop, retry); Morphogen only reads it.
 
 ## What moves, and when
 
