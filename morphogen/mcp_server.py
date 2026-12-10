@@ -227,8 +227,29 @@ def evidence_verify(against: list[str] | None = None) -> dict:
     return Evidence.for_project(root).report(against)
 
 
-def main() -> None:
-    server.run()
+def parse_http(spec: str) -> tuple[str, int]:
+    """`HOST:PORT` or a bare `PORT` (then 127.0.0.1) to (host, port)."""
+    host, _, port = spec.rpartition(":")
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        raise ValueError(f"--http wants HOST:PORT or PORT, not {spec!r}")
+    return host or "127.0.0.1", int(port)
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+    ap = argparse.ArgumentParser(prog="morphogen-mcp")
+    ap.add_argument("--http", metavar="HOST:PORT", default=None,
+                    help="serve MCP's Streamable HTTP at /mcp instead of stdio (a bare PORT binds 127.0.0.1). "
+                         "No authentication here: put a reverse proxy that owns it in front.")
+    a = ap.parse_args(argv)
+    if a.http:
+        try:
+            host, port = parse_http(a.http)
+        except ValueError as e:
+            ap.error(str(e))
+        server.run("streamable-http", host=host, port=port)
+    else:
+        server.run()
 
 
 if __name__ == "__main__":
