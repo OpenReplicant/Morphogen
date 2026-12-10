@@ -89,5 +89,21 @@ class Stdio(unittest.TestCase):
         self.assertEqual(set(asyncio.run(run())), set(TOOLS))
 
 
+class HttpTest(unittest.TestCase):
+    def test_http_flag_parses_and_the_streamable_app_answers_initialize(self):
+        from starlette.testclient import TestClient
+        self.assertEqual(mcp_server.parse_http("8801"), ("127.0.0.1", 8801))
+        self.assertEqual(mcp_server.parse_http("0.0.0.0:9"), ("0.0.0.0", 9))
+        with self.assertRaises(ValueError):
+            mcp_server.parse_http("nope")
+        hdr = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
+        body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}
+        with TestClient(mcp_server.server.streamable_http_app(), base_url="http://127.0.0.1:8801") as c:
+            r = c.post("/mcp", json=body, headers=hdr)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("morphogen", r.text)
+
+
 if __name__ == "__main__":
     unittest.main()
