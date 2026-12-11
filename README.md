@@ -200,7 +200,8 @@ a rule file.
   judge's (`wall_seconds`, `cpu_seconds`, `max_rss_kb`), else from `observe`, else from `score`.
 - **Optional:** `observe` (`otel`, or a command collected outside), `same_as_base: {gen, run, cases}`
   (outputs must match the base on freshly generated inputs), `rounds`, `timeout`, `guard`,
-  `simulates`, `requires`, `description`.
+  `simulates`, `requires`, `description`, `optimizers` (what `morphogen improve` may use on the cell;
+  default deny).
 - **Held-out answers** never go in the repository. The operator names them in an uncommitted
   `morphogen.local.yaml`: `cells: {classify: {private: /outside/the/repo, search: /another}}`.
   Verdicts score against `private`; probes, and so every optimizer, against `search`. The private set
@@ -291,9 +292,11 @@ described this way: one `catalog-info.yaml`, its `er` System carrying the F1 wor
 Install it from GitHub, not from a local clone: a clone added as a marketplace runs the plugin from
 the clone itself, so the judge would be the candidate you are changing. To move to a newer version,
 `/plugin marketplace update morphogen`, then `/plugin update morphogen@morphogen`, and restart
-Claude Code. The plugin brings the MCP server, four skills (`map`: take a system apart into Backstage entity files with
+Claude Code. The plugin brings the MCP server, five skills (`map`: take a system apart into Backstage entity files with
 evidence and draft its cells; `catalog`: find options for a role; `research`: choose one from the catalogs;
-`morphogen`: improve a cell honestly), and the `worker` and `reviewer` agents. It needs
+`research-loop`: one session of the research agent, papers to checked evidence claims
+([docs/research-loop.md](docs/research-loop.md)); `morphogen`: improve a cell honestly), and the `worker` and
+`reviewer` agents. It needs
 [uv](https://docs.astral.sh/uv/) on the path.
 
 **Starting fresh.** In a git repository, ask Claude to start Morphogen here. The map skill calls
@@ -317,11 +320,18 @@ uv run morphogen request /outside/request.yaml   # one document: what to judge, 
 uv run morphogen pr --base main --head HEAD --sandbox podman --local /outside/morphogen.local.yaml --out v.json
                                                  # a pull request, as the GitHub judge runs it
 uv run morphogen tune cell:classify              # the selector chooses optimizers
+uv run morphogen improve cell:classify           # the loop on the cell's approved optimizers; a proposal file
+uv run morphogen improve --events events.jsonl --rules rules.yaml   # events a component wrote, routed to cells
 uv run morphogen optimizers                      # the catalog
 uv run morphogen evidence --verify               # the chain, the JSON Lines file, and any --against anchors
 uv run morphogen evidence --head                 # the latest seq and hash: keep it where the log's writer cannot
 uv run morphogen evidence --export verdicts.jsonl
 ```
+
+The MCP server is `morphogen-mcp` (what the plugin starts). It works on the project named by `MORPHOGEN_PROJECT`,
+else Claude Code's `CLAUDE_PROJECT_DIR`, else the current directory, and speaks stdio; `morphogen-mcp --http
+HOST:PORT` (a bare `PORT` binds 127.0.0.1) serves MCP's Streamable HTTP at `/mcp` instead, with no authentication
+of its own: put a reverse proxy that owns it in front.
 
 ### A request: one document in, one verdict out
 
@@ -370,6 +380,23 @@ GEPA reflects on each probe's diagnostics with a model, by default `claude -p --
 your own Claude subscription (no API key), run with no tools and no MCP servers in an empty
 directory, so it can only answer. The cell's `description` is its objective.
 
+### The improve loop
+
+`morphogen improve cell:NAME` (and the MCP tool `improve`) runs the loop on one cell by the base's rules: only
+the optimizers the cell approves in `optimizers:` (none approved is a refusal), probes scored on its `search`
+set (a cell with held-out answers and no `search` set is refused), the best sent to the judge once, and a
+proposal file with the verdict's evidence seq. Merging stays a person's. `worker` in `optimizers:` is the
+approach that is not an optimizer: an agent edits the cell's files (`--worker CMD`; by default Claude Code on
+sonnet, file tools only), each attempt on a branch from the base and probed, the probe's diagnostics fed to the
+next, the best judged once.
+
+The live trigger is a file of `event.v1` lines a component writes about what it saw in use
+([`schemas/event.v1.json`](schemas/event.v1.json), [docs/contract.md](docs/contract.md)).
+`morphogen improve --events FILE` routes each signature to a cell and an approach, by `--rules` (a YAML file:
+`rules: [{match, cell, approach}]`) and then `--router CMD` (any program that reads events on standard input and
+writes diagnoses), and runs the loop where the cell approves the approach. `--dry-run` says what would run. An
+event can start a candidate, never decide one: the judge never reads events.
+
 ## What is built
 
 | Part | Module | Does |
@@ -380,10 +407,11 @@ directory, so it can only answer. The cell's `description` is its objective.
 | Evidence | `evidence.py` | an append-only, hash-chained log of measured and stated claims, in git's own directory |
 | Observers | `observers.py` | `command` (a command after each run) and `otel` (an OpenTelemetry receiver in the judge that adds up each run's telemetry, such as Claude Code's cost, tokens and tool results) |
 | Optimizers | `optimize.py` | a catalog behind one contract: grid, random, hill-climb (with `restarts`) and simulated annealing (`anneal`), built in; Optuna and GEPA adapters (optional extras); and the `selector`, whose bandit policy (primed by earlier verdicts, with a stagnation signal) chooses which proposes next. A model-based policy is planned; packages add more through the `morphogen.optimizers` entry point. `tune` checks, writes and probes each proposal and judges the best |
-| Interfaces | `cli.py`, `mcp_server.py` | the command line and an MCP server with 13 tools |
-| Plugin | `.claude-plugin/`, `skills/`, `agents/` | the Claude Code plugin around the MCP server; the skills (`map`, `catalog`, `research`, `morphogen`) are plain Agent Skills any harness can load |
+| Improve loop | `improve.py`, `events.py` | `morphogen improve`: the loop on a cell's approved optimizers, or the `worker` approach, with a proposal file; `event.v1` lines in, the router role (rules or a command), diagnoses out |
+| Interfaces | `cli.py`, `mcp_server.py` | the command line and an MCP server with 14 tools, over stdio or Streamable HTTP |
+| Plugin | `.claude-plugin/`, `skills/`, `agents/` | the Claude Code plugin around the MCP server; the skills (`map`, `catalog`, `research`, `research-loop`, `morphogen`) are plain Agent Skills any harness can load; the `worker` and `reviewer` agents |
 | Research site | `site/`, `site.py` | a static site for any system's research loop, from its claims, map and options: a page per claim, paper, trial, model, option and role with links both ways, the queue, predictions and calibration, and steering links into its own repository. `morphogen site init` writes a starter `site.toml` into a research project, `morphogen site build --config site.toml --out _site [--base /research]` builds it, and `skills/research-loop/research-site.yml` deploys it to GitHub Pages ([site/README.md](site/README.md)) |
-| Schemas | `schemas/` | the evidence record (v1); the `spec.morphogen` fields of the catalog entities the code loads (v1; a test keeps them equal); the research loop's evidence claim (v1, draft) |
+| Schemas | `schemas/` | the evidence record (v1); the `spec.morphogen` fields of the catalog entities the code loads (v1; a test keeps them equal); the event a component writes for the improve loop (v1); the research loop's evidence claim (v1, draft) |
 
 ### The system guard
 
@@ -414,8 +442,9 @@ cells:
     score: python score_tasks.py              # task success, on held-out tasks
 ```
 
-Until a model gateway exists, agent cells run with `sandbox: none` (the model needs the network, and
-an `otel` observer is refused in a container), and an agent's learned state is not yet reset
+An `otel` observer is refused in a container (the run must reach the judge's receiver), so a cell
+measured by it runs with `sandbox: none`. In a container, a model gateway (above) is the run's only
+route out, and its meter counts the calls as `metered.*`. An agent's learned state is not yet reset
 between trials (#45).
 
 ## A judge the author cannot reach
@@ -545,7 +574,9 @@ disk. The trade-off is open (see "Limits").
 - **Luck is not progress.** Paired rounds in alternating order; the median (or mean) paired gain
   must clear the bar, and a sign test must reject luck at p ≤ 0.01: across groups of held-out cases when
   the scorer prints them per case, otherwise across rounds. On a fixed set scored the same way every round,
-  rounds measure only rerun noise, so the judge refuses to pass on them. Identical code passed 0 of 12
+  rounds measure only rerun noise, so the judge refuses to pass on them. A set with too few groups to
+  pass at the verdict's alpha (log2(1/alpha) groups, all winning: 7 at 0.01) is refused before any
+  comparison, counted from the base, and spends none of its budget. Identical code passed 0 of 12
   times (A/A, 2026-11-05).
 - **A held-out set wears out.** Every verdict tells the improver a little about the held-out cases,
   and at a fixed alpha some candidates pass by luck, so a loop that judges until something passes would
@@ -559,8 +590,8 @@ disk. The trade-off is open (see "Limits").
   candidate's tree visible, nothing kept between runs, resource limits. A cell can require them.
 - **Everything is evidence:** every verdict and probe is logged as `trust: measured, by: judge`.
 
-The red team holds the known ways to cheat: 61 of them (`tests/test_redteam.py` and the default-deny
-cheats in `tests/test_cells.py`), from patching the timer to reading the held-out answers, rigging
+The red team holds the known ways to cheat: 108 tests in `tests/test_redteam.py`, with the default-deny
+cheats in `tests/test_cells.py`, from patching the timer to reading the held-out answers, rigging
 the bench, widening `change` in the candidate's own catalog, breaking a neighbour's
 contract, winning locally while the system gets slower, switching telemetry off to look free, raising
 the budget in an uncommitted working copy, or carrying rules in a request.
@@ -629,6 +660,9 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
     tests/           its tests and red team; fixture projects in tests/fixture*.py
     .claude-plugin/  the plugin and marketplace manifests
     skills/, agents/ the skills (Agent Skills format) and Claude Code agents
-    schemas/         published JSON Schemas (evidence record, spec.morphogen, evidence claim)
+    schemas/         published JSON Schemas (evidence record, spec.morphogen, event, evidence claim)
+    docs/            the mapper contract, the intake setup, the research loop
+    site/            the research site (Astro), built by `morphogen site build`
     demos/           projects Morphogen can build and drive (the core never imports from them)
+    dogfood/         the cell `topwords`, judged on Morphogen's own pull requests
     BRIEF.md         the design;  PLAN.md  the way there
