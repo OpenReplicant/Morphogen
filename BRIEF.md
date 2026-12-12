@@ -12,15 +12,16 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 of a system marked as optimisable, each with rules saying what may change and how a change is judged. It
 improves them behind a judge the improver cannot edit, on files only, on any harness. It does not build the
 map the cells sit in: a mapper does, and the two share files only ([docs/contract.md](docs/contract.md)).
-Backstage entity files with `spec.morphogen` on the cells go in; evidence records come out. mapkit is the
+Backstage entity files with `spec.morphogen` on the cells go in; evidence records come out. graphboard is the
 recommended mapper, and optional: one cell written by hand is enough. The cell format is `spec.morphogen` on
 the entity a cell judges (`schemas/morphogen-spec.v1.json`), read from the project's `catalog-info.yaml`:
 there is no other project file. (From 2026-11-24 to 2026-12-06 Morphogen was also "the kit", mapping and
 researching options itself; those skills move to the mapper as the contract says.)
 
-**Where it sits.** The Knowledge Kernel is an optional layer above the kit: it ingests the same Backstage files when
-someone wants indexing, search or graph traversal, and the kit never requires it. Substrate is the default
-distribution that installs Morphogen's plugin, like any user. MetaSoar's System 1 skills convention (MetaSoar pull
+**Where it sits.** graphboard (the map and memory) is the recommended mapper, and the kit never requires it.
+Substrate is the default distribution that installs Morphogen's plugin, like any user; a manager agent there,
+planned, sits above Morphogen and starts its work (two MAPE-K levels: Morphogen over a cell, the manager over the
+stack). MetaSoar's System 1 skills convention (MetaSoar pull
 request #11: policies, observers and cases in a skill folder, each a Morphogen cell) is a planned consumer of the
 judge. The way there is the kit section of [PLAN.md](PLAN.md).
 
