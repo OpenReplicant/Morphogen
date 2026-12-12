@@ -8,19 +8,44 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 
 ## Morphogen in one page
 
+> **The scope narrows (the operator, 2026-12-12; Substrate S-242).** MAPE-K is the shape of every agent's loop,
+> not a role inside Morphogen: an agent on a task, a skill deciding and a manager over a stack each monitor, analyse,
+> plan and execute over knowledge kept outside the context window. **Morphogen is the judge, plus practice scoring**
+> (`measure`, `probe` on the `search` set) on the same cell format; it proposes nothing and starts no work on its
+> own. Proposers are the person, an agent, a specialist the agent delegates to, or an optimizer (an algorithm
+> searching a cell's bounded space on practice scores, shipped as a module on the proposer's side). Whoever
+> proposes, only a verdict lets a change in, and what better means (`better`, the held-out answers, the verdict
+> budget) is a person's. So the Improver below is not Morphogen's own loop but the proposing side of any agent; the
+> optimizers, `improve` and the worker agents shipped here are proposer modules, to be moved or packaged as such
+> (their form is open: a library behind a command contract, or an agent wrapping one). `event.v1` becomes one
+> format every level writes and reads.
+>
+> **The Adversary is a job, not a part, and the judge is never a cell (Substrate S-245, 2026-12-12).** There is no
+> score for a better judge (a stricter one refuses everything), so nothing searches over judges. The judge improves
+> only by evidence that it was wrong: the operator, or an agent working for them and never the agent being judged,
+> finds a worse candidate the judge passes and escalates it. A fix lands only when the new red-team test fails that
+> candidate after the fix, every earlier cheat still fails, and the A/A check holds; an oversight agent may approve on
+> those three checks alone, and anything needing judgment goes to a person. The same job keeps held-out sets fresh,
+> as the operator's files. Benchmarks are the operator's to adopt: agents may search for and draft them, and one is
+> adopted after four checks: reliable (A/A), sensitive (ranks a known-better and a known-worse version correctly; to
+> build), agreeing with the operator on a handful of judged pairs, and with room and no leaks. So Morphogen keeps the
+> red-team suite, the case and label formats and the verdict budget; the `adversary` agent here is a module the
+> operator runs, like the optimizers. The text below is kept as written until that work is done.
+
 **What it is now: cells, the judge, the improver and the adversary.** Morphogen works on cells: parts
 of a system marked as optimisable, each with rules saying what may change and how a change is judged. It
 improves them behind a judge the improver cannot edit, on files only, on any harness. It does not build the
 map the cells sit in: a mapper does, and the two share files only ([docs/contract.md](docs/contract.md)).
-Backstage entity files with `spec.morphogen` on the cells go in; evidence records come out. mapkit is the
+Backstage entity files with `spec.morphogen` on the cells go in; evidence records come out. graphboard is the
 recommended mapper, and optional: one cell written by hand is enough. The cell format is `spec.morphogen` on
 the entity a cell judges (`schemas/morphogen-spec.v1.json`), read from the project's `catalog-info.yaml`:
 there is no other project file. (From 2026-11-24 to 2026-12-06 Morphogen was also "the kit", mapping and
 researching options itself; those skills move to the mapper as the contract says.)
 
-**Where it sits.** The Knowledge Kernel is an optional layer above the kit: it ingests the same Backstage files when
-someone wants indexing, search or graph traversal, and the kit never requires it. Substrate is the default
-distribution that installs Morphogen's plugin, like any user. MetaSoar's System 1 skills convention (MetaSoar pull
+**Where it sits.** graphboard (the map and memory) is the recommended mapper, and the kit never requires it.
+Substrate is the default distribution that installs Morphogen's plugin, like any user; a manager agent there,
+planned, sits above Morphogen and starts its work (two MAPE-K levels: Morphogen over a cell, the manager over the
+stack). MetaSoar's System 1 skills convention (MetaSoar pull
 request #11: policies, observers and cases in a skill folder, each a Morphogen cell) is a planned consumer of the
 judge. The way there is the kit section of [PLAN.md](PLAN.md).
 
