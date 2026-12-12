@@ -18,8 +18,19 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 > budget) is a person's. So the Improver below is not Morphogen's own loop but the proposing side of any agent; the
 > optimizers, `improve` and the worker agents shipped here are proposer modules, to be moved or packaged as such
 > (their form is open: a library behind a command contract, or an agent wrapping one). `event.v1` becomes one
-> format every level writes and reads. Open: where the Adversary belongs (its work already enters only as proposals
-> a person adopts, which fits this split). The text below is kept as written until that work is done.
+> format every level writes and reads.
+>
+> **The Adversary is a job, not a part, and the judge is never a cell (Substrate S-245, 2026-12-12).** There is no
+> score for a better judge (a stricter one refuses everything), so nothing searches over judges. The judge improves
+> only by evidence that it was wrong: the operator, or an agent working for them and never the agent being judged,
+> finds a worse candidate the judge passes and escalates it. A fix lands only when the new red-team test fails that
+> candidate after the fix, every earlier cheat still fails, and the A/A check holds; an oversight agent may approve on
+> those three checks alone, and anything needing judgment goes to a person. The same job keeps held-out sets fresh,
+> as the operator's files. Benchmarks are the operator's to adopt: agents may search for and draft them, and one is
+> adopted after four checks: reliable (A/A), sensitive (ranks a known-better and a known-worse version correctly; to
+> build), agreeing with the operator on a handful of judged pairs, and with room and no leaks. So Morphogen keeps the
+> red-team suite, the case and label formats and the verdict budget; the `adversary` agent here is a module the
+> operator runs, like the optimizers. The text below is kept as written until that work is done.
 
 **What it is now: cells, the judge, the improver and the adversary.** Morphogen works on cells: parts
 of a system marked as optimisable, each with rules saying what may change and how a change is judged. It

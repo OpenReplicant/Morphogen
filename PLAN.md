@@ -39,7 +39,9 @@ policies, observers and cases in a skill folder, each a Morphogen cell).
 > **2026-12-12 (Substrate S-242):** Morphogen is the judge plus practice scoring; the Improver's loop belongs to the
 > agents that propose (BRIEF, "Morphogen in one page"). Items here that build an Improver acting on its own (8g's
 > improve loop, the events router as Morphogen's) are to be reread against that before they are built; the judge's
-> items stand.
+> items stand. The Adversary's items are the operator's job, not a role of Morphogen's, and one judge item is added:
+> a sensitivity check that a cell's benchmark ranks a known-better and a known-worse version correctly (Substrate
+> S-245).
 
 The roles are in BRIEF.md ("Three roles, two boundaries"). This phase makes the judge hold on fixed
 held-out sets, gives the improver and the adversary their own surfaces, and makes Morphogen easy to set up in
