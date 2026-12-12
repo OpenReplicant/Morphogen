@@ -36,6 +36,11 @@ policies, observers and cases in a skill folder, each a Morphogen cell).
 
 ## Phase 8: three roles, solid enough to dogfood and release (2026-12-06)
 
+> **2026-12-12 (Substrate S-242):** Morphogen is the judge plus practice scoring; the Improver's loop belongs to the
+> agents that propose (BRIEF, "Morphogen in one page"). Items here that build an Improver acting on its own (8g's
+> improve loop, the events router as Morphogen's) are to be reread against that before they are built; the judge's
+> items stand.
+
 The roles are in BRIEF.md ("Three roles, two boundaries"). This phase makes the judge hold on fixed
 held-out sets, gives the improver and the adversary their own surfaces, and makes Morphogen easy to set up in
 another project. Each item is one pull request; judge items start with their cheats in the red team and end

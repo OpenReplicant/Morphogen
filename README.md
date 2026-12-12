@@ -19,6 +19,10 @@ does not propose changes itself either: optimizers and agents do, and plug into 
 the design (its first section is the one-page version) and [PLAN.md](PLAN.md) the way there; this file is the
 case for Morphogen and how to use what is built.
 
+**What it is for (2026-12-12).** Morphogen is the judge, plus practice scoring: whoever proposes a change (a
+person, an agent, an optimizer), only a verdict on held-out cases lets it in, and what better means is a person's.
+The optimizers shipped here are proposers on the other side of that line ([BRIEF.md](BRIEF.md), the note at the top).
+
 **Where it sits.** graphboard (the map and memory) is the recommended mapper and is optional: Morphogen never requires
 it. Substrate is the default distribution (the pinned parts, a model gateway and the harness's service) and installs
 Morphogen's plugin like any user; a manager agent there, planned, sits above Morphogen and starts its work. MetaSoar's

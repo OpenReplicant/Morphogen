@@ -8,6 +8,19 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 
 ## Morphogen in one page
 
+> **The scope narrows (the operator, 2026-12-12; Substrate S-242).** MAPE-K is the shape of every agent's loop,
+> not a role inside Morphogen: an agent on a task, a skill deciding and a manager over a stack each monitor, analyse,
+> plan and execute over knowledge kept outside the context window. **Morphogen is the judge, plus practice scoring**
+> (`measure`, `probe` on the `search` set) on the same cell format; it proposes nothing and starts no work on its
+> own. Proposers are the person, an agent, a specialist the agent delegates to, or an optimizer (an algorithm
+> searching a cell's bounded space on practice scores, shipped as a module on the proposer's side). Whoever
+> proposes, only a verdict lets a change in, and what better means (`better`, the held-out answers, the verdict
+> budget) is a person's. So the Improver below is not Morphogen's own loop but the proposing side of any agent; the
+> optimizers, `improve` and the worker agents shipped here are proposer modules, to be moved or packaged as such
+> (their form is open: a library behind a command contract, or an agent wrapping one). `event.v1` becomes one
+> format every level writes and reads. Open: where the Adversary belongs (its work already enters only as proposals
+> a person adopts, which fits this split). The text below is kept as written until that work is done.
+
 **What it is now: cells, the judge, the improver and the adversary.** Morphogen works on cells: parts
 of a system marked as optimisable, each with rules saying what may change and how a change is judged. It
 improves them behind a judge the improver cannot edit, on files only, on any harness. It does not build the
