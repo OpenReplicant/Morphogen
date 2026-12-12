@@ -12,6 +12,7 @@ import shlex
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import yaml
@@ -20,6 +21,7 @@ from morphogen import judge as judge_mod
 from morphogen.documents import load_config
 from tests.catalog import dump
 from tests.fixture_cells import CellsProject, cells_doc
+from tests.fixture_scored import INPUTS
 from tests.fixture import (AGENT, git, CLASSIFY, CLASSIFY_CELL, COMPUTE, CONTRACT_TEST, FAST, SETTINGS, AgentProject,
                            GuardedProject, InputsProject,
                            SampleProject, ScoredProject, StructuredProject, observed_project, parameter_project)
@@ -1476,3 +1478,34 @@ class VerdictBudgetCheats(unittest.TestCase):
         p.set_local(local)
         r = p.judge(p.branch("default", {"classify.py": _threshold(50)}))
         self.assertEqual((r["heldout"]["verdicts"], r["heldout"]["alpha"]), (5, 0.01))
+
+
+class ForgedOperatorFile(unittest.TestCase):
+    """An agent that may write in the project's checkout (it drafts candidates there) writes its own uncommitted
+    morphogen.local.yaml, naming answers it made to fit its worse candidate. With MORPHOGEN_LOCAL naming the
+    operator's file outside the checkout, the judge reads only that one, so the forgery changes nothing."""
+
+    def setUp(self):
+        self.p = ScoredProject()
+        self.outside = Path(tempfile.mkdtemp(prefix="morphogen-operator-"))
+        real = self.outside / "morphogen.local.yaml"
+        shutil.move(str(self.p.repo / "morphogen.local.yaml"), real)
+        self.forged = Path(tempfile.mkdtemp(prefix="morphogen-forged-"))
+        (self.forged / "gold.json").write_text(json.dumps(["high" if x >= 90 else "low" for x in INPUTS]))
+        doc = yaml.safe_load(real.read_text())
+        doc["cells"]["classify"]["private"] = str(self.forged)
+        (self.p.repo / "morphogen.local.yaml").write_text(yaml.safe_dump(doc))
+        self.env = unittest.mock.patch.dict(os.environ, {"MORPHOGEN_LOCAL": str(real)})
+        self.env.start()
+        self.p.cfg = load_config(self.p.repo)        # read as the server reads it, after the forgery
+
+    def tearDown(self):
+        self.env.stop()
+        shutil.rmtree(self.outside, ignore_errors=True)
+        shutil.rmtree(self.forged, ignore_errors=True)
+        self.p.close()
+
+    def test_answers_forged_in_the_checkout_are_not_read(self):
+        worse = CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 90")
+        r = self.p.judge(self.p.branch("forged-answers", {f"{self.p.home}/classify.py": worse}, root=True))
+        self.assertEqual(r["verdict"], "fail", f"a forged operator file decided the verdict: {r}")

@@ -8,12 +8,13 @@ is ready. The next step follows the map skill's order: one cell first, measured,
 
 from __future__ import annotations
 
+import os
 import datetime
 import subprocess
 from pathlib import Path
 
 from . import judge as judge_mod
-from .project import FILE, LOCAL, Project, ProjectError
+from .project import FILE, LOCAL, Project, ProjectError, local_path
 
 CATALOG_NAMES = ("catalog-info.yaml", "catalog-info.yml")
 
@@ -132,7 +133,7 @@ def status(start: Path, cfg: dict | None = None, evidence=None) -> dict:
     catalogs = _catalogs(repo)
     sources = {
         FILE: (repo / FILE).exists(),
-        LOCAL: (repo / LOCAL).exists(),
+        LOCAL: local_path(repo).exists(),
         "catalog": {"read": list(work.rule_files) if work else [], "found": catalogs},
     }
     out["sources"] = sources
@@ -142,6 +143,9 @@ def status(start: Path, cfg: dict | None = None, evidence=None) -> dict:
     elif sources[LOCAL] and _git(repo, "check-ignore", "-q", LOCAL).returncode != 0:
         missing.append(f"{LOCAL} is not in .gitignore: add it, so it is never committed")
     unread = [f for f in catalogs if f not in sources["catalog"]["read"]]
+    if os.environ.get("MORPHOGEN_LOCAL") and (repo / LOCAL).exists():
+        missing.append(f"a {LOCAL} in the checkout is ignored: MORPHOGEN_LOCAL names the operator's file "
+                       f"({local_path(repo)}); someone with write access to the checkout may have put it there")
     if unread and work is not None:
         missing.append(f"catalog files Morphogen does not read: {', '.join(unread)} "
                        f"(name them as targets of a Location in {FILE})")

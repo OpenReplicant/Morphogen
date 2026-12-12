@@ -203,7 +203,10 @@ a rule file.
   `simulates`, `requires`, `description`, `optimizers` (what `morphogen improve` may use on the cell;
   default deny).
 - **Held-out answers** never go in the repository. The operator names them in an uncommitted
-  `morphogen.local.yaml`: `cells: {classify: {private: /outside/the/repo, search: /another}}`.
+  `morphogen.local.yaml`: `cells: {classify: {private: /outside/the/repo, search: /another}}`. When anyone else
+  may write in the checkout (an agent drafting candidates there), keep that file outside it and name it in
+  `MORPHOGEN_LOCAL` for the server and the judge: a `morphogen.local.yaml` in the checkout is then never read, so a
+  forged one cannot name other answers (`status` reports one that is there).
   Verdicts score against `private`; probes, and so every optimizer, against `search`. The private set
   has a verdict budget: it serves `verdicts` verdicts (default 5), each at `alpha / verdicts` (default
   `alpha` 0.05, so 0.01 each), and is then spent, so the judge asks for fresh held-out data. Set both beside
