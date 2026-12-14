@@ -39,6 +39,7 @@ per cell a target spec. Held-out answers live in the uncommitted morphogen.local
 
 from __future__ import annotations
 
+import os
 import ast
 import json
 import re
@@ -595,10 +596,20 @@ def structure_file(root: Path, cfg: dict) -> str:
     return FILE
 
 
+def local_path(root: Path) -> Path:
+    """The operator's file: the one MORPHOGEN_LOCAL names, else morphogen.local.yaml at the root of the checkout.
+    Name it outside the checkout whenever anyone else may write there (an agent drafting candidates): the file in the
+    checkout is then never read, so a forged one cannot name other answers."""
+    named = os.environ.get("MORPHOGEN_LOCAL")
+    return Path(named).expanduser() if named else Path(root) / LOCAL
+
+
 def local_config(root: Path) -> dict:
-    """morphogen.local.yaml at the root of the operator's checkout (never committed), or {}."""
-    f = Path(root) / LOCAL
+    """The operator's morphogen.local.yaml (local_path; never committed), or {}."""
+    f = local_path(root)
     if not f.exists():
+        if os.environ.get("MORPHOGEN_LOCAL"):
+            raise ProjectError(f"MORPHOGEN_LOCAL names {f}, which does not exist")
         return {}
     data = yaml.safe_load(f.read_text()) or {}
     if not isinstance(data, dict):
