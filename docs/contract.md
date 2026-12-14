@@ -1,8 +1,8 @@
 # The mapping contract: files between a mapper and Morphogen
 
 Morphogen works on cells: parts of a system marked as optimisable, with rules saying what may change and
-how the change is judged. It does not build the map those cells sit in. A mapper does: mapkit is the
-recommended one, and Substrate is the first system wired this way (mapkit, the Dual-Process Harness and
+how the change is judged. It does not build the map those cells sit in. A mapper does: graphboard (formerly
+mapkit) is the recommended one, and Substrate is the first system wired this way (graphboard, Cascode and
 Morphogen). A person writing one cell by hand is also a mapper.
 
 The mapper and Morphogen share files only, in both directions. Neither imports the other's code or reads
@@ -121,16 +121,16 @@ Under this contract the mapping skills belong with the mapper:
 
 | Now in Morphogen | Goes to | When |
 |---|---|---|
-| `map` skill (take a system apart into entity files) | mapkit | once mapkit writes the same entity files |
-| `catalog` and `research` skills (options for a role) | mapkit | same |
-| `research-loop` skill, `morphogen/research.py`, the research site (`site/`, `morphogen/site.py`) | mapkit, or a repository of their own | same; nothing in the judge imports them |
+| `map` skill (take a system apart into entity files) | graphboard | once graphboard writes the same entity files |
+| `catalog` and `research` skills (options for a role) | graphboard | same |
+| `research-loop` skill, `morphogen/research.py`, the research site (`site/`, `morphogen/site.py`) | graphboard, or a repository of their own | same; nothing in the judge imports them |
 | `status` (where a project stands, read from the files) | stays: it reads the contract's files | |
 | `morphogen` skill, `worker` and `reviewer` agents | stay: the improver's | |
 
-Nothing moves before mapkit produces the same files. Until then both work, and nothing breaks for
+Nothing moves before graphboard produces the same files. Until then both work, and nothing breaks for
 anyone using the skills.
 
-## mapkit's answers (2026-12-06)
+## mapkit's answers (2026-12-06; mapkit is now graphboard)
 
 - **Entity files:** an export step from mapkit's own typed graph (`map.yaml`), not yet built. It writes
   only to a branch or a path the owner reviews, never to the trunk, and never `morphogen.local.yaml`.

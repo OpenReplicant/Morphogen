@@ -29,13 +29,19 @@ the `System`. `morphogen.local.yaml` stays as it is.
   plain Agent Skills any harness that reads `SKILL.md` can load, naming MCP tools by the server's own names; and a
   thin package per harness (the Claude Code plugin first, each other written when a user needs it).
 
-**Where it sits.** The kernel (the Knowledge Kernel) is an optional layer above the kit: when someone wants indexing,
-search or graph traversal, the kernel ingests the same Backstage files. The kit never requires it. Substrate is the
-default distribution (a configured harness, the kernel's modules and a default stack) and installs Morphogen's plugin
-like any user. **A planned consumer of the judge:** MetaSoar's System 1 skills convention (MetaSoar pull request #11:
+**Where it sits.** graphboard (the map and memory) is the recommended mapper; the kit never requires it. Substrate is
+the default distribution (the pinned parts, a model gateway and the harness's service) and installs Morphogen's plugin
+like any user; a manager agent there, planned, sits above Morphogen. **A planned consumer of the judge:** MetaSoar's System 1 skills convention (MetaSoar pull request #11:
 policies, observers and cases in a skill folder, each a Morphogen cell).
 
 ## Phase 8: three roles, solid enough to dogfood and release (2026-12-06)
+
+> **2026-12-12 (Substrate S-242):** Morphogen is the judge plus practice scoring; the Improver's loop belongs to the
+> agents that propose (BRIEF, "Morphogen in one page"). Items here that build an Improver acting on its own (8g's
+> improve loop, the events router as Morphogen's) are to be reread against that before they are built; the judge's
+> items stand. The Adversary's items are the operator's job, not a role of Morphogen's, and one judge item is added:
+> a sensitivity check that a cell's benchmark ranks a known-better and a known-worse version correctly (Substrate
+> S-245).
 
 The roles are in BRIEF.md ("Three roles, two boundaries"). This phase makes the judge hold on fixed
 held-out sets, gives the improver and the adversary their own surfaces, and makes Morphogen easy to set up in
