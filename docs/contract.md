@@ -12,7 +12,8 @@ the other's output without the other's code.
 *Current direction, 2026-12-17 (Substrate S-308):* files stay the contract. The map (what a system is), catalogs (the
 options for a role) and blueprints (what the system should be) join cells in `morphogen-spec`, each with a versioned
 schema, written by graphboard's agents from Cognee; Backstage entity files become one import and export rather than
-the format Morphogen reads. Until that lands, the tables below are what the code reads.
+the format Morphogen reads. The draft format is [artifacts.md](artifacts.md) (schemas only; nothing reads it yet).
+Until Morphogen reads it, the tables below are what the code reads.
 
 | Direction | Files | Schema |
 |---|---|---|

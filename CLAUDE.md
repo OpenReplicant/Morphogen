@@ -15,7 +15,8 @@ docs/restart/LESSONS.md.
   `morphogen` (improve a cell), `map` (take a system apart into Backstage entity files and draft cells),
   `catalog` and `research` (options for a role, as `lifecycle: candidate` Components), `research-loop` (one session of
   the research agent: papers to checked EvidenceClaim files, docs/research-loop.md). `schemas/morphogen-spec.v1.json`
-  is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal).
+  is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal). `schemas/morphogen-{artifact,map,catalog,blueprint}.v1.json`
+  are the draft artifact format (docs/artifacts.md; tests/test_artifacts.py), which nothing reads yet.
 - `tests/`: the core's tests and red team; fixture projects in `tests/fixture*.py`, the timed
   sample's files in `tests/fixtures`.
 - `demos/`: projects Morphogen can build and drive. The core never imports from them.

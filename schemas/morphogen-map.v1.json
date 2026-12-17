@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OpenReplicant/Morphogen/schemas/morphogen-map.v1.json",
+  "title": "Map (v1)",
+  "description": "What a system is: its cells, interfaces and the judge's settings (docs/artifacts.md). A cell's `morphogen` block is spec.morphogen's Cell, unchanged.",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "$ref": "morphogen-artifact.v1.json#/$defs/ApiVersion"
+    },
+    "kind": {
+      "const": "Map"
+    },
+    "metadata": {
+      "$ref": "morphogen-artifact.v1.json#/$defs/Metadata"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "description": "the judge's settings, as spec.morphogen on the System; in at most one document of a map",
+          "allOf": [
+            {
+              "$ref": "morphogen-spec.v1.json#/$defs/SystemSettings"
+            }
+          ],
+          "unevaluatedProperties": false
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "morphogen-artifact.v1.json#/$defs/Cell"
+          }
+        },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "$ref": "morphogen-artifact.v1.json#/$defs/Interface"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}
