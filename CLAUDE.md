@@ -51,6 +51,13 @@ installs a copy of main. A
 local clone added as a marketplace runs the plugin from the clone, so the judge would be the
 candidate. Never edit the installed plugin's directory.
 
+## Current direction (2026-12-17; Substrate S-308)
+Two halves with their own credentials: the judge (in a forge's CI, the required `morphogen-judge` check, frozen but for
+the S-245 escalation gate) and the keeper (`morphogen watch` on Cascode's loop under its own OS user, with an Elixir
+orchestrator in its own repo as its hands; shadow first). Blueprints join cells; the map, catalogs and blueprints are
+`morphogen-spec` files, Backstage an adapter. No builder agents. BRIEF.md's first note has the rest; the sections below
+are as they were.
+
 ## State (2026-12-06)
 - 0.10.0. PLAN phase 8 is the work: 8a (the base on the trunk, #117, #119), 8b (verdicts across cases,
   #120) and 8c (a verdict budget per held-out set, #123) are done; next in PLAN's order. Mapping lives with

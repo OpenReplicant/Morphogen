@@ -9,6 +9,11 @@ The mapper and Morphogen share files only, in both directions. Neither imports t
 the other's store. Each file format below has a published, versioned schema, so either side can check
 the other's output without the other's code.
 
+*Current direction, 2026-12-17 (Substrate S-308):* files stay the contract. The map (what a system is), catalogs (the
+options for a role) and blueprints (what the system should be) join cells in `morphogen-spec`, each with a versioned
+schema, written by graphboard's agents from Cognee; Backstage entity files become one import and export rather than
+the format Morphogen reads. Until that lands, the tables below are what the code reads.
+
 | Direction | Files | Schema |
 |---|---|---|
 | map to Morphogen | Backstage entity files: `catalog-info.yaml` at the repository root and the files its `Location` entities name | [`schemas/morphogen-spec.v1.json`](../schemas/morphogen-spec.v1.json) for `spec.morphogen`; Backstage's own descriptor format for the rest |

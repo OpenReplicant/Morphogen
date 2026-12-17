@@ -8,6 +8,20 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 
 ## Morphogen in one page
 
+> **Current direction, 2026-12-17 (the operator; Substrate S-308).** Morphogen widens again, from judging to keeping a
+> system's shape, in two halves with credentials of their own. **The judge** runs in a forge's CI as the required
+> `morphogen-judge` check, a frozen checkpoint that grows only through the escalation gate below (S-245), and scores a
+> candidate's progress toward a **blueprint** (what the system should be: components, interfaces, KPIs, which parts are
+> open to choice) as well as against the base. **The keeper** runs on the machine under its own OS user: a watcher on
+> Cascode's loop with an **Elixir orchestrator** (its own repository, governed by Morphogen) as its hands; it deploys only
+> builds the judge signed, keeps the last known good out of the agent's reach, probes health from outside, rolls back,
+> and reports the gap between map and blueprint as a request. The judge never deploys and the keeper never grades. Both
+> read a **map**, **catalogs** and **blueprints** as versioned files in git in `morphogen-spec`; Backstage becomes one
+> import and export. Morphogen has **no builder agents**: code is written by whatever worker an intent matches, and the
+> judge grades it like anyone's (generate and judge stay separate, 2026-12-06); the reconciler and code generation
+> planned earlier on 2026-12-17 are dropped. General mapping moves to graphboard's agents. Any change to Morphogen's own
+> parts needs a person. The note below (2026-12-12) is qualified, not withdrawn: Morphogen still proposes no code.
+>
 > **The scope narrows (the operator, 2026-12-12; Substrate S-242).** MAPE-K is the shape of every agent's loop,
 > not a role inside Morphogen: an agent on a task, a skill deciding and a manager over a stack each monitor, analyse,
 > plan and execute over knowledge kept outside the context window. **Morphogen is the judge, plus practice scoring**
