@@ -1,18 +1,19 @@
-# Artifacts: the map, catalogs and blueprints as files (v1, draft 2026-12-17)
+# Artifacts: the map, catalogs, blueprints and search spaces as files (v1, draft 2026-12-17)
 
 Status: a draft format, schemas and docs only. Nothing in Morphogen reads these files yet: today the judge reads
 Backstage `catalog-info.yaml` ([contract.md](contract.md)). Pointing Morphogen at these files, with the Backstage reader
 as an adapter, is a later step (Substrate S-308, the plan's step 5).
 
-Morphogen keeps a system's shape by reading three kinds of file, versioned in git:
+Morphogen keeps a system's shape by reading four kinds of file, versioned in git:
 
 | Kind | Says | Written by | Schema |
 |---|---|---|---|
 | **Map** | what the system is: its cells, interfaces and the judge's settings | graphboard's system mapper, or a person | [`schemas/morphogen-map.v1.json`](../schemas/morphogen-map.v1.json) |
 | **Catalog** | the options for a role: what could fill a slot, with evidence | graphboard's catalog researcher, or a person | [`schemas/morphogen-catalog.v1.json`](../schemas/morphogen-catalog.v1.json) |
 | **Blueprint** | what the system should be: the cells and interfaces it should have, which are open to choice, and its requirements | graphboard's blueprint designer, approved by a person | [`schemas/morphogen-blueprint.v1.json`](../schemas/morphogen-blueprint.v1.json) |
+| **SearchSpace** | one place that searches for settings: its knobs, metrics, evaluation, budget, the optimizer its owner chose, and the gate Morphogen applies | the owning component's author, approved by a person | [`schemas/morphogen-searchspace.v1.json`](../schemas/morphogen-searchspace.v1.json) |
 
-A fourth kind, **Location**, lists the files to read, as Backstage's does. The rules a cell is judged by are not
+A fifth kind, **Location**, lists the files to read, as Backstage's does. The rules a cell is judged by are not
 new: a cell's `morphogen` block is `spec.morphogen` as [`morphogen-spec.v1.json`](../schemas/morphogen-spec.v1.json)
 defines it, unchanged, so everything the judge enforces today carries over word for word.
 
@@ -20,10 +21,10 @@ defines it, unchanged, so everything the judge enforces today carries over word 
 
 ```yaml
 apiVersion: morphogen/v1      # the format and its version
-kind: Map                     # Map, Catalog, Blueprint or Location
+kind: Map                     # Map, Catalog, Blueprint, SearchSpace or Location
 metadata:
   name: fernhill              # unique per kind within the files read
-  system: fernhill            # Catalog and Blueprint: the system it is for (a Map's name is its system)
+  system: fernhill            # Catalog, Blueprint and SearchSpace: the system it is for (a Map's name is its system)
   description: ...
 spec: {}                      # the kind's own fields, below
 ```
@@ -39,7 +40,8 @@ spec: {}                      # the kind's own fields, below
   the `default` namespace and `namespace/name` elsewhere, as today.
 - **Evidence.** Any cell, interface, role, option or requirement may carry `evidence`: a list of `{trust, source,
   quote}`, where `trust` is `derived` (from code, config or the running system), `stated` (a document or a person),
-  `inferred` (an agent while it worked), `asserted` (the operator) or `test-backed` (a passing test), as BRIEF.md's
+  `inferred` (an agent while it worked), `recalled` (a model's own knowledge, with no document behind it;
+  graphboard's boards write it as `recalled | model | why`), `asserted` (the operator) or `test-backed` (a passing test), as BRIEF.md's
   table of sources has them. `source` is a path with a line (`material/tools.md:L12`), `path#symbol` or a URL. This is
   the `morphogen.dev/evidence` annotation the catalog skill writes today, as data rather than text.
 - **No held-out data**, in any kind: cells name their scorer, requirements name their check, and the answers stay
@@ -162,6 +164,53 @@ spec:
   whole system. An agent may draft one on a branch; a person approves it, and a candidate that changes a blueprint
   is refused, as one that changes the catalog is today.
 
+## SearchSpace
+
+*Added 2026-12-17, from the owner's call:* "there's so many places in the system where we have searching over an
+optimization space or option space", "GEPA isn't really the only option", and "If Morphogen is not necessarily going
+to own all of that, but can gate those optimizations, I think that's probably the more valuable arrangement." So the
+format standardizes the shape of a search problem, not the optimizer. Each place that searches (a prompt GEPA evolves,
+numeric toggles Optuna tunes, a bandit choosing live) declares the same five things, its owner runs whatever optimizer
+fits, and Morphogen's judge decides whether what it found may persist. The example is illustrative: the voice
+pipeline's turn-taking toggles, kept in one config file with sane defaults, tuned by Cascode against latency and
+interruptions (the names and numbers are made up here).
+
+```yaml
+apiVersion: morphogen/v1
+kind: SearchSpace
+metadata: {name: voice-turn-taking, system: substrate}
+spec:
+  owner: component:default/cascode       # runs the search and owns its optimizer
+  about: [voice-pipeline]                # the cells whose settings these are
+  knobs:
+    - {name: endpoint-silence, at: config/voice.yaml, key: vad.silence_ms, type: integer, range: [200, 1200], default: 500}
+    - {name: barge-in, at: config/voice.yaml, key: barge_in.enabled, type: boolean, default: true}
+    - {name: backchannel, at: config/voice.yaml, key: backchannel.mode, type: choice, choices: ["off", short, full], default: short}
+  metrics:
+    - {name: response_latency_p95_ms, better: lower, primary: true}
+    - {name: false_interruptions_per_hour, better: lower, max: 2}
+  evaluate: {run: python -m voicebench --config config/voice.yaml, cases: bench/turns}
+  budget: {trials: 60, minutes: 30}
+  optimizer: {name: optuna}              # the owner's choice: gepa, optuna, grid, a bandit, its own
+  gate: {cell: voice-pipeline, mode: provisional}
+```
+
+- **Knobs** have the shape of a cell's `change` entries: the file (`at`) and a Python `constant` or a dotted `key` in
+  it, with a `type` (number, integer, boolean, choice, text), a `range` for numbers (`log: true` for a log scale),
+  `choices` for a choice, and the `default` it runs with when nothing has been searched. A knob a SearchSpace names
+  must be inside the `change` of the cell it is `about`, so the judge can see what moved.
+- **Metrics:** one is `primary`, the one the search optimizes; the others are constraints, with `min` or `max`.
+- **Evaluate** is how the owner scores a setting while it searches, on its own cases. It never sees the judge's
+  held-out answers, and its scores never decide a verdict: only the judge's measurement of the cell does.
+- **Budget:** at least one of `trials`, `minutes`, `calls` (model or gateway calls) and `cost`.
+- **Optimizer** is free: Morphogen neither picks nor runs it. Its own optimizers (`morphogen optimizers`, the improve
+  loop) are one owner's choice among others, and a cell's `optimizers` list still governs only that loop.
+- **Gate** names the cell the judge measures, with that cell's own scorer, cases and `better`. `mode: candidate` holds
+  a found setting until the judge passes it; `mode: provisional` lets it take effect at once and undoes it if the judge
+  refuses (Cascode's provisional changes, S-308). For a live search (`evaluate.live: true`, a bandit), `covers: choices`
+  has the judge pass the set of settings it may choose among and its policy, not each pick.
+- **A SearchSpace is the operator's**, like the cell rules it gates: a candidate that changes one is refused.
+
 ## Location
 
 ```yaml
@@ -173,7 +222,8 @@ spec: {targets: [map.yaml, catalogs/scheduling.yaml, blueprints/fernhill-2027.ya
 
 Reading starts at `morphogen.yaml` at the repository root. Targets are paths inside the repository, as Backstage's
 are; no globs. This works the same whether the files sit beside the system's code or in a repository of their own
-(the plan's question 6 is which).
+(the plan's question 6: the owner left it to us, so by default they sit beside the code they describe, and a
+system of several repositories keeps them in the repository that pins the others; this can be revisited).
 
 ## The rules the files keep
 
@@ -184,7 +234,7 @@ files are written by graphboard's agents from Cognee and exported to git; Morpho
 
 ## Backstage: one import and one export
 
-Both directions are lossless for maps and catalogs. Blueprints have no Backstage form.
+Both directions are lossless for maps and catalogs. Blueprints and SearchSpaces have no Backstage form.
 
 | These files | Backstage |
 |---|---|
@@ -206,7 +256,8 @@ dropped on import, as the judge ignores it today.
 
 ## Open, the owner's to decide
 
-- Where the files live: beside each governed system's code, or in one repository per system that Morphogen holds
-  (question 6). The format works either way.
+- Where the files live (question 6). The owner's answer, 2026-12-17: "whatever you think is best". The default is
+  beside each governed system's code, and in the repository that pins the others for a system of several; one
+  repository per system that Morphogen holds is the alternative, and the format works either way.
 - What a blueprint holds and how progress toward it is scored (question 7). v1's suggestion: both a check per
   component and interface and KPI thresholds, all as requirements, scored as a weighted share.

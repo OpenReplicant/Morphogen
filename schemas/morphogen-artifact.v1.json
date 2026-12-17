@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/OpenReplicant/Morphogen/schemas/morphogen-artifact.v1.json",
-  "title": "A Morphogen artifact (v1): Map, Catalog, Blueprint or Location",
-  "description": "One YAML or JSON document of Morphogen's artifact format (docs/artifacts.md). The kind's own schema is morphogen-map.v1.json, morphogen-catalog.v1.json or morphogen-blueprint.v1.json; Location is defined here. The definitions below are shared by the kinds.",
+  "title": "A Morphogen artifact (v1): Map, Catalog, Blueprint, SearchSpace or Location",
+  "description": "One YAML or JSON document of Morphogen's artifact format (docs/artifacts.md). The kind's own schema is morphogen-map.v1.json, morphogen-catalog.v1.json, morphogen-blueprint.v1.json or morphogen-searchspace.v1.json; Location is defined here. The definitions below are shared by the kinds.",
   "oneOf": [
     {
       "$ref": "morphogen-map.v1.json"
@@ -12,6 +12,9 @@
     },
     {
       "$ref": "morphogen-blueprint.v1.json"
+    },
+    {
+      "$ref": "morphogen-searchspace.v1.json"
     },
     {
       "$ref": "#/$defs/Location"
@@ -43,7 +46,7 @@
         },
         "system": {
           "$ref": "#/$defs/Ref",
-          "description": "Catalog and Blueprint: the system it is for"
+          "description": "Catalog, Blueprint and SearchSpace: the system it is for"
         },
         "description": {
           "type": "string"
@@ -64,6 +67,7 @@
               "derived",
               "stated",
               "inferred",
+              "recalled",
               "asserted",
               "test-backed"
             ]

@@ -34,7 +34,9 @@ Morphogen's plugin like any user; a manager agent there, planned, sits above Mor
 System 1 skills convention (policies, observers and cases in a skill folder, each a Morphogen cell) is a planned
 consumer of the judge. The way there is [PLAN.md](PLAN.md). *Current direction, 2026-12-17:* graphboard's three agents
 (system mapper, blueprint designer, catalog researcher) write the map, catalogs and blueprints Morphogen reads;
-Substrate's agent becomes a BDI agent that hands gaps to workers, and Morphogen's keeper sits beside it, not under it.
+Substrate's agent becomes a BDI agent that hands gaps to workers, and Morphogen's keeper sits beside it, not under it. Optimizers live
+in each component (GEPA, Optuna, a bandit, the owner's pick), and Morphogen gates what they find before it persists:
+each search declares itself as a SearchSpace file ([docs/artifacts.md](docs/artifacts.md)).
 
 ## Why a judge, on top of optimizers
 

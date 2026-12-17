@@ -21,6 +21,15 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 > judge grades it like anyone's (generate and judge stay separate, 2026-12-06); the reconciler and code generation
 > planned earlier on 2026-12-17 are dropped. General mapping moves to graphboard's agents. Any change to Morphogen's own
 > parts needs a person. The note below (2026-12-12) is qualified, not withdrawn: Morphogen still proposes no code.
+> *Later the same day (the operator, on a call):* searches over settings happen in many places, so "if Morphogen is
+> not necessarily going to own all of that, but can gate those optimizations, I think that's probably the more valuable
+> arrangement." **Optimizers live in each component** (GEPA for prompts, Optuna for numeric toggles, a bandit for live
+> choices, the owner's pick); each search declares its knobs, metrics, evaluation, budget and gate as a **SearchSpace**
+> file (docs/artifacts.md), and **Morphogen gates** what a search found before it persists. Its own optimizers stay as
+> one owner's choice for its improve loop. **The actor model is the base** (the operator, the same call): every running
+> part is an actor that holds its own state and only receives and sends messages, which is what the orchestrator's OTP
+> processes already are; a part in another language is an actor behind a port, so the keeper can start, stop, roll back
+> or swap one without touching another's state. How messages are routed between actors is not part of this.
 >
 > **The scope narrows (the operator, 2026-12-12; Substrate S-242).** MAPE-K is the shape of every agent's loop,
 > not a role inside Morphogen: an agent on a task, a skill deciding and a manager over a stack each monitor, analyse,

@@ -21,7 +21,7 @@ from referencing import Registry, Resource
 
 HERE = Path(__file__).resolve().parents[1]
 SCHEMAS = HERE / "schemas"
-KINDS = ("artifact", "map", "catalog", "blueprint")
+KINDS = ("artifact", "map", "catalog", "blueprint", "searchspace")
 
 
 def registry() -> Registry:
@@ -137,7 +137,7 @@ class Schemas(unittest.TestCase):
 
     def test_the_examples_in_the_doc_validate(self):
         examples = doc_examples()
-        self.assertEqual({d["kind"] for d in examples}, {"Map", "Catalog", "Blueprint", "Location"})
+        self.assertEqual({d["kind"] for d in examples}, {"Map", "Catalog", "Blueprint", "SearchSpace", "Location"})
         for d in examples:
             self.assertEqual(errors(d), [], d["kind"])
             if d["kind"] != "Location":
@@ -176,6 +176,9 @@ class Refused(unittest.TestCase):
 
     def base_blueprint(self):
         return copy.deepcopy(next(d for d in doc_examples() if d["kind"] == "Blueprint"))
+
+    def base_search(self):
+        return copy.deepcopy(next(d for d in doc_examples() if d["kind"] == "SearchSpace"))
 
     def test_a_field_spec_morphogen_does_not_define(self):
         d = self.base_map()
@@ -225,6 +228,48 @@ class Refused(unittest.TestCase):
         d["spec"]["cells"][0]["evidence"] = [{"trust": "certain", "source": "a.md:L1"}]
         self.assertTrue(errors(d))
 
+
+    def test_a_knob_with_no_place_in_its_file_or_two(self):
+        d = self.base_search()
+        knob = d["spec"]["knobs"][0]
+        del knob["key"]
+        self.assertTrue(errors(d))
+        knob.update(key="a.b", constant="B")
+        self.assertTrue(errors(d))
+
+    def test_a_knob_whose_bounds_do_not_fit_its_type(self):
+        for i, change in ((0, {"range": None}), (0, {"choices": [1, 2]}), (2, {"range": [0, 1]}), (1, {"choices": [True, False]})):
+            d = self.base_search()
+            knob = d["spec"]["knobs"][i]
+            for k, v in change.items():
+                knob.pop(k) if v is None else knob.__setitem__(k, v)
+            self.assertTrue(errors(d), (i, change))
+
+    def test_metrics_with_no_primary_or_two(self):
+        d = self.base_search()
+        d["spec"]["metrics"][0].pop("primary")
+        self.assertTrue(errors(d))
+        d["spec"]["metrics"][0]["primary"] = d["spec"]["metrics"][1]["primary"] = True
+        self.assertTrue(errors(d))
+
+    def test_a_search_without_a_budget_or_a_gate(self):
+        for k in ("budget", "gate", "optimizer"):
+            d = self.base_search()
+            del d["spec"][k]
+            self.assertTrue(errors(d), k)
+        d = self.base_search()
+        d["spec"]["budget"] = {}
+        self.assertTrue(errors(d))
+
+    def test_a_gate_the_judge_does_not_apply(self):
+        d = self.base_search()
+        d["spec"]["gate"]["mode"] = "trust-the-search"
+        self.assertTrue(errors(d))
+
+    def test_an_evaluation_that_names_held_out_answers(self):
+        d = self.base_search()
+        d["spec"]["evaluate"]["answers"] = "heldout.jsonl"
+        self.assertTrue(errors(d))
 
 if __name__ == "__main__":
     unittest.main()
