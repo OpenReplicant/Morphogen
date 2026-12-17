@@ -235,13 +235,33 @@ def parse_http(spec: str) -> tuple[str, int]:
     return host or "127.0.0.1", int(port)
 
 
+def only(names: list[str]) -> None:
+    """Serve these tools and no others: what an operator lets an agent call (the rest are removed, not hidden, so
+    they can be neither listed nor called). An unknown name is an error, so a typo never serves everything."""
+    import asyncio
+    have = {t.name for t in asyncio.run(server.list_tools())}
+    unknown = [n for n in names if n not in have]
+    if unknown:
+        raise ValueError(f"no tool named {unknown[0]!r}; the tools are {', '.join(sorted(have))}")
+    for n in have - set(names):
+        server.remove_tool(n)
+
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
     ap = argparse.ArgumentParser(prog="morphogen-mcp")
     ap.add_argument("--http", metavar="HOST:PORT", default=None,
                     help="serve MCP's Streamable HTTP at /mcp instead of stdio (a bare PORT binds 127.0.0.1). "
                          "No authentication here: put a reverse proxy that owns it in front.")
+    ap.add_argument("--tools", metavar="NAME,...", default=None,
+                    help="serve only these tools (comma-separated), e.g. the read-only ones for an agent that may "
+                         "reach this server but whose verdicts are a person's to ask for")
     a = ap.parse_args(argv)
+    if a.tools is not None:
+        try:
+            only([n.strip() for n in a.tools.split(",") if n.strip()])
+        except ValueError as e:
+            ap.error(str(e))
     if a.http:
         try:
             host, port = parse_http(a.http)

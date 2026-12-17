@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`morphogen-mcp --tools NAME,...`** serves only the tools named, and removes the rest, so they can be neither listed
+  nor called; an unknown name stops the server. For an agent that can reach the judge's HTTP port (Substrate's):
+  serve it the tools it may call, and keep the verdicts for a person.
+
 - **Held-out answers are never beside a candidate by default** (red team: `ScoreCheats`, the obfuscated path). A
   verdict, a measure or a tune whose scorer has private answers is refused on a runner that does not hide them from
   the candidate (`sandbox: none`, or `auto` with no Podman or Docker), unless the operator's `morphogen.local.yaml` says

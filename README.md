@@ -338,7 +338,8 @@ uv run morphogen evidence --export verdicts.jsonl
 The MCP server is `morphogen-mcp` (what the plugin starts). It works on the project named by `MORPHOGEN_PROJECT`,
 else Claude Code's `CLAUDE_PROJECT_DIR`, else the current directory, and speaks stdio; `morphogen-mcp --http
 HOST:PORT` (a bare `PORT` binds 127.0.0.1) serves MCP's Streamable HTTP at `/mcp` instead, with no authentication
-of its own: put a reverse proxy that owns it in front.
+of its own: put a reverse proxy that owns it in front. `--tools status,measure,...` serves only the tools named (an
+unknown name stops it), for an agent that may reach the server but not call its verdicts.
 
 ### A request: one document in, one verdict out
 
