@@ -57,7 +57,7 @@ import yaml
 
 
 from .observers import ObserverError, OtelObserver
-from . import serve
+from . import gitsafe, serve
 from .errors import JudgeError
 from .runner import capabilities, missing, run, sandbox_mode
 from .project import FILE as PROJECT_FILE, Project, ProjectError, _listed
@@ -100,7 +100,7 @@ class CandidateFault(Exception):
 
 
 def _git(cwd: Path, *args: str) -> str:
-    p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    p = gitsafe.run(cwd, *args)
     if p.returncode != 0:
         raise JudgeError(f"git {' '.join(args)}: {p.stderr.strip()}")
     return p.stdout.strip()
@@ -111,7 +111,9 @@ def repo_root(root: Path) -> Path:
 
 
 def resolve(repo: Path, ref: str) -> str:
-    return _git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    """The commit `ref` names; a branch of that name first (refs/heads/REF), so a tag or a file in .git named
+    like it never stands in for it (gitsafe)."""
+    return gitsafe.branch(repo, ref) or _git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
 
 
 def on_trunk(repo: Path, cfg: dict, base_sha: str) -> str:
@@ -120,14 +122,12 @@ def on_trunk(repo: Path, cfg: dict, base_sha: str) -> str:
     or its bar lowered. The name is the operator's (`cfg["local"]`: morphogen.local.yaml or a request's `local`),
     never the base's catalog or the working copy's, which an author can write."""
     trunk = str(((cfg.get("local") or {}).get("settings") or {}).get("trunk") or "main")
-    try:
-        tip = resolve(repo, trunk)
-    except JudgeError:
-        raise JudgeError(f"the trunk {trunk!r} is not a commit in this repository; the judge takes a verdict only "
+    tip = gitsafe.branch(repo, trunk)       # refs/heads/TRUNK only: never a tag or a file in .git named like it
+    if not tip:
+        raise JudgeError(f"the trunk {trunk!r} is not a branch in this repository; the judge takes a verdict only "
                          "against the trunk, so name it as `trunk` in morphogen.local.yaml (or a request's "
-                         "`local`)") from None
-    if base_sha != tip and subprocess.run(["git", "merge-base", "--is-ancestor", base_sha, tip], cwd=repo,
-                                          capture_output=True).returncode != 0:
+                         "`local`)")
+    if base_sha != tip and gitsafe.run(repo, "merge-base", "--is-ancestor", base_sha, tip).returncode != 0:
         raise JudgeError(f"the base {base_sha[:12]} is not on the trunk {trunk!r} ({tip[:12]}): the rules come from "
                          "the base, so a verdict is taken only against the trunk or a commit on it")
     return trunk
@@ -135,18 +135,25 @@ def on_trunk(repo: Path, cfg: dict, base_sha: str) -> str:
 
 @contextmanager
 def worktrees(repo: Path, shas: list[str]):
+    """A worktree of each commit. Git checks nothing out: the files are the commits' bytes, written by
+    gitsafe.export, so no hook, filter or attribute of the author's runs as the judge."""
     tmp = Path(tempfile.mkdtemp(prefix="morphogen-judge-"))
     paths = []
     try:
         for i, sha in enumerate(shas):
             p = tmp / f"t{i}"
-            _git(repo, "worktree", "add", "--detach", "--quiet", str(p), sha)
+            _git(repo, "worktree", "add", "--detach", "--no-checkout", "--quiet", str(p), sha)
             paths.append(p)
+            try:
+                gitsafe.export(repo, sha, p)
+            except ValueError as e:
+                raise JudgeError(str(e)) from None
+            _git(p, "read-tree", sha)            # the index matches the commit; nothing is checked out
         yield paths
     finally:
         for p in paths:
-            subprocess.run(["git", "worktree", "remove", "--force", str(p)], cwd=repo, capture_output=True)
-        subprocess.run(["git", "worktree", "prune"], cwd=repo, capture_output=True)
+            gitsafe.run(repo, "worktree", "remove", "--force", str(p))
+        gitsafe.run(repo, "worktree", "prune")
         shutil.rmtree(tmp, ignore_errors=True)
 
 

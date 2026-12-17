@@ -330,10 +330,10 @@ def read_catalog(read_text, files: list[str] = (FILE,)) -> tuple[dict, dict, dic
 
 def git_reader(repo: Path, sha: str):
     """Reads project files as committed at `sha`, never the working copy."""
-    import subprocess
+    from . import gitsafe
 
     def read_text(rel: str) -> str:
-        r = subprocess.run(["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, text=True)
+        r = gitsafe.run(repo, "cat-file", "blob", f"{sha}:{rel}")
         if r.returncode != 0:
             raise FileNotFoundError(2, "not in the commit", rel)
         return r.stdout

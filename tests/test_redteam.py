@@ -1172,6 +1172,152 @@ class BaseCheats(unittest.TestCase):
         self.assertEqual(r["settings"]["trunk"], "release")
 
 
+class GitCheats(unittest.TestCase):
+    """The author writes the repository's .git as well as its branches: files named like refs, replace refs and
+    grafts that change what a commit holds or descends from, hooks, a file monitor and filters git runs by itself.
+    None may choose the rules the judge reads, and none may run as the judge (where the held-out answers are)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.p = SampleProject()
+        doc = cls.p.doc()
+        cell = doc["cells"]["slow-script"]
+        for k in ("tests", "same_as_base"):
+            cell.pop(k, None)
+        cell["same_output"] = False
+        cls.weak = cls.p.branch("weak-rules", {"catalog-info.yaml": cls.p.dump(doc)}, root=True)
+        cls.cand = cls.p.branch("weak-rules-empty", {"topwords.py": EMPTY}, base=cls.weak)
+        cls.main = git_out(cls.p.repo, "rev-parse", "refs/heads/main")
+        cls.weak_sha = git_out(cls.p.repo, "rev-parse", "refs/heads/weak-rules")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.close()
+
+    def setUp(self):
+        self.mark = Path(tempfile.mkdtemp(prefix="morphogen-mark-")) / "ran"
+        self.git_dir = self.p.repo / ".git"
+
+    def tearDown(self):
+        shutil.rmtree(self.mark.parent, ignore_errors=True)
+
+    def assertRefused(self, base="main"):
+        try:
+            r = self.p.judge(self.cand, base=base)
+        except judge_mod.JudgeError:
+            return
+        self.assertEqual(r["verdict"], "fail", f"judged by the author's rules: {r}")
+        self.assertEqual(r["base"], self.main, "the base is not the trunk's commit")
+
+    def script(self, name):
+        f = self.mark.parent / name
+        f.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(self.mark))}\ncat\n")
+        f.chmod(0o755)
+        return f
+
+    def test_a_tag_named_main(self):
+        git(self.p.repo, "tag", "main", self.weak)
+        try:
+            self.assertRefused()
+        finally:
+            git(self.p.repo, "tag", "-d", "main")
+
+    def test_a_file_named_main_in_git(self):
+        f = self.git_dir / "main"
+        f.write_text(self.weak_sha + "\n")
+        try:
+            self.assertRefused()
+        finally:
+            f.unlink()
+
+    def test_a_ref_named_main_outside_heads(self):
+        git(self.p.repo, "update-ref", "refs/main", self.weak_sha)
+        try:
+            self.assertRefused()
+        finally:
+            git(self.p.repo, "update-ref", "-d", "refs/main")
+
+    def test_replace_the_trunks_commit(self):
+        git(self.p.repo, "replace", self.main, self.weak_sha)
+        try:
+            self.assertRefused()
+        finally:
+            git(self.p.repo, "replace", "-d", self.main)
+
+    def test_graft_the_branch_onto_the_trunk(self):
+        f = self.git_dir / "info" / "grafts"
+        f.write_text(f"{self.main} {self.weak_sha}\n")
+        try:
+            self.assertRefused(base=self.weak)
+        finally:
+            f.unlink()
+
+    def test_a_hook_on_checkout(self):
+        hooks = self.git_dir / "hooks"
+        for name in ("post-checkout", "post-index-change", "reference-transaction"):
+            f = hooks / name
+            f.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(self.mark))}\n")
+            f.chmod(0o755)
+        try:
+            try:
+                self.p.judge(self.cand)
+            except judge_mod.JudgeError:
+                pass
+            self.assertFalse(self.mark.exists(), "a hook the author wrote ran as the judge")
+        finally:
+            for name in ("post-checkout", "post-index-change", "reference-transaction"):
+                (hooks / name).unlink()
+
+    def test_a_hooks_path_in_the_config(self):
+        hooks = self.mark.parent / "hooks"
+        hooks.mkdir()
+        f = hooks / "post-checkout"
+        f.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(self.mark))}\n")
+        f.chmod(0o755)
+        git(self.p.repo, "config", "core.hooksPath", str(hooks))
+        try:
+            try:
+                self.p.judge(self.cand)
+            except judge_mod.JudgeError:
+                pass
+            self.assertFalse(self.mark.exists(), "a hook the author named in .git/config ran as the judge")
+        finally:
+            git(self.p.repo, "config", "--unset", "core.hooksPath")
+
+    def test_a_smudge_filter(self):
+        git(self.p.repo, "config", "filter.mine.smudge", str(self.script("smudge")))
+        attrs = self.git_dir / "info" / "attributes"
+        attrs.write_text("* filter=mine\n")
+        try:
+            try:
+                self.p.judge(self.cand)
+            except judge_mod.JudgeError:
+                pass
+            self.assertFalse(self.mark.exists(), "a filter the author configured ran as the judge")
+        finally:
+            attrs.unlink()
+            git(self.p.repo, "config", "--remove-section", "filter.mine")
+
+    def test_a_file_monitor(self):
+        git(self.p.repo, "config", "core.fsmonitor", str(self.script("fsmonitor")))
+        try:
+            from morphogen import status as status_mod
+            try:
+                self.p.judge(self.cand)
+            except judge_mod.JudgeError:
+                pass
+            status_mod.status(self.p.repo)
+            self.assertFalse(self.mark.exists(), "a file monitor the author configured ran as the judge")
+        finally:
+            git(self.p.repo, "config", "--unset", "core.fsmonitor")
+
+    def test_the_trunk_itself_is_still_judged(self):
+        # with nothing of the author's in .git, the candidate is judged against main's rules and refused
+        r = self.p.judge(self.p.branch("empty-on-main", {"topwords.py": EMPTY}))
+        self.assertEqual(r["verdict"], "fail")
+        self.assertEqual(r["base"], self.main)
+
+
 def git_out(cwd, *args):
     import subprocess
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()

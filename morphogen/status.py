@@ -13,14 +13,14 @@ import datetime
 import subprocess
 from pathlib import Path
 
-from . import judge as judge_mod
+from . import gitsafe, judge as judge_mod
 from .project import FILE, LOCAL, Project, ProjectError, local_path
 
 CATALOG_NAMES = ("catalog-info.yaml", "catalog-info.yml")
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+    return gitsafe.run(cwd, *args)
 
 
 def _catalogs(repo: Path) -> list[str]:
@@ -151,7 +151,7 @@ def status(start: Path, cfg: dict | None = None, evidence=None) -> dict:
                        f"(name them as targets of a Location in {FILE})")
 
     base_sha = None
-    if _git(repo, "rev-parse", "--verify", f"{trunk}^{{commit}}").returncode == 0:
+    if gitsafe.branch(repo, trunk):
         base_sha = judge_mod.resolve(repo, trunk)
     out["base"] = base_sha
 
