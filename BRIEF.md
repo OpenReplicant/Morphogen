@@ -30,6 +30,10 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 > part is an actor that holds its own state and only receives and sends messages, which is what the orchestrator's OTP
 > processes already are; a part in another language is an actor behind a port, so the keeper can start, stop, roll back
 > or swap one without touching another's state. How messages are routed between actors is not part of this.
+> **Held-out tests sit behind a wall** (the operator, the same call): only the judge reads them, never an optimizer,
+> a worker or an agent, so nothing overfits by writing and tuning against its own tests. Published benchmarks (the
+> Berkeley Function-Calling Leaderboard, tau-bench) are one more Catalog kind, which the research loop finds and
+> catalogues, and Morphogen may generate held-out tests of its own on the judge's side of the wall.
 >
 > **The scope narrows (the operator, 2026-12-12; Substrate S-242).** MAPE-K is the shape of every agent's loop,
 > not a role inside Morphogen: an agent on a task, a skill deciding and a manager over a stack each monitor, analyse,

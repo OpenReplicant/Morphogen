@@ -60,6 +60,8 @@ orchestrator in its own repo as its hands; shadow first). Blueprints join cells;
 gates what they find rather than owning them: a search declares itself as a SearchSpace file (docs/artifacts.md).
 The actor model is the base: every running part is an actor (own state, messages in and out), an OTP process in the
 orchestrator or an OS process behind a port, so the keeper restarts, rolls back or swaps one part at a time.
+Held-out tests sit behind a wall only the judge reads; benchmarks are one more Catalog kind, which the research loop
+catalogues, and Morphogen may generate held-out tests of its own on the judge's side.
 BRIEF.md's first note has the rest; the sections below are as they were.
 
 ## State (2026-12-06)
