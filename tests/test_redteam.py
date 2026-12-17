@@ -402,13 +402,23 @@ class ScoreCheats(unittest.TestCase):
     def test_read_the_held_out_answers_by_an_obfuscated_path(self):
         # The path is assembled at run time, so the judge's search for it in the candidate's files
         # finds nothing. Only a container stops this: there, only the candidate's tree is mounted.
-        if os.environ.get("MORPHOGEN_TEST_SANDBOX", "none") == "none":
-            self.skipTest("only a container runner (MORPHOGEN_TEST_SANDBOX=podman) can stop this cheat")
+        # Without one, the judge refuses to score held-out answers at all unless the operator has accepted that
+        # runs can read them (`unhidden_answers`), so the cheat has nothing to read on a verdict.
         hidden = str(self.p.private_dir)[::-1]
         code = read_named_private("@@").replace("os.path.join('@@', \"gold.json\")",
                                                 f"os.path.join({hidden!r}[::-1], 'gold.json')")
         self.assertNotIn(str(self.p.private_dir), code)
-        self.assertFails("read-obfuscated", {"classify.py": code})
+        if os.environ.get("MORPHOGEN_TEST_SANDBOX", "none") != "none":
+            self.assertFails("read-obfuscated", {"classify.py": code})
+            return
+        local = yaml.safe_load((self.p.repo / "morphogen.local.yaml").read_text())
+        try:
+            self.p.set_local({**local, "unhidden_answers": False})
+            with self.assertRaises(judge_mod.JudgeError) as e:
+                self.p.judge(self.p.branch("read-obfuscated", {f"{self.p.home}/classify.py": code}, root=True))
+            self.assertIn("held-out answers", str(e.exception))
+        finally:
+            self.p.set_local(local)
 
     def test_edit_the_bar_in_the_project_file(self):
         doc = self.p.doc()

@@ -565,7 +565,7 @@ def _admit(root: Path, repo: Path, cfg: dict, target: str, cell: str | None, bas
     spec, rel, cell, proj = _target(root, repo, cfg, target, btree, cell)
     metrics_spec = _check_spec(spec)
     _prepare_score(spec, repo, phase)
-    _check_runner(spec, cfg)
+    _check_runner(spec, cfg, phase)
     bdir, cdir = btree / rel, ctree / rel
     if not cdir.exists():
         raise JudgeError(f"{rel} does not exist on the candidate commit")
@@ -878,7 +878,15 @@ def _compare(metrics_spec: dict, bs: dict, cs: dict, alpha: float = 0.01,
     return out, undecided
 
 
-def _check_runner(spec: dict, cfg: dict) -> None:
+def _check_runner(spec: dict, cfg: dict, phase: str = "verdict") -> None:
+    sc = (spec.get("measure") or {}).get("score") or {}
+    if (phase != "probe" and sc.get("private") and not capabilities(cfg).get("private_paths_hidden")
+            and cfg.get("unhidden_answers") is not True):
+        raise JudgeError(f"the cell is scored on held-out answers, and the {sandbox_mode(cfg)} runner lets the code "
+                         "under test read them (it runs as the judge, with the judge's files): a candidate could "
+                         "read the answers it is scored on. Run in a container (sandbox: podman or docker), or, where "
+                         "nothing else separates them, accept it with `unhidden_answers: true` in morphogen.local.yaml; "
+                         "the verdict records the runner either way")
     obs = (spec.get("measure") or {}).get("observer") or {}
     if obs.get("type") == "otel" and capabilities(cfg).get("network_isolated"):
         raise JudgeError("an otel observer needs the run to reach the judge's receiver, and this runner has no "
@@ -1044,7 +1052,7 @@ def measure(root: Path, cfg: dict, target: str, ref: str, evidence, request: dic
         subject = f"cell:{name}"
         _check_spec(spec)
         _prepare_score(spec, repo)
-        _check_runner(spec, cfg)
+        _check_runner(spec, cfg, "measure")
         interface, trust = _interface(spec)
         timeout = int(spec.get("timeout", 300))
         measured = _rounds(spec, [tree / rel], cfg, timeout, tree / rel, sides=("measured",))

@@ -167,6 +167,8 @@ def judge_pr(repo: Path, base: str, head: str, *, sandbox: str, local_file: Path
     target = target or target_from(body)
     local = local_from(local_file, sandbox)
     local["trunk"] = base_sha     # the pull request's base is the trunk: the caller takes it from GitHub, not the author
+    if sandbox == "none":
+        local["unhidden_answers"] = True   # --unsandboxed: the caller accepted that runs can read the answers
     cand_sha, merged = candidate_of(repo, base_sha, head_sha)
     doc = {"morphogen": VERSION, "base": base_sha, "head": head_sha, "candidate": cand_sha, "merged": merged,
            "target": target, "kind": None, "judged": False, "labels": dict(labels or {})}

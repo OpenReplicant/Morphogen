@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Held-out answers are never beside a candidate by default** (red team: `ScoreCheats`, the obfuscated path). A
+  verdict, a measure or a tune whose scorer has private answers is refused on a runner that does not hide them from
+  the candidate (`sandbox: none`, or `auto` with no Podman or Docker), unless the operator's `morphogen.local.yaml` says
+  `unhidden_answers: true`; the catalog cannot say it. `morphogen pr --unsandboxed` sets it, since there the answers
+  live in another repository the job reads after the candidate has run. A probe is not refused: it reads no answers.
+
 - **The author's .git cannot choose the rules or run as the judge** (red team: `GitCheats`, found by Substrate's
   analysis of 2026-12-17). The trunk is the branch `refs/heads/TRUNK`, never a tag, a `.git/main` file or another ref
   of that name; a base or candidate named like a branch is that branch first. Every git call the judge makes in a
