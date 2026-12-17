@@ -23,11 +23,20 @@ case for Morphogen and how to use what is built.
 person, an agent, an optimizer), only a verdict on held-out cases lets it in, and what better means is a person's.
 The optimizers shipped here are proposers on the other side of that line ([BRIEF.md](BRIEF.md), the note at the top).
 
+*Current direction, 2026-12-17 (Substrate S-308):* Morphogen becomes the keeper of a system's shape, in two halves: the
+judge in a forge's CI decides which changes are kept, and the keeper (a watcher plus an Elixir orchestrator) deploys
+what the judge signed and rolls back what fails. Both read a map, catalogs and blueprints as files in `morphogen-spec`,
+with Backstage as one import and export. It still writes no code ([BRIEF.md](BRIEF.md), the first note).
+
 **Where it sits.** graphboard (the map and memory) is the recommended mapper and is optional: Morphogen never requires
 it. Substrate is the default distribution (the pinned parts, a model gateway and the harness's service) and installs
 Morphogen's plugin like any user; a manager agent there, planned, sits above Morphogen and starts its work. MetaSoar's
 System 1 skills convention (policies, observers and cases in a skill folder, each a Morphogen cell) is a planned
-consumer of the judge. The way there is [PLAN.md](PLAN.md).
+consumer of the judge. The way there is [PLAN.md](PLAN.md). *Current direction, 2026-12-17:* graphboard's three agents
+(system mapper, blueprint designer, catalog researcher) write the map, catalogs and blueprints Morphogen reads;
+Substrate's agent becomes a BDI agent that hands gaps to workers, and Morphogen's keeper sits beside it, not under it. Optimizers live
+in each component (GEPA, Optuna, a bandit, the owner's pick), and Morphogen gates what they find before it persists:
+each search declares itself as a SearchSpace file ([docs/artifacts.md](docs/artifacts.md)).
 
 ## Why a judge, on top of optimizers
 
@@ -495,6 +504,12 @@ script is root's and runs only `intake judge`; sudo lets you run that and nothin
 request, its clone, the answers, its own install, rootless Podman and the images and gateway in its store).
 
 ## On GitHub: the judge as a reusable workflow
+
+*Current direction, 2026-12-17 (Substrate S-308):* GitHub is the first forge, not the only one. Any forge works that gives
+the judge three things: **a required check before merge** (`morphogen-judge`), **an agent account without admin** (and
+without workflow write), and **a runner the agent cannot reach**. A self-hosted Forgejo with its Actions runner, or
+Woodpecker, on a separate machine or VM qualifies. Off GitHub, keyless Sigstore signing (which relies on GitHub's
+identity tokens) gives way to a key only the judge's runner holds. Which forge comes first is the operator's choice.
 
 `.github/workflows/judge.yml` judges every pull request into your main branch by the catalog on main. Your repository
 needs only `catalog-info.yaml`; the operator's private material (a `morphogen.local.yaml` naming the held-out answers,

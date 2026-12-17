@@ -15,7 +15,8 @@ docs/restart/LESSONS.md.
   `morphogen` (improve a cell), `map` (take a system apart into Backstage entity files and draft cells),
   `catalog` and `research` (options for a role, as `lifecycle: candidate` Components), `research-loop` (one session of
   the research agent: papers to checked EvidenceClaim files, docs/research-loop.md). `schemas/morphogen-spec.v1.json`
-  is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal).
+  is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal). `schemas/morphogen-{artifact,map,catalog,blueprint,searchspace}.v1.json`
+  are the draft artifact format (docs/artifacts.md; tests/test_artifacts.py), which nothing reads yet.
 - `tests/`: the core's tests and red team; fixture projects in `tests/fixture*.py`, the timed
   sample's files in `tests/fixtures`.
 - `demos/`: projects Morphogen can build and drive. The core never imports from them.
@@ -50,6 +51,16 @@ claude plugin validate . && claude plugin validate .claude-plugin/plugin.json
 installs a copy of main. A
 local clone added as a marketplace runs the plugin from the clone, so the judge would be the
 candidate. Never edit the installed plugin's directory.
+
+## Current direction (2026-12-17; Substrate S-308)
+Two halves with their own credentials: the judge (in a forge's CI, the required `morphogen-judge` check, frozen but for
+the S-245 escalation gate) and the keeper (`morphogen watch` on Cascode's loop under its own OS user, with an Elixir
+orchestrator in its own repo as its hands; shadow first). Blueprints join cells; the map, catalogs and blueprints are
+`morphogen-spec` files, Backstage an adapter. No builder agents. Optimizers live in each component, and Morphogen
+gates what they find rather than owning them: a search declares itself as a SearchSpace file (docs/artifacts.md).
+The actor model is the base: every running part is an actor (own state, messages in and out), an OTP process in the
+orchestrator or an OS process behind a port, so the keeper restarts, rolls back or swaps one part at a time.
+BRIEF.md's first note has the rest; the sections below are as they were.
 
 ## State (2026-12-06)
 - 0.10.0. PLAN phase 8 is the work: 8a (the base on the trunk, #117, #119), 8b (verdicts across cases,
