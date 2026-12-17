@@ -103,7 +103,8 @@ def tree_root(cwd: Path) -> Path:
     its repository; the scorer's private answers live outside it and stay hidden."""
     key = str(Path(cwd).resolve())
     if key not in _ROOTS:
-        r = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True, text=True)
+        from . import gitsafe
+        r = gitsafe.run(cwd, "rev-parse", "--show-toplevel")
         _ROOTS[key] = Path(r.stdout.strip()).resolve() if r.returncode == 0 and r.stdout.strip() else Path(key)
     return _ROOTS[key]
 

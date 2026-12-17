@@ -92,6 +92,8 @@ class Project:
 
     def set_local(self, local: dict):
         f = self.repo / "morphogen.local.yaml"
+        if local and SANDBOX == "none" and "unhidden_answers" not in local:
+            local = {**local, "unhidden_answers": True}   # no container here: runs can read the answers (judge._check_runner)
         if local:
             f.write_text(yaml.safe_dump(local))
         elif f.exists():

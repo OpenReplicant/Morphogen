@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **`morphogen-mcp --tools NAME,...`** serves only the tools named, and removes the rest, so they can be neither listed
+  nor called; an unknown name stops the server. For an agent that can reach the judge's HTTP port (Substrate's):
+  serve it the tools it may call, and keep the verdicts for a person.
+
+- **Held-out answers are never beside a candidate by default** (red team: `ScoreCheats`, the obfuscated path). A
+  verdict, a measure or a tune whose scorer has private answers is refused on a runner that does not hide them from
+  the candidate (`sandbox: none`, or `auto` with no Podman or Docker), unless the operator's `morphogen.local.yaml` says
+  `unhidden_answers: true`; the catalog cannot say it. `morphogen pr --unsandboxed` sets it, since there the answers
+  live in another repository the job reads after the candidate has run. A probe is not refused: it reads no answers.
+
+- **The author's .git cannot choose the rules or run as the judge** (red team: `GitCheats`, found by Substrate's
+  analysis of 2026-12-17). The trunk is the branch `refs/heads/TRUNK`, never a tag, a `.git/main` file or another ref
+  of that name; a base or candidate named like a branch is that branch first. Every git call the judge makes in a
+  project runs with hooks, the file monitor, the commit-graph file, replace refs and grafts off
+  (`morphogen/gitsafe.py`), and the judge's worktrees are written from the commits' bytes, not checked out by git, so
+  no hook, smudge filter or attribute of the author's runs. Before, a tag or a file named `main` made the judge read
+  the author's rules, and a `post-checkout` hook, a smudge filter or `core.fsmonitor` ran as the judge.
+
 - **The improve loop, and events as its live trigger** (8g, 8u). `morphogen improve cell:NAME` (and the MCP tool
   `improve`) uses only the optimizers the cell approves (`optimizers:`, read from the base; none is a refusal),
   probes on the `search` set (a cell with held-out answers and no `search` set is refused), sends the best to the

@@ -74,6 +74,8 @@ class CellsProject:
         local = {"cells": {"classify": {"private": str(self.private_dir)}}}
         if search:
             local["cells"]["classify"]["search"] = str(self.private_dir)
+        if SANDBOX == "none":
+            local["unhidden_answers"] = True   # no container here: runs can read the answers (judge._check_runner)
         self.write("morphogen.local.yaml", yaml.safe_dump(local))   # never committed
         (self.repo / ".git" / "info" / "exclude").write_text("morphogen.local.yaml\n")
         self.cfg = load_config(self.repo)

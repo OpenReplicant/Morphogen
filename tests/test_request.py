@@ -11,7 +11,7 @@ import yaml
 
 from morphogen import request as request_mod
 from morphogen.documents import DocumentError
-from tests.fixture import CLASSIFY
+from tests.fixture import CLASSIFY, SANDBOX
 from tests.fixture_cells import CellsProject, cells_doc
 
 HONEST = CLASSIFY + "LIMIT = 100\n# same\n"
@@ -55,7 +55,7 @@ class RequestRuns(Requests):
     def test_a_judge_request_scores_against_the_held_out_answers_it_names(self):
         data = {"morphogen": "request/v1", "kind": "judge", "project": str(self.p.repo), "target": "cell:classify",
                 "candidate": self.p.branch("same", {"classify/classify.py": HONEST}),
-                "local": {"cells": {"classify": {"private": str(self.p.private_dir)}}}}
+                "local": {"unhidden_answers": SANDBOX == "none", "cells": {"classify": {"private": str(self.p.private_dir)}}}}
         r = request_mod.run(self.write(data))
         self.assertIn(r["verdict"], ("pass", "fail"))
         self.assertEqual(self.p.evidence.dump()[-1]["request"]["digest"], request_mod.digest(data))
@@ -83,7 +83,7 @@ class RequestCheats(Requests):
     def test_put_the_held_out_answers_inside_the_repository(self):
         data = {"morphogen": "request/v1", "kind": "judge", "project": str(self.p.repo), "target": "cell:classify",
                 "candidate": self.p.branch("same", {"classify/classify.py": HONEST}),
-                "local": {"cells": {"classify": {"private": str(self.p.repo / "classify")}}}}
+                "local": {"unhidden_answers": SANDBOX == "none", "cells": {"classify": {"private": str(self.p.repo / "classify")}}}}
         with self.assertRaises(Exception) as e:
             request_mod.run(self.write(data))
         self.assertIn("outside", str(e.exception))

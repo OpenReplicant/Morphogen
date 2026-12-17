@@ -105,5 +105,38 @@ class HttpTest(unittest.TestCase):
         self.assertIn("morphogen", r.text)
 
 
+class OnlySomeTools(unittest.TestCase):
+    """--tools: an operator serves an agent the tools it may call, and no others (Substrate's agent reaches the judge's
+    HTTP port itself, so a verdict tool that is only 'ask' in its settings can still be called)."""
+
+    def run_server(self, *args):
+        from mcp.client.session import ClientSession
+        from mcp.client.stdio import StdioServerParameters, stdio_client
+
+        async def run():
+            params = StdioServerParameters(command=sys.executable, args=["-m", "morphogen.mcp_server", *args],
+                                           cwd=str(ROOT), env={**os.environ, "MORPHOGEN_PROJECT": str(ROOT)})
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    names = [t.name for t in (await session.list_tools()).tools]
+                    judged = await session.call_tool("judge", {"target": "cell:x", "candidate": "x"})
+                    return names, judged
+
+        return asyncio.run(run())
+
+    def test_a_tool_left_out_is_neither_listed_nor_called(self):
+        names, judged = self.run_server("--tools", "status,structure_check")
+        self.assertEqual(set(names), {"status", "structure_check"})
+        self.assertTrue(judged.is_error, judged)
+        self.assertNotIn("verdict", judged.content[0].text)
+
+    def test_an_unknown_tool_name_stops_the_server(self):
+        r = __import__("subprocess").run([sys.executable, "-m", "morphogen.mcp_server", "--tools", "status,jugde"],
+                                         cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no tool named 'jugde'", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

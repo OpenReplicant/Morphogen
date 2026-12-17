@@ -57,6 +57,7 @@ class Local(_Strict):
     sandbox_image: str | None = None
     budget: dict[str, int] | None = None
     trunk: str | None = None                      # the branch a verdict's base must be on (judge.on_trunk)
+    unhidden_answers: bool | None = None          # runs may read the held-out answers (judge._check_runner)
     cells: dict[str, CellLocal] = {}
     env: dict[str, Any] | None = None             # serve.py checks these when the judge prepares the runs
     services: dict[str, dict[str, Any]] | None = None

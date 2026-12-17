@@ -36,7 +36,8 @@ class Intake(unittest.TestCase):
         (self.home / "requests").mkdir()
         self.request = {"morphogen": "request/v1", "kind": "judge", "project": str(self.clone), "base": "main",
                         "target": "cell:classify",
-                        "local": {"sandbox": SANDBOX, "cells": {"classify": {"private": str(self.p.private_dir)}}}}
+                        "local": {"sandbox": SANDBOX, "unhidden_answers": SANDBOX == "none",
+                                  "cells": {"classify": {"private": str(self.p.private_dir)}}}}
         (self.home / "requests" / "classify.yaml").write_text(yaml.safe_dump(self.request))
 
     def tearDown(self):

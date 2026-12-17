@@ -43,8 +43,8 @@ def record_hash(record: dict) -> str:
 
 
 def default_path(root: Path) -> Path:
-    common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True,
-                            text=True, check=True).stdout.strip()
+    from . import gitsafe
+    common = gitsafe.run(root, "rev-parse", "--git-common-dir", check=True).stdout.strip()
     d = (Path(root) / common).resolve() / "morphogen"
     d.mkdir(parents=True, exist_ok=True)
     return d / "evidence.db"
