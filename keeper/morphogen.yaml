@@ -1,0 +1,7 @@
+# The keeper's orchestrator as files (docs/artifacts.md): the map of its parts and a catalog of the Elixir projects
+# that could fill each one. It lives here until the orchestrator has its own repository, where this folder becomes
+# that repository's root. Nothing judges it yet: no cell carries a `morphogen` block.
+apiVersion: morphogen/v1
+kind: Location
+metadata: {name: keeper-files}
+spec: {targets: [map.yaml, catalog.yaml]}
