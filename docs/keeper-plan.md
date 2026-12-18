@@ -224,7 +224,10 @@ These go into its red-team tests as they become possible:
 - The soak window and probes for each part, and what stays in compose until the keeper starts everything (plan
   question 1).
 - Where a request goes (plan question 2), what counts as the keeper doing well (question 3), and the watcher's System 2
-  (question 12).
+  (question 12). Qwen Code, run with Qwen models through the gateway, is a candidate for that System 2: Substrate's
+  `docs/elixir-agent-libraries.md` sets out the wrapper (its own memory off, its tools denied but the read-only ones,
+  per-run budgets) and the keeper would supervise it as one more process under `Keeper.RunnerSupervisor`. The watcher
+  still proposes only the six moves above, so whatever answers as System 2 never deploys or grades.
 - What the "Kernel" repository in the guiding document is, if it should be in this picture.
 - Whether the watcher and orchestrator talk over a port (this plan's default, the simplest) or over the NATS layer being
   planned for Viewspace; S-308 leaves message routing out on purpose.
