@@ -1,0 +1,138 @@
+# The keeper (BRIEF.md, current direction, 2026-12-17): a watcher on Cascode's loop decides; an Elixir/OTP
+# orchestrator is its hands. It deploys only what the judge signed, keeps the last known good out of the agent's
+# reach, probes health from outside and rolls back. The judge never deploys and the keeper never grades.
+# Every running part is an actor; a part in another language is an actor behind a port.
+# Lifecycle `experimental` throughout: nothing here is built. The orchestrator's repository does not exist yet.
+apiVersion: morphogen/v1
+kind: Map
+metadata:
+  name: morphogen-keeper
+  description: The keeper's parts, from the 2026-12-17 call. The options for each are in catalog.yaml.
+spec:
+  cells:
+    - name: morphogen-keeper
+      kind: system
+      description: The keeper, on the machine under its own OS user, with credentials of its own.
+      owner: user:default/openreplicant
+      lifecycle: experimental
+      evidence:
+        - {trust: stated, source: "BRIEF.md:L14-L18", quote: "The keeper runs on the machine under its own OS user: a watcher on Cascode's loop with an Elixir orchestrator (its own repository, governed by Morphogen) as its hands"}
+
+    - name: keeper-watcher
+      in: morphogen-keeper
+      type: service
+      description: >-
+        Cascode's loop as the keeper's mind: reads what runs and what the judge signed, decides to deploy, hold or
+        roll back, and asks the orchestrator to act. Python, so it is an actor behind a port (keeper-ports).
+      owner: user:default/openreplicant
+      lifecycle: experimental
+      location: https://github.com/OpenReplicant/Cascode
+      provides: [keeper-requests]
+      consumes: [keeper-reports]
+
+    - name: keeper-orchestrator
+      in: morphogen-keeper
+      type: service
+      description: The Elixir/OTP application that carries out the watcher's requests. Its own repository, not made yet.
+      owner: user:default/openreplicant
+      lifecycle: experimental
+      provides: [keeper-reports]
+      consumes: [keeper-requests, signed-manifest, health-probe]
+
+    - name: keeper-supervision
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        One supervised process per running part: start, stop, restart, or swap one part without touching another's
+        state; a registry to find each by name. Size: thin glue over OTP.
+      lifecycle: experimental
+      evidence:
+        - {trust: stated, source: "BRIEF.md:L29-L32", quote: "every running part is an actor that holds its own state and only receives and sends messages, which is what the orchestrator's OTP processes already are"}
+
+    - name: keeper-ports
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        Parts in other languages (Cascode, the decider's llama-server, Substrate's services) as OS processes owned by
+        a supervised Elixir process: killed when it dies, run as a named OS user, held to memory and CPU limits.
+        Size: thin glue.
+      lifecycle: experimental
+
+    - name: keeper-jobs
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        Durable jobs that survive a restart of the orchestrator: a deploy, a rollback, a periodic health probe, with
+        retries, uniqueness (one deploy per part at a time) and a record of what ran. Size: thin glue.
+      lifecycle: experimental
+
+    - name: keeper-workflows
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        A deploy as steps with their undo: fetch the signed build, check the signature, stage it, stop the old part,
+        start the new one, probe its health, and on any failure undo back to the last known good. Size: real work;
+        the engine is borrowed, the steps and their undo are the keeper's own.
+      lifecycle: experimental
+
+    - name: keeper-distribution
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        More than one machine: forming a cluster, one keeper per cluster, parts placed on any node, short-lived
+        runners for heavy work. Not needed for one machine; the keeper starts in shadow on one. Size: thin glue when
+        it comes.
+      lifecycle: experimental
+
+    - name: keeper-manifests
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        Keeps what runs equal to the signed manifest: watches for a newly signed manifest, compares it with the
+        running parts and the last known good, and starts a deploy workflow for each difference. Not the reconciler
+        dropped on 2026-12-17 (that built code toward a blueprint); this only deploys what the judge already signed.
+        Size: real work, the keeper's core loop, small.
+      lifecycle: experimental
+      consumes: [signed-manifest]
+
+    - name: keeper-gate
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        Nothing deploys unless the judge signed it: checks the signature on the manifest against the judge's public
+        key, which the keeper's OS user owns and the agent cannot write. Size: thin glue, but security-critical, so
+        its cheats go into red-team tests first.
+      lifecycle: experimental
+      consumes: [signed-manifest]
+
+    - name: keeper-health
+      in: keeper-orchestrator
+      type: library
+      description: >-
+        Probes each part from outside (its port is alive, its health endpoint answers, its own check passes) and keeps
+        the last known good under the keeper's OS user. Size: thin glue.
+      lifecycle: experimental
+      consumes: [health-probe]
+
+    - name: morphogen-judge
+      kind: resource
+      description: The judge, the required `morphogen-judge` check in the forge's CI. It signs what it passes and never deploys.
+      provides: [signed-manifest]
+
+  interfaces:
+    - name: keeper-requests
+      type: event.v1
+      description: The watcher's requests to the orchestrator (deploy, hold, roll back, probe), as event.v1 lines.
+      definition: schemas/event.v1.json
+    - name: keeper-reports
+      type: event.v1
+      description: What the orchestrator did and saw, back to the watcher, as event.v1 lines.
+      definition: schemas/event.v1.json
+    - name: signed-manifest
+      type: file
+      description: >-
+        What the judge passed: the commit, each part's build digest, and the judge's signature over them. Its exact
+        form is open (an SSH signature over a git commit or tag is the simplest that needs no new tool).
+    - name: health-probe
+      type: http
+      description: How a part says it is healthy. Open; each part may answer differently, the probe adapts.

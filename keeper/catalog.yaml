@@ -1,0 +1,427 @@
+# The options for each part of the keeper's orchestrator (map.yaml). Read on 2026-12-17 from each project's own
+# README (GitHub) and its Hex record (hex.pm/api/packages/NAME): what it covers, licence, latest release. Nothing was
+# installed or run, so every evaluation says "not measured". Activity is the latest Hex release, not commit history.
+# Each role's description ends with the minimal pick; the option it names says so in evaluation.result.
+# Listing an option allows nothing: a blueprint or a person chooses.
+apiVersion: morphogen/v1
+kind: Catalog
+metadata:
+  name: keeper-orchestration
+  system: morphogen-keeper
+  description: Existing Elixir and OTP projects that could fill each part of the keeper's orchestrator.
+spec:
+  roles:
+    - name: actor-supervisor
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-supervision. Needs: a supervised process per part, restart policy, start, stop and swap one part
+        alone, a registry by name. Minimal pick: OTP's own Supervisor, DynamicSupervisor and Registry.
+    - name: os-process-port
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-ports. Needs: an OS process tied to a supervised Elixir process (no orphans when the orchestrator
+        dies), a named OS user, resource limits, stdin and stdout for event.v1 lines. Minimal pick: MuonTrap.
+    - name: durable-jobs
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-jobs. Needs: jobs kept across restarts, retries, one deploy per part at a time, periodic probes,
+        a history of what ran, and no Postgres (Substrate dropped it, S-246). Minimal pick: Oban on SQLite3.
+    - name: deploy-workflow
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-workflows. Needs: steps with dependencies, and on failure an undo of the steps already done, in
+        reverse, back to the last known good. Minimal pick: Reactor.
+    - name: scale-out
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-distribution. Needs, only once there is a second machine: cluster formation, one keeper per
+        cluster, parts placed on any node. Minimal pick: none while the keeper runs on one machine; then libcluster,
+        with Horde or Highlander for what must run once.
+    - name: manifest-sync
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-manifests. Needs: notice a newly signed manifest, compare it with what runs, start one deploy
+        workflow per difference. Minimal pick: a GenServer of the keeper's own; nothing on Hex does this outside
+        Kubernetes.
+    - name: signature-check
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-gate. Needs: verify the judge's signature over the manifest with a key the agent cannot write,
+        with no network call in the check. Minimal pick: git's own SSH-signature check, run as a port.
+    - name: health-probe
+      in: keeper-orchestrator
+      description: >-
+        Fills keeper-health. Needs: probe each part from outside over HTTP or its port, and report what it saw.
+        Minimal pick: Req; the last known good is a directory under the keeper's OS user, with no library.
+
+  options:
+    # actor-supervisor
+    - name: otp-supervisor
+      type: library
+      description: Elixir's Supervisor, DynamicSupervisor and Registry, part of Elixir itself. No dependency.
+      source: {kind: other, url: "https://github.com/elixir-lang/elixir/tree/main/lib/elixir/lib"}
+      morphogen:
+        fills: component:default/actor-supervisor
+        licence: Apache-2.0
+        evaluation: {need: actor-supervisor, method: "read the module docs in Elixir's source", result: "minimal pick (not measured)"}
+      evidence:
+        - {trust: stated, source: "https://github.com/elixir-lang/elixir/blob/main/lib/elixir/lib/dynamic_supervisor.ex", quote: "A supervisor optimized to only start children dynamically."}
+        - {trust: stated, source: "https://github.com/elixir-lang/elixir/blob/main/lib/elixir/lib/registry.ex", quote: "A local, decentralized and scalable key-value process storage."}
+    - name: jido
+      type: library
+      description: >-
+        An agent framework: agents, actions, signals and directives on OTP, with durable groups of agents. 2.4.0 on
+        Hex (2026-11-19); its main branch is a 3.0 beta merging four packages, whose APIs may change. It overlaps
+        with the keeper's watcher (Cascode is the keeper's mind), so it adds an agent model the hands do not need.
+        A better fit for Substrate's agents than for the orchestrator.
+      source: {kind: package, ref: "hex:jido==2.4.0", url: "https://github.com/agentjido/jido"}
+      morphogen:
+        fills: component:default/actor-supervisor
+        licence: Apache-2.0
+        evaluation: {need: actor-supervisor, method: "read the README on main and v2.x and the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://github.com/agentjido/jido/blob/v2.x/README.md", quote: "Jido is an autonomous agent framework for Elixir, built for workflows and multi-agent systems."}
+        - {trust: stated, source: "https://github.com/agentjido/jido/blob/main/README.md", quote: "The `main` branch contains Jido V3 beta development. APIs can change during the beta period."}
+
+    # os-process-port
+    - name: elixir-port
+      type: library
+      description: Elixir's Port and System.cmd. No dependency, but a long-running program is not killed when the VM crashes.
+      source: {kind: other, url: "https://github.com/elixir-lang/elixir/blob/main/lib/elixir/lib/port.ex"}
+      morphogen:
+        fills: component:default/os-process-port
+        licence: Apache-2.0
+        evaluation: {need: os-process-port, method: "read the module docs in Elixir's source", result: "not measured; leaves orphans"}
+      evidence:
+        - {trust: stated, source: "https://github.com/elixir-lang/elixir/blob/main/lib/elixir/lib/port.ex", quote: "if the VM crashes, a long-running program started by the port will have its stdin and stdout channels closed but **it won't be automatically terminated**."}
+    - name: muontrap
+      type: library
+      description: >-
+        Runs an OS process from a child_spec, kills it if its Elixir process dies, runs it as another user or group,
+        and on Linux holds it to cgroup limits. 2.1.0 on Hex (2026-12-09). Not a network sandbox: its README points
+        to bubblewrap for that, which Morphogen's runner already knows.
+      source: {kind: package, ref: "hex:muontrap==2.1.0", url: "https://github.com/fhunleth/muontrap"}
+      morphogen:
+        fills: component:default/os-process-port
+        licence: Apache-2.0
+        evaluation: {need: os-process-port, method: "read the README and the Hex record", result: "minimal pick (not measured)"}
+      evidence:
+        - {trust: stated, source: "https://github.com/fhunleth/muontrap/blob/main/README.md", quote: "This lightweight library kills OS processes if the Elixir process running them crashes and if you're running on Linux, it can use cgroups to prevent many other shenanigans."}
+        - {trust: stated, source: "https://github.com/fhunleth/muontrap/blob/main/README.md", quote: "Start OS processes as a different user or group"}
+    - name: erlexec
+      type: library
+      description: >-
+        A C++ port program with fine control of OS processes: other credentials through Linux capabilities, process
+        groups, cgroups, pseudo-terminals. 2.7.0 on Hex (2026-12-13). More than the keeper needs; the alternative if
+        MuonTrap falls short.
+      source: {kind: package, ref: "hex:erlexec==2.7.0", url: "https://github.com/saleyn/erlexec"}
+      morphogen:
+        fills: component:default/os-process-port
+        licence: BSD-2-Clause
+        evaluation: {need: os-process-port, method: "read the README and the Hex record", result: "not measured; second choice"}
+      evidence:
+        - {trust: stated, source: "https://github.com/saleyn/erlexec/blob/master/README.md", quote: "Execute OS processes under different user credentials (using Linux capabilities)."}
+    - name: exile
+      type: library
+      description: A NIF that streams a program's input and output with back-pressure. 0.15.0 on Hex (2026-09-14). Useful for large output streams, which the keeper does not have.
+      source: {kind: package, ref: "hex:exile==0.15.0", url: "https://github.com/akash-akya/exile"}
+      morphogen:
+        fills: component:default/os-process-port
+        licence: Apache-2.0
+        evaluation: {need: os-process-port, method: "read the Hex record (the README did not load)", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/exile", quote: "NIF based solution to interact with external programs with back-pressure"}
+    - name: pythonx
+      type: library
+      description: >-
+        Embeds a Python interpreter in the BEAM. 0.4.12 on Hex (2026-12-08). Not a fit: an embedded interpreter is not
+        an actor behind a port, a crash in Cascode would take the orchestrator with it, and its own README advises
+        ports for several Python programs.
+      source: {kind: package, ref: "hex:pythonx==0.4.12", url: "https://github.com/livebook-dev/pythonx"}
+      morphogen:
+        fills: component:default/os-process-port
+        licence: Apache-2.0
+        evaluation: {need: os-process-port, method: "read the README and the Hex record", result: "not measured; does not fit"}
+      evidence:
+        - {trust: stated, source: "https://github.com/livebook-dev/pythonx/blob/main/README.md", quote: "Otherwise, prefer to use Elixir's `System.cmd/3` or `Port`s to manage multiple Python programs via I/O."}
+
+    # durable-jobs
+    - name: oban
+      type: library
+      description: >-
+        Durable jobs in a SQL database, with engines for PostgreSQL, MySQL and SQLite3: queues, retries, unique jobs,
+        scheduled and cron jobs, and the history of every job kept. 2.24.3 on Hex (2026-12-14). Its SQLite3 engine
+        (Oban.Engines.Lite) keeps the keeper free of Postgres.
+      source: {kind: package, ref: "hex:oban==2.24.3", url: "https://github.com/oban-bg/oban"}
+      morphogen:
+        fills: component:default/durable-jobs
+        licence: Apache-2.0
+        evaluation: {need: durable-jobs, method: "read the README, lib/oban/engines/lite.ex and the Hex record", result: "minimal pick (not measured)"}
+      evidence:
+        - {trust: stated, source: "https://github.com/oban-bg/oban/blob/main/README.md", quote: "Robust job processing in Elixir, backed by modern PostgreSQL, MySQL, and SQLite3."}
+        - {trust: stated, source: "https://github.com/oban-bg/oban/blob/main/lib/oban/engines/lite.ex", quote: "An engine for running Oban with SQLite3."}
+    - name: oban-pro
+      type: library
+      description: Oban's paid extensions, among them Workflows (jobs with dependencies) and global rate limits. Not needed while Reactor covers workflows.
+      source: {kind: other, url: "https://github.com/oban-bg/oban#-oban-pro"}
+      morphogen:
+        fills: component:default/durable-jobs
+        licence: proprietary (Oban Pro licence)
+        evaluation: {need: durable-jobs, method: "read the README's Oban Pro section", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://github.com/oban-bg/oban/blob/main/README.md", quote: "An official set of extensions, plugins, and workers that expand what Oban is capable of is available as a licensed package."}
+    - name: exq
+      type: library
+      description: Jobs in Redis, compatible with Resque and Sidekiq. 0.25.0 on Hex (2026-10-08). Adds Redis, which nothing else in Substrate needs.
+      source: {kind: package, ref: "hex:exq==0.25.0", url: "https://github.com/akira/exq"}
+      morphogen:
+        fills: component:default/durable-jobs
+        licence: Apache-2.0
+        evaluation: {need: durable-jobs, method: "read the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/exq", quote: "Exq is a job processing library compatible with Resque / Sidekiq for the Elixir language."}
+    - name: quantum
+      type: library
+      description: A cron-like scheduler, not durable. 3.5.3 on Hex (2024-02-29). Oban's cron covers the periodic probes.
+      source: {kind: package, ref: "hex:quantum==3.5.3", url: "https://github.com/quantum-elixir/quantum-core"}
+      morphogen:
+        fills: component:default/durable-jobs
+        licence: Apache-2.0
+        evaluation: {need: durable-jobs, method: "read the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/quantum", quote: "Cron-like job scheduler for Elixir."}
+    - name: honeydew
+      type: library
+      description: A job queue with no release since 1.5.0 (2021-05-20). Inactive.
+      source: {kind: package, ref: "hex:honeydew==1.5.0", url: "https://github.com/koudelka/honeydew"}
+      morphogen:
+        fills: component:default/durable-jobs
+        licence: MIT
+        evaluation: {need: durable-jobs, method: "read the Hex record", result: "not measured; inactive"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/honeydew", quote: "Pluggable local/clusterable job queue focused on safety."}
+
+    # deploy-workflow
+    - name: reactor
+      type: library
+      description: >-
+        A saga orchestrator: steps form a graph by their arguments, run concurrently where they can, and on failure
+        the failing step compensates and the steps already done are undone in reverse order. Part of the Ash project
+        but usable alone. 1.0.8 on Hex (2026-11-18). Steps can run inside Oban jobs, so a deploy survives a restart.
+      source: {kind: package, ref: "hex:reactor==1.0.8", url: "https://github.com/ash-project/reactor"}
+      morphogen:
+        fills: component:default/deploy-workflow
+        licence: MIT
+        evaluation: {need: deploy-workflow, method: "read the README, documentation/explanation/concepts.md and the Hex record", result: "minimal pick (not measured)"}
+      evidence:
+        - {trust: stated, source: "https://github.com/ash-project/reactor/blob/main/README.md", quote: "Reactor is a dynamic, concurrent, dependency resolving saga orchestrator."}
+        - {trust: stated, source: "https://github.com/ash-project/reactor/blob/main/documentation/explanation/concepts.md", quote: "Steps are undone in reverse order (last-in-first-out)"}
+    - name: sage
+      type: library
+      description: A small saga library with compensations, retries and timeouts, no dependencies. 0.6.3 on Hex (2022-09-20), no release since. Fits; Reactor is as small to use and active.
+      source: {kind: package, ref: "hex:sage==0.6.3", url: "https://github.com/Nebo15/sage"}
+      morphogen:
+        fills: component:default/deploy-workflow
+        licence: MIT
+        evaluation: {need: deploy-workflow, method: "read the README and the Hex record", result: "not measured; second choice"}
+      evidence:
+        - {trust: stated, source: "https://github.com/Nebo15/sage/blob/master/README.md", quote: "Sage does it's best to guarantee that either all of the transactions in a saga are successfully completed, or compensating that all of the transactions did run to amend a partial execution."}
+    - name: gust
+      type: service
+      description: >-
+        A DAG task orchestrator with a web UI, schedules and a dags folder, aimed at data pipelines. 0.1.43 on Hex
+        (2026-11-25), young. Its README names no undo of finished steps. The Hex record says Apache-2.0 and the README
+        badge MIT, so the licence needs checking before use.
+      source: {kind: package, ref: "hex:gust==0.1.43", url: "https://github.com/marciok/gust"}
+      morphogen:
+        fills: component:default/deploy-workflow
+        licence: "Apache-2.0 (Hex) or MIT (README badge): unclear"
+        evaluation: {need: deploy-workflow, method: "read the README and the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://github.com/marciok/gust/blob/main/README.md", quote: "A task orchestration system designed to be efficient, fast, developer-friendly, and easy to scale."}
+    - name: commanded
+      type: library
+      description: CQRS and event sourcing with long-running process managers. 1.4.12 on Hex (2026-11-24). Too much for a deploy, and its event store needs Postgres.
+      source: {kind: package, ref: "hex:commanded==1.4.12", url: "https://github.com/commanded/commanded"}
+      morphogen:
+        fills: component:default/deploy-workflow
+        licence: MIT
+        evaluation: {need: deploy-workflow, method: "read the README and the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://github.com/commanded/commanded/blob/master/README.md", quote: "Elixir library using Postgres for persistence."}
+
+    # scale-out
+    - name: single-node
+      type: other
+      description: No scale-out yet. The keeper starts in shadow on one machine, where OTP's own supervisor and registry are enough.
+      source: {kind: other}
+      morphogen:
+        fills: component:default/scale-out
+        evaluation: {need: scale-out, result: "minimal pick for now (not measured)"}
+    - name: libcluster
+      type: library
+      description: Forms and heals a cluster of BEAM nodes, by epmd, gossip, Kubernetes or a strategy of one's own. 3.6.1 on Hex (2026-11-25). The first piece to add with a second machine.
+      source: {kind: package, ref: "hex:libcluster==3.6.1", url: "https://github.com/bitwalker/libcluster"}
+      morphogen:
+        fills: component:default/scale-out
+        licence: MIT
+        evaluation: {need: scale-out, method: "read the README and the Hex record", result: "not measured; first pick once there are two machines"}
+      evidence:
+        - {trust: stated, source: "https://github.com/bitwalker/libcluster/blob/main/README.md", quote: "This library provides a mechanism for automatically forming clusters of Erlang nodes, with either static or dynamic node membership."}
+    - name: horde
+      type: library
+      description: >-
+        A distributed DynamicSupervisor and Registry on CRDTs, close to the standard library's API. 0.10.0 on Hex
+        (2025-11-03). Eventually consistent, so a part may briefly run twice; a deploy must tolerate that or use a
+        singleton.
+      source: {kind: package, ref: "hex:horde==0.10.0", url: "https://github.com/derekkraan/horde"}
+      morphogen:
+        fills: component:default/scale-out
+        licence: MIT
+        evaluation: {need: scale-out, method: "read the README and the Hex record", result: "not measured; with libcluster, once there are two machines"}
+      evidence:
+        - {trust: stated, source: "https://github.com/derekkraan/horde/blob/master/README.md", quote: "Horde is comprised of `Horde.DynamicSupervisor`, a distributed supervisor, and `Horde.Registry`, a distributed registry."}
+        - {trust: stated, source: "https://github.com/derekkraan/horde/blob/master/README.md", quote: "This means you may end up with duplicate processes in your cluster."}
+    - name: highlander
+      type: library
+      description: Runs one process once in a cluster through Erlang's :global. 0.2.1 on Hex (2020-07-27); small and old. Horde's own README points to it for singletons, such as the one keeper.
+      source: {kind: package, ref: "hex:highlander==0.2.1", url: "https://github.com/derekkraan/highlander"}
+      morphogen:
+        fills: component:default/scale-out
+        licence: MIT
+        evaluation: {need: scale-out, method: "read the README and the Hex record", result: "not measured"}
+      evidence:
+        - {trust: stated, source: "https://github.com/derekkraan/highlander/blob/master/README.md", quote: "Highlander allows you to run a single globally unique process in a cluster."}
+    - name: flame
+      type: library
+      description: >-
+        Runs a block of code in a short-lived copy of the application on other infrastructure (Fly, a local backend
+        for development, Kubernetes through flame_k8s_backend). 0.5.4 on Hex (2026-08-05). For elastic heavy work,
+        such as running a benchmark away from the machine; not the keeper's core.
+      source: {kind: package, ref: "hex:flame==0.5.4", url: "https://github.com/phoenixframework/flame"}
+      morphogen:
+        fills: component:default/scale-out
+        licence: MIT
+        evaluation: {need: scale-out, method: "read the README, lib/flame/local_backend.ex and the Hex record", result: "not measured; later, for heavy work"}
+      evidence:
+        - {trust: stated, source: "https://github.com/phoenixframework/flame/blob/main/README.md", quote: "With FLAME, you treat your *entire application* as a lambda, where modular parts can be executed on short-lived infrastructure."}
+    - name: partisan
+      type: library
+      description: A replacement distribution layer and membership system for large clusters. 6.4.0 on Hex (2026-11-24). Only at a scale far beyond the keeper's.
+      source: {kind: package, ref: "hex:partisan==6.4.0", url: "https://github.com/lasp-lang/partisan"}
+      morphogen:
+        fills: component:default/scale-out
+        licence: Apache-2.0
+        evaluation: {need: scale-out, method: "read the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/partisan", quote: "Partisan is a scalable and flexible, TCP-based membership system and distribution layer for the BEAM."}
+    - name: swarm
+      type: library
+      description: A distributed process registry with no release since 3.4.0 (2019-01-16). Inactive; Horde covers it.
+      source: {kind: package, ref: "hex:swarm==3.4.0", url: "https://github.com/bitwalker/swarm"}
+      morphogen:
+        fills: component:default/scale-out
+        licence: MIT
+        evaluation: {need: scale-out, method: "read the Hex record", result: "not measured; inactive"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/swarm", quote: "A fast, multi-master, distributed global process registry, with automatic distribution of worker processes."}
+
+    # manifest-sync
+    - name: keeper-genserver
+      type: library
+      description: >-
+        A GenServer of the keeper's own: read the signed manifest, compare it with the running parts and the last
+        known good, start a deploy workflow per difference. The keeper's core logic, small; no library does this
+        outside Kubernetes.
+      source: {kind: other}
+      morphogen:
+        fills: component:default/manifest-sync
+        evaluation: {need: manifest-sync, result: "minimal pick (not measured)"}
+    - name: file-system
+      type: library
+      description: Watches files for changes through the OS's own listener. 1.1.1 on Hex (2025-09-08). Optional, to notice a new manifest without polling.
+      source: {kind: package, ref: "hex:file_system==1.1.1", url: "https://github.com/falood/file_system"}
+      morphogen:
+        fills: component:default/manifest-sync
+        licence: Apache-2.0
+        evaluation: {need: manifest-sync, method: "read the Hex record", result: "not measured; optional"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/file_system", quote: "An Elixir file system change watcher wrapper based on FS, the native file system listener."}
+    - name: bonny
+      type: library
+      description: A framework for Kubernetes operators and controllers in Elixir, the reconcile pattern done for Kubernetes. 1.5.0 on Hex (2026-03-10). Fits only if the parts run on Kubernetes; they run in compose.
+      source: {kind: package, ref: "hex:bonny==1.5.0", url: "https://github.com/coryodaniel/bonny"}
+      morphogen:
+        fills: component:default/manifest-sync
+        licence: MIT
+        evaluation: {need: manifest-sync, method: "read the README and the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://github.com/coryodaniel/bonny/blob/master/README.md", quote: "Extend the Kubernetes API with Elixir."}
+
+    # signature-check
+    - name: git-ssh-signature
+      type: tool
+      description: >-
+        The judge signs a commit or tag with an SSH key; the keeper runs `git verify-commit` or `git verify-tag`
+        through its port, with an allowed-signers file its OS user owns. No new dependency and no network call.
+      source: {kind: other, url: "https://github.com/git/git/blob/master/Documentation/config/gpg.adoc"}
+      morphogen:
+        fills: component:default/signature-check
+        licence: GPL-2.0-only
+        evaluation: {need: signature-check, method: "read git's gpg.ssh.allowedSignersFile documentation", result: "minimal pick (not measured)"}
+      evidence:
+        - {trust: stated, source: "https://github.com/git/git/blob/master/Documentation/config/gpg.adoc", quote: "A file containing ssh public keys which you are willing to trust."}
+    - name: otp-crypto
+      type: library
+      description: >-
+        Erlang's crypto and public_key verify an Ed25519 signature over the manifest's bytes. No dependency, but the
+        keeper must then define the exact bytes signed, which git already does for a commit.
+      source: {kind: other, url: "https://github.com/erlang/otp/blob/master/lib/crypto/src/crypto.erl"}
+      morphogen:
+        fills: component:default/signature-check
+        licence: Apache-2.0
+        evaluation: {need: signature-check, method: "read crypto.erl's EdDSA key types", result: "not measured; second choice"}
+      evidence:
+        - {trust: stated, source: "https://github.com/erlang/otp/blob/master/lib/crypto/src/crypto.erl", quote: "-type eddsa_public()  :: key_integer() ."}
+    - name: ssh-signature
+      type: library
+      description: A pure Erlang reader of SSH signatures. 0.1.0 on Hex (2022-08-20), about 500 downloads ever. Too young and quiet for a security gate.
+      source: {kind: package, ref: "hex:ssh_signature==0.1.0", url: "https://github.com/hauleth/ssh_signature"}
+      morphogen:
+        fills: component:default/signature-check
+        licence: Apache-2.0
+        evaluation: {need: signature-check, method: "read the Hex record", result: "not measured; not picked"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/ssh_signature", quote: "Pure Erlang implementation of SSH signatures"}
+    - name: sigstore-cli
+      type: tool
+      description: >-
+        cosign, or the forge's own attestation check, run through the port, if the judge's CI signs with Sigstore or
+        artifact attestations. Hex has no Sigstore library (searched 2026-12-17). Online checks need the network.
+      source: {kind: other, url: "https://github.com/sigstore/cosign"}
+      morphogen:
+        fills: component:default/signature-check
+        licence: Apache-2.0
+        evaluation: {need: signature-check, method: "searched Hex for sigstore and cosign", result: "not measured; if the judge signs with Sigstore"}
+
+    # health-probe
+    - name: req
+      type: library
+      description: An HTTP client with retries and timeouts built in. 0.7.5 on Hex (2026-08-18). For HTTP health endpoints; a port's own liveness comes from keeper-ports.
+      source: {kind: package, ref: "hex:req==0.7.5", url: "https://github.com/wojtekmach/req"}
+      morphogen:
+        fills: component:default/health-probe
+        licence: Apache-2.0
+        evaluation: {need: health-probe, method: "read the Hex record", result: "minimal pick (not measured)"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/req", quote: "Req is a batteries-included HTTP client for Elixir."}
+    - name: opentelemetry-erlang
+      type: library
+      description: Traces and metrics out of the orchestrator. 1.7.0 on Hex (2025-10-17). Optional; Morphogen's otel observer could read them.
+      source: {kind: package, ref: "hex:opentelemetry==1.7.0", url: "https://github.com/open-telemetry/opentelemetry-erlang"}
+      morphogen:
+        fills: component:default/health-probe
+        licence: Apache-2.0
+        evaluation: {need: health-probe, method: "read the Hex record", result: "not measured; optional"}
+      evidence:
+        - {trust: stated, source: "https://hex.pm/api/packages/opentelemetry", quote: "Implementation of stable OpenTelemetry signals"}

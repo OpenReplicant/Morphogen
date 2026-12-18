@@ -1,6 +1,7 @@
 # Artifacts: the map, catalogs, blueprints and search spaces as files (v1, draft 2026-12-17)
 
-Status: a draft format, schemas and docs only. Nothing in Morphogen reads these files yet: today the judge reads
+Status: a draft format, schemas and docs only. Nothing in Morphogen reads these files yet (the first set written in it is
+[`keeper/`](../keeper/README.md), the keeper's orchestrator as a map and a catalog of options): today the judge reads
 Backstage `catalog-info.yaml` ([contract.md](contract.md)). Pointing Morphogen at these files, with the Backstage reader
 as an adapter, is a later step (Substrate S-308, the plan's step 5).
 
