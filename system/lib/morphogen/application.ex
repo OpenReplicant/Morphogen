@@ -6,14 +6,28 @@ defmodule Morphogen.Application do
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
-      └── Morphogen.Otlp.Receiver, where configured
+      ├── Morphogen.Otlp.Receiver, where configured
+      └── Morphogen.Messages.Endpoint, where configured
 
   `Morphogen.LiveMap` reads this tree as the map of the running system.
+
+  The system to run is configuration. `MORPHOGEN_CONFIG` names an Elixir config file that is read as the application
+  starts, over what it was built with, so a release runs any system:
+
+      import Config
+
+      config :morphogen,
+        cells: [{"triage", %{intent: "...", kpis: %{}}, ledger_path: "...", tiers: [...]}],
+        proxies: [{"gateway", Morphogen.Proxy.Templates.ModelProvider, %{intent: "...", kpis: %{}, endpoint: %{...}}}]
+
+  `:cells` are loop cells (`Morphogen.Cell.Loop.start/3`) and `:proxies` are named `{:proxy, name}`
+  (`Morphogen.Proxy.start/3`). One that cannot start stops the application, with the reason.
   """
   use Application
 
   @impl true
   def start(_type, _args) do
+    if path = System.get_env("MORPHOGEN_CONFIG"), do: Application.put_all_env(Config.Reader.read!(path))
     {max_restarts, max_seconds} = Application.fetch_env!(:morphogen, :restart_intensity)
     backend = Morphogen.Placement.backend()
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
@@ -21,21 +35,50 @@ defmodule Morphogen.Application do
     children =
       [Morphogen.Kpi, Morphogen.Observe] ++
         Morphogen.Placement.child_specs() ++
-        for(opts <- otlp(), do: {Morphogen.Otlp.Receiver, opts})
+        configured(:otlp, Morphogen.Otlp.Receiver) ++ configured(:messages, Morphogen.Messages.Endpoint)
 
-    Supervisor.start_link(children,
+    options = [
       strategy: :one_for_one,
       name: Morphogen.Supervisor,
       max_restarts: max_restarts,
       max_seconds: max_seconds
-    )
-  end
+    ]
 
-  # a list of one child's options, or of none
-  defp otlp do
-    case Application.get_env(:morphogen, :otlp) do
-      nil -> []
-      opts -> [opts]
+    with {:ok, top} <- Supervisor.start_link(children, options) do
+      case place() do
+        :ok ->
+          {:ok, top}
+
+        error ->
+          Supervisor.stop(top)
+          error
+      end
     end
   end
+
+  defp configured(key, module) do
+    case Application.get_env(:morphogen, key) do
+      nil -> []
+      opts -> [{module, opts}]
+    end
+  end
+
+  # the system's own parts. A cell the book still holds, from before a restart of the application, is there already
+  defp place do
+    cells = for {name, spec, opts} <- env(:cells), do: {name, fn -> Morphogen.Cell.Loop.start(name, spec, opts) end}
+
+    proxies =
+      for {name, template, spec} <- env(:proxies),
+          do: {name, fn -> Morphogen.Proxy.start({:proxy, name}, template, spec) end}
+
+    Enum.reduce_while(cells ++ proxies, :ok, fn {name, start}, :ok ->
+      case start.() do
+        {:ok, _} -> {:cont, :ok}
+        {:error, {:already_started, _}} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, {:could_not_start, name, reason}}}
+      end
+    end)
+  end
+
+  defp env(key), do: Application.get_env(:morphogen, key, [])
 end

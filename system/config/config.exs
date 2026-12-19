@@ -9,6 +9,11 @@ config :morphogen,
   # the KPI patterns to watch, a JSON file (Morphogen.Kpi has its format); nil watches nothing
   kpi_file: nil,
   # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
-  otlp: nil
+  otlp: nil,
+  # the loop cells and proxies to start (Morphogen.Application)
+  cells: [],
+  proxies: [],
+  # where to receive a person's messages (Morphogen.Messages); nil takes none
+  messages: nil
 
 import_config "#{config_env()}.exs"

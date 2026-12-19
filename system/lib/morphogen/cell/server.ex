@@ -42,6 +42,18 @@ defmodule Morphogen.Cell.Server do
     end
   end
 
+  # a crash report names the cell and leaves its state out, which can hold a key or what a person wrote
+  @impl true
+  def format_status(status) do
+    for {key, value} <- status, into: %{} do
+      case {key, value} do
+        {:state, %{name: name}} -> {:state, name}
+        {:message, _} -> {:message, :left_out}
+        _ -> {key, value}
+      end
+    end
+  end
+
   @doc false
   def label(name) when is_binary(name), do: name
   def label(name), do: inspect(name)

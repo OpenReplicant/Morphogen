@@ -9,48 +9,18 @@ defmodule Morphogen.Otlp.Receiver do
   `otlp_http` exporter, and turns whatever else components send into it. Protobuf is answered with 415, and metrics
   and logs with 404: no KPI pattern needs them yet.
   """
-  require Record
-  Record.defrecordp(:request, :mod, Record.extract(:mod, from_lib: "inets/include/httpd.hrl"))
-
   # the limit OTLP recommends, before and after decompression
   @max_body 64 * 1024 * 1024
 
-  def child_spec(opts), do: %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}, type: :supervisor}
-
-  def start_link(opts) do
-    # :httpd wants directories that exist; with this module alone in charge it serves nothing from them
-    dir = String.to_charlist(System.tmp_dir!())
-
-    :inets.start(
-      :httpd,
-      [
-        port: Keyword.fetch!(opts, :port),
-        bind_address: Keyword.get(opts, :bind, {127, 0, 0, 1}),
-        server_name: ~c"morphogen",
-        server_tokens: :none,
-        server_root: dir,
-        document_root: dir,
-        modules: [__MODULE__],
-        max_body_size: @max_body
-      ],
-      :stand_alone
-    )
-  end
+  def child_spec(opts), do: Morphogen.Http.child_spec(__MODULE__, Keyword.put(opts, :max_body, @max_body))
 
   @doc false
   # :httpd's callback
-  def unquote(:do)(req) do
-    headers = Map.new(request(req, :parsed_header), fn {k, v} -> {to_string(k), to_string(v)} end)
-    path = req |> request(:request_uri) |> to_string() |> String.split("?") |> hd()
-    {code, body} = answer(to_string(request(req, :method)), path, headers, request(req, :entity_body))
-    body = JSON.encode!(body)
-    head = [code: code, content_type: ~c"application/json", content_length: Integer.to_charlist(byte_size(body))]
-    {:proceed, [response: {:response, head, [body]}]}
-  end
+  def unquote(:do)(req), do: Morphogen.Http.answer(req, &answer/4)
 
   defp answer("POST", "/v1/traces", headers, body) do
     with :ok <- json(headers["content-type"]),
-         {:ok, body} <- plain(headers["content-encoding"], IO.iodata_to_binary(body)),
+         {:ok, body} <- plain(headers["content-encoding"], body),
          {:ok, events, rejected} <- Morphogen.Otlp.traces(body),
          :ok <- take(events) do
       {200, accepted(rejected)}
@@ -73,10 +43,9 @@ defmodule Morphogen.Otlp.Receiver do
   defp error(code, why), do: {code, %{"message" => why}}
 
   defp json(type) do
-    case type && type |> String.split(";") |> hd() |> String.trim() |> String.downcase() do
-      "application/json" -> :ok
-      _ -> {415, "only application/json is read; set the Collector's otlp_http exporter to encoding: json"}
-    end
+    if Morphogen.Http.json?(type),
+      do: :ok,
+      else: {415, "only application/json is read; set the Collector's otlp_http exporter to encoding: json"}
   end
 
   # 503 tells the sender to try again

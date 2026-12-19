@@ -4,7 +4,8 @@ defmodule Morphogen.Kpi.Evaluator do
 
   It reports to `Morphogen.Observe`: `kpi.breach`, `kpi.cleared`, and for a pattern with a `cell`, `kpi.plan` (that
   cell's decision on the breach: `"seq"` in its ledger, `"tier"` and `"action"`) or `kpi.unplanned` (why there is
-  none). The plan is only reported; carrying one out is for the judge to allow.
+  none). The plan is only reported; carrying one out is for the judge to allow. Each is a line in the log too, where a
+  person finds it.
 
   A breach is handed over once. If the cell is down, or dies while deciding, it is handed over again every 30 seconds
   for as long as the breach lasts. One is decided at a time, outside this process. Events about the cell itself are
@@ -16,6 +17,7 @@ defmodule Morphogen.Kpi.Evaluator do
   use GenServer
   alias Morphogen.Kpi.Window
   alias Morphogen.Observe
+  require Logger
 
   @tick 1_000
   @retry 30_000
@@ -50,7 +52,7 @@ defmodule Morphogen.Kpi.Evaluator do
   def handle_info(_, s), do: {:noreply, s}
 
   defp found(event, s) do
-    Observe.emit(event)
+    report(event)
     %{s | todo: if(event["kind"] == "kpi.breach", do: event), retry_at: 0}
   end
 
@@ -74,13 +76,19 @@ defmodule Morphogen.Kpi.Evaluator do
 
   defp done({:decided, decision}, breach, s) do
     plan = Map.merge(about(s), Map.take(decision, ["seq", "tier", "action"]))
-    Observe.emit(Map.put(plan, "kind", "kpi.plan"))
+    report(Map.put(plan, "kind", "kpi.plan"))
     %{s | task: nil, todo: if(s.todo != breach, do: s.todo)}
   end
 
   defp done(reason, _breach, s) do
-    Observe.emit(Map.merge(about(s), %{"kind" => "kpi.unplanned", "reason" => inspect(reason, limit: 5)}))
+    report(Map.merge(about(s), %{"kind" => "kpi.unplanned", "reason" => inspect(reason, limit: 5)}))
     %{s | task: nil, retry_at: now() + @retry}
+  end
+
+  defp report(event) do
+    level = if event["kind"] in ["kpi.breach", "kpi.unplanned"], do: :warning, else: :notice
+    Logger.log(level, fn -> event["kind"] <> " " <> JSON.encode!(Map.delete(event, "kind")) end)
+    Observe.emit(event)
   end
 
   defp about(s), do: %{"pattern" => s.pattern["name"], "cell" => s.pattern["cell"]}
