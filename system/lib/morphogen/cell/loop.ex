@@ -17,7 +17,11 @@ defmodule Morphogen.Cell.Loop do
   """
   @behaviour Morphogen.Cell
 
-  @doc "Starts the cell `name` from its spec (`t:Morphogen.Cell.spec/0`) and the options of `Cascode.new/1`."
+  @doc """
+  Starts the cell `name` from its spec (`t:Morphogen.Cell.spec/0`) and the options of `Cascode.new/1`, or a function of
+  no arguments that returns them. Give a function when the options hold a key: a supervisor's reports show what its
+  children were started with.
+  """
   def start(name, spec, loop_opts), do: Morphogen.Cell.start(name, __MODULE__, {spec, loop_opts})
 
   @doc "Decides one input; waits for as long as the loop's own caps allow unless given a `timeout`."
@@ -26,13 +30,21 @@ defmodule Morphogen.Cell.Loop do
   @doc "Teaches the loop an answer to an input (`Cascode.teach/4`)."
   def teach(name, input, answer, source), do: Morphogen.Cell.request(name, {:teach, input, answer, source}, :infinity)
 
-  @doc "Records what came of decision `seq` (`Cascode.outcome/3`)."
+  @doc "Records what came of decision `seq` (`Cascode.outcome/3`); `{:error, :no_such_decision}` when there is none."
   def outcome(name, seq, outcome), do: Morphogen.Cell.request(name, {:outcome, seq, outcome}, :infinity)
+
+  @doc """
+  Teaches the loop the right answer to the input of decision `seq`, as a person gives it, and records it as what came
+  of that decision. `{:error, :no_such_decision}` when its ledger has none by that number.
+  """
+  def correct(name, seq, action), do: Morphogen.Cell.request(name, {:correct, seq, action}, :infinity)
 
   @impl true
   def spec({spec, _loop_opts}), do: spec
 
   @impl true
+  def init({spec, loop_opts}) when is_function(loop_opts, 0), do: init({spec, loop_opts.()})
+
   def init({spec, loop_opts}) do
     case Cascode.new(loop_opts) do
       {:ok, loop} -> {:ok, %{loop: loop, local_only: Map.get(spec, :privacy, :local_only) == :local_only}}
@@ -52,8 +64,33 @@ defmodule Morphogen.Cell.Loop do
   end
 
   def handle_request({:outcome, seq, outcome}, s) do
-    {:ok, loop} = Cascode.outcome(s.loop, seq, outcome)
-    {:reply, :ok, %{s | loop: loop}}
+    case decision(s, seq) do
+      nil ->
+        {:reply, {:error, :no_such_decision}, s}
+
+      _ ->
+        {:ok, loop} = Cascode.outcome(s.loop, seq, outcome)
+        {:reply, :ok, %{s | loop: loop}}
+    end
+  end
+
+  def handle_request({:correct, seq, action}, s) do
+    case decision(s, seq) do
+      nil ->
+        {:reply, {:error, :no_such_decision}, s}
+
+      %{"input" => input} ->
+        {:ok, loop} = Cascode.teach(s.loop, input, %{"action" => action, "confidence" => 1.0}, "person")
+        {:ok, loop} = Cascode.outcome(loop, seq, %{"result" => "corrected", "action" => action})
+        {:reply, :ok, %{s | loop: loop}}
+    end
+  end
+
+  defp decision(s, seq) do
+    Enum.find_value(Cascode.Ledger.read(s.loop.ledger.path), fn
+      %{"seq" => ^seq, "entry" => %{"kind" => "decision"} = entry} -> entry
+      _ -> nil
+    end)
   end
 
   defp mark(input, %{local_only: true}), do: Map.put(input, "private", true)

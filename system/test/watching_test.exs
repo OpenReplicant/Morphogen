@@ -1,6 +1,7 @@
 defmodule Morphogen.WatchingTest do
   @moduledoc "From a span sent over HTTP to a plan in a cell's ledger."
   use ExUnit.Case, async: false
+  import ExUnit.CaptureLog
   import Morphogen.TestHelpers
   alias Morphogen.{Kpi, LiveMap, Observe, Otlp, Placement}
   alias Morphogen.Cell.Loop
@@ -88,6 +89,18 @@ defmodule Morphogen.WatchingTest do
     assert %{"pattern" => "slow", "action" => "roll back slow", "seq" => 1} = plan
     refute_receive {:deciding, _, _}, 2_500
     assert {:ok, 1} = Cascode.Ledger.verify(Path.join(ctx.dir, "ledger.jsonl"))
+  end
+
+  test "a breach is a line in the log, also without a cell to plan for it", ctx do
+    :ok = watch(ctx.dir, [Map.delete(ctx.pattern, "cell")])
+
+    log =
+      capture_log(fn ->
+        send_span(ctx, 3000)
+        assert eventually(fn -> evaluator()["status"] == "breach" end)
+      end)
+
+    assert log =~ ~r/\[warning\] kpi.breach \{.*"pattern":"slow"/
   end
 
   test "a cell killed while deciding is reported, and the breach is handed over again", ctx do

@@ -5,8 +5,38 @@ names (a local Registry and DynamicSupervisor now, `:syn` or Horde later with no
 with templates for components off the BEAM (observer, health check and gateway roles; a proxy's restart reconnects
 and never restarts the remote), a cell that decides through a Cascode loop, the live map read from the supervision
 tree, and the watching: OpenTelemetry traces and the cells' own reports come in through Observe, an evaluator for each
-KPI pattern says when its KPI is breached, and the breach goes to a Cascode loop cell for a plan. The plan is reported,
+KPI pattern says when its KPI is breached (in the log too), and the breach goes to a Cascode loop cell for a plan. The plan is reported,
 not carried out.
+
+## Running a system
+
+A system is a configuration file. `MORPHOGEN_CONFIG` names an Elixir config file, read as the application starts, with
+the `cells` and `proxies` to run (`Morphogen.Application` has the format). A release needs nothing else on the machine,
+not even Erlang, so long as it runs on the Linux it was built on:
+
+```sh
+mix deps.get && MIX_ENV=prod mix release --path DIR
+MORPHOGEN_CONFIG=system.exs RELEASE_DISTRIBUTION=none DIR/bin/morphogen start
+```
+
+`RELEASE_DISTRIBUTION=none` keeps Erlang from opening a port for other nodes. Substrate's
+`deploy/assistant/assistant.exs` is one such file.
+
+## Messages from a person
+
+With `messages:` configured, a person's messages come in over HTTP (`Morphogen.Messages.Endpoint`, a bearer token on
+every request but `GET /health`). One loop cell says which class of task a message is, another does it under that
+class's recipe (`Morphogen.Messages`), and that cell's ledger gets an outcome with the class, recipe, cost, time and
+result. The person's corrections of the class are taught to the first cell.
+
+- `POST /messages` `{"text": "...", "earlier": [{"text": "...", "reply": "..."}]}`
+- `POST /corrections` `{"triage": 4, "class": "coding"}`
+- `POST /results` `{"message": 7, "good": true, "note": "..."}`
+
+A cell killed in the middle of a message comes back with what it was taught, but the message it was on gets no outcome
+and its caller an error; the System 2 run it had started stops at its next step.
+
+## Watching
 
 To watch something, name a KPI file (`Morphogen.Kpi` has the format, `test/fixtures/kpis.json` an example) and a port:
 
