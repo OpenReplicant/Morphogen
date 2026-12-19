@@ -46,6 +46,48 @@ defmodule Morphogen.KpiTest do
     assert replay("traces-clean.jsonl") == %{"reply-p95" => [], "gateway-errors" => [], "memory-silent" => []}
   end
 
+  # Recorded on 2026-12-19: Bifrost v2.3.2 through an OpenTelemetry Collector 0.167.0 (its file exporter), 221 embedding
+  # requests, with the model stopped for a while; only the host's name is changed. Times are from the second the
+  # client started in.
+  defp recorded(select) do
+    t0 = 1797698997_000
+
+    p =
+      pattern(%{
+        "select" => %{"all" => [%{"field" => "resource.service.name", "eq" => "gateway"} | select]},
+        "aggregate" => %{"op" => "share", "of" => %{"field" => "status", "eq" => "error"}},
+        "window_s" => 10,
+        "threshold" => %{"gt" => 0.2},
+        "hold_s" => 3
+      })
+
+    # each export taken in as its last span ended, as the live evaluator did
+    {found, w, n} =
+      for line <- File.stream!(Path.join(@fixtures, "traces-recorded.jsonl.gz"), [:compressed]),
+          reduce: {[], Window.new(p, t0 - 10_000), 0} do
+        {found, w, n} ->
+          {:ok, events, 0} = Otlp.traces(line)
+          now = events |> Enum.map(& &1["at_ms"]) |> Enum.max()
+          {new, w} = Window.advance(w, now)
+          {found ++ new, Enum.reduce(events, w, &Window.observe(&2, &1, now)), n + length(events)}
+      end
+
+    {last, w} = Window.advance(w, t0 + 70_000)
+    assert w.skipped == 0
+    seconds = fn ms -> ms && div(ms - t0, 1000) end
+    {n, for(f <- found ++ last, do: {f["kind"], seconds.(f["since_ms"]), seconds.(f["at_ms"])})}
+  end
+
+  test "a recorded outage gives the breach that the client's own log says" do
+    # worked out from the statuses and times the client wrote down, not from the traces
+    expected = [{"kpi.breach", 18, 21}, {"kpi.cleared", nil, 40}]
+    assert {5083, ^expected} = recorded([%{"field" => "span_kind", "eq" => "server"}])
+  end
+
+  test "the same outage is lost among the gateway's spans of its own steps, so a pattern selects the server's" do
+    assert {5083, []} = recorded([])
+  end
+
   defp pattern(changes \\ %{}) do
     Kpi.check!(
       Map.merge(
