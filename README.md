@@ -1,5 +1,7 @@
 # Morphogen
 
+> **Being rebuilt in place (2026-12-19).** The OpenReplicant re-plan (Substrate's [docs/replan-2026-12-18.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-2026-12-18.md), recorded as S-312 in its DECISIONS.md; where the build stands: [docs/replan-handoff.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-handoff.md)) makes Morphogen the app built on Cascode that grows a system into its intended shape and keeps it there, with a judge overhauled to run both as a local cell and as a CI check that can gate any repository on any forge. Rebuild 7, which this README describes, is kept at the tag `archive/rebuild-7`.
+
 **A judge for improving a system, and the loop around it.** Point any optimizer or coding agent at a cell, a
 part of a system marked as optimisable (a prompt, a setting, a function, a skill, a service), and the judge
 decides whether the change is really better: by rules taken from the last approved version on the trunk,
