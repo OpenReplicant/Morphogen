@@ -5,6 +5,10 @@ config :morphogen,
   placement: Morphogen.Placement.Local,
   # every supervisor's restart intensity, {restarts, seconds} (OTP's default): more restarts than this in that
   # window escalates to the parent supervisor, and at the top stops the app
-  restart_intensity: {3, 5}
+  restart_intensity: {3, 5},
+  # the KPI patterns to watch, a JSON file (Morphogen.Kpi has its format); nil watches nothing
+  kpi_file: nil,
+  # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
+  otlp: nil
 
 import_config "#{config_env()}.exs"

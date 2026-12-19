@@ -1,0 +1,101 @@
+defmodule Morphogen.Kpi.Evaluator do
+  @moduledoc """
+  The process that watches one KPI pattern: it feeds a `Morphogen.Kpi.Window`, and each second judges what is due.
+
+  It reports to `Morphogen.Observe`: `kpi.breach`, `kpi.cleared`, and for a pattern with a `cell`, `kpi.plan` (that
+  cell's decision on the breach: `"seq"` in its ledger, `"tier"` and `"action"`) or `kpi.unplanned` (why there is
+  none). The plan is only reported; carrying one out is for the judge to allow.
+
+  A breach is handed over once. If the cell is down, or dies while deciding, it is handed over again every 30 seconds
+  for as long as the breach lasts. One is decided at a time, outside this process. Events about the cell itself are
+  not watched, or its own slow answer to a breach could be the next breach.
+
+  The window is in memory, so a restarted evaluator starts from an empty one, and reports a breach that is still
+  going on again.
+  """
+  use GenServer
+  alias Morphogen.Kpi.Window
+  alias Morphogen.Observe
+
+  @tick 1_000
+  @retry 30_000
+
+  def start_link(pattern), do: GenServer.start_link(__MODULE__, pattern)
+
+  @impl true
+  def init(pattern) do
+    Process.send_after(self(), :tick, @tick)
+    {:ok, label(%{pattern: pattern, window: Window.new(pattern, now()), todo: nil, task: nil, retry_at: 0})}
+  end
+
+  @impl true
+  def handle_cast({:events, events}, s) do
+    now = now()
+    cell = s.pattern["cell"]
+    events = if cell, do: Enum.reject(events, &(&1["cell"] == cell)), else: events
+    {:noreply, %{s | window: Enum.reduce(events, s.window, &Window.observe(&2, &1, now))}}
+  end
+
+  @impl true
+  def handle_info(:tick, s) do
+    Process.send_after(self(), :tick, @tick)
+    {found, window} = Window.advance(s.window, now())
+    s = Enum.reduce(found, %{s | window: window}, &found/2)
+    {:noreply, s |> hand_over() |> label()}
+  end
+
+  def handle_info({:DOWN, ref, :process, _, result}, %{task: {ref, breach}} = s),
+    do: {:noreply, done(result, breach, s)}
+
+  def handle_info(_, s), do: {:noreply, s}
+
+  defp found(event, s) do
+    Observe.emit(event)
+    %{s | todo: if(event["kind"] == "kpi.breach", do: event), retry_at: 0}
+  end
+
+  defp hand_over(%{todo: %{} = breach, task: nil, pattern: %{"cell" => cell}} = s) when is_binary(cell) do
+    if now() >= s.retry_at do
+      {_pid, ref} = spawn_monitor(fn -> decide(cell, breach) end)
+      %{s | task: {ref, breach}}
+    else
+      s
+    end
+  end
+
+  defp hand_over(s), do: s
+
+  defp decide(cell, breach) do
+    exit({:decided, Morphogen.Cell.Loop.decide(cell, breach)})
+  catch
+    # the call's own arguments are the rest of the reason
+    :exit, {reason, {GenServer, :call, _}} -> exit(reason)
+  end
+
+  defp done({:decided, decision}, breach, s) do
+    plan = Map.merge(about(s), Map.take(decision, ["seq", "tier", "action"]))
+    Observe.emit(Map.put(plan, "kind", "kpi.plan"))
+    %{s | task: nil, todo: if(s.todo != breach, do: s.todo)}
+  end
+
+  defp done(reason, _breach, s) do
+    Observe.emit(Map.merge(about(s), %{"kind" => "kpi.unplanned", "reason" => inspect(reason, limit: 5)}))
+    %{s | task: nil, retry_at: now() + @retry}
+  end
+
+  defp about(s), do: %{"pattern" => s.pattern["name"], "cell" => s.pattern["cell"]}
+
+  # for Morphogen.LiveMap
+  defp label(s) do
+    status = if s.window.breached, do: "breach", else: "ok"
+    fields = Map.take(s.pattern, ["name", "aggregate", "window_s", "threshold", "hold_s", "cell"])
+
+    Process.set_label(
+      {:morphogen, Map.merge(fields, %{"kind" => "kpi", "status" => status, "skipped" => s.window.skipped})}
+    )
+
+    s
+  end
+
+  defp now, do: System.os_time(:millisecond)
+end

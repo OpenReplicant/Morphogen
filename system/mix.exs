@@ -1,17 +1,18 @@
 defmodule Morphogen.MixProject do
   use Mix.Project
 
-  # Elixir 1.14 on OTP 25 is the floor: it is what Ubuntu 24.04 ships, and CI runs it beside a current pair.
-  # No dependencies yet, so the tests build and run with no network (OTP's inets serves the HTTP proxy template).
-  # Moved from Cascode's step 2 branch; it does not depend on Cascode yet.
+  # Developed and tested on one pair, Elixir 1.18.4 on OTP 27.3.4 (.github/workflows/system.yml).
+  # One dependency, Cascode's loop, pinned by commit; `mix deps.get` fetches it once, and the tests run offline.
   def project do
     [
       app: :morphogen,
       version: "0.1.0",
-      elixir: "~> 1.14",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
-      deps: [],
+      deps: [
+        {:cascode, git: "https://github.com/OpenReplicant/Cascode.git", ref: "b329c0698c5386ea795655c4859ec0559b17cf80"}
+      ],
       aliases: [test: "test --no-start"]
     ]
   end
