@@ -17,7 +17,7 @@ defmodule Morphogen.MixProject do
   end
 
   def application do
-    [extra_applications: [:logger, :inets], mod: {Morphogen.Application, []}]
+    [extra_applications: [:logger, :inets, :ssl], mod: {Morphogen.Application, []}]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
