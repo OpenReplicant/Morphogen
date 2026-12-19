@@ -25,6 +25,14 @@ defmodule Morphogen.TestHelpers do
     :exit, _ -> nil
   end
 
+  @doc "A port of 127.0.0.1 that was free a moment ago."
+  def free_port do
+    {:ok, l} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+    {:ok, port} = :inet.port(l)
+    :gen_tcp.close(l)
+    port
+  end
+
   @doc "Kills a registered process and waits for its supervisor to start a new one; returns the new pid."
   def kill_and_wait(name) do
     old = Process.whereis(name) || raise "#{inspect(name)} is not running"

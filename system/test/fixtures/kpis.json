@@ -1,0 +1,14 @@
+{"patterns": [
+  {"name": "reply-p95",
+   "select": {"all": [{"field": "kind", "eq": "span"}, {"field": "resource.service.name", "eq": "assistant"}]},
+   "aggregate": {"op": "p95", "field": "duration_ms"},
+   "window_s": 30, "threshold": {"gt": 2000}, "hold_s": 40},
+  {"name": "gateway-errors",
+   "select": {"all": [{"field": "kind", "eq": "span"}, {"field": "resource.service.name", "eq": "gateway"}]},
+   "aggregate": {"op": "share", "of": {"field": "status", "eq": "error"}},
+   "window_s": 60, "threshold": {"gt": 0.05}, "hold_s": 0},
+  {"name": "memory-silent",
+   "select": {"all": [{"field": "kind", "eq": "span"}, {"field": "resource.service.name", "eq": "memory"}]},
+   "aggregate": {"op": "count"},
+   "window_s": 30, "threshold": {"lt": 1}, "hold_s": 0}
+]}
