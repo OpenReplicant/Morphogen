@@ -7,7 +7,7 @@ defmodule Morphogen.Cell do
 
       defmodule Triage do
         @behaviour Morphogen.Cell
-        def spec, do: %{intent: "route a message to a task class", kpis: %{"error" => "no worse than System 2"}}
+        def spec(_arg), do: %{intent: "route a message to a task class", kpis: %{"error" => "no worse than System 2"}}
         def init(_arg), do: {:ok, %{}}
         def handle_request(msg, state), do: {:reply, route(msg), state}
       end
@@ -16,7 +16,7 @@ defmodule Morphogen.Cell do
       Morphogen.Cell.request("triage", "fix the build")
 
   A cell in another language is an OS process behind a port; a component off the BEAM that Morphogen does not run is
-  a proxy (`Morphogen.Proxy`). Each request is reported to `Morphogen.Observe`.
+  a proxy (`Morphogen.Proxy`). A cell that decides through a Cascode loop is `Morphogen.Cell.Loop`. Each request is reported to `Morphogen.Observe`.
   """
 
   @typedoc """
@@ -33,7 +33,7 @@ defmodule Morphogen.Cell do
           optional(:risk) => :low | :medium | :high
         }
 
-  @callback spec() :: spec
+  @callback spec(arg :: term) :: spec
   @callback init(arg :: term) :: {:ok, state :: term} | {:stop, reason :: term}
   @callback handle_request(request :: term, state :: term) ::
               {:reply, reply :: term, state :: term} | {:stop, reason :: term, reply :: term, state :: term}

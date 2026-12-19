@@ -7,8 +7,7 @@ defmodule Morphogen.Application do
       ├── Morphogen.Match
       └── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
 
-  Moved here from Cascode's step 2 branch on 2026-12-19 (Pete: "cascode is the cascading agent loop"); wiring it to
-  a Cascode instance is a later step.
+  `Morphogen.LiveMap` reads this tree as the map of the running system.
   """
   use Application
 

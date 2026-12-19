@@ -1,0 +1,3 @@
+%{
+  "cascode": {:git, "https://github.com/OpenReplicant/Cascode.git", "b329c0698c5386ea795655c4859ec0559b17cf80", [ref: "b329c0698c5386ea795655c4859ec0559b17cf80"]},
+}

@@ -60,6 +60,8 @@ defmodule Morphogen.Proxy do
         calls: []
       }
 
+      describe(s)
+
       {:ok, connect(s)}
     else
       {:error, reason} -> {:stop, reason}
@@ -157,7 +159,17 @@ defmodule Morphogen.Proxy do
 
   defp set_status(s, status, extra) do
     emit(s, "proxy.status", Map.put(extra, "status", Atom.to_string(status)))
-    %{s | status: status}
+    describe(%{s | status: status})
+  end
+
+  defp describe(s) do
+    Morphogen.LiveMap.describe("proxy", s.name, s.spec, %{
+      "template" => inspect(s.template),
+      "role" => Atom.to_string(s.spec.role),
+      "status" => Atom.to_string(s.status)
+    })
+
+    s
   end
 
   defp emit(s, kind, fields) do

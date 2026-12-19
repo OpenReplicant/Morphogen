@@ -38,7 +38,7 @@ end
 defmodule Morphogen.TestCell do
   @moduledoc false
   @behaviour Morphogen.Cell
-  def spec, do: %{intent: "echo a request back, counting them", kpis: %{"p95_ms" => 5}}
+  def spec(_start), do: %{intent: "echo a request back, counting them", kpis: %{"p95_ms" => 5}}
   def init(start), do: {:ok, start}
   def handle_request(:count, n), do: {:reply, n, n}
   def handle_request(req, n), do: {:reply, {:echo, req}, n + 1}
