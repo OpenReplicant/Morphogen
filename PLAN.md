@@ -390,7 +390,7 @@ and end with the suite passing locally and in Podman, and an A/A check.
   state is current; issues #43 to #49 are closed or rewritten for this build; the stale branches
   (`first-iteration`, `rebuild-5`, `rebuild-6`, and merged work branches) are deleted or tagged; the
   demos that are not the judge's own (`catalog`, `cognitive-model`) move to their own repositories or
-  out. Then the plugin version, and publicity.
+  out (removed 2026-12-19, kept at the tag `archive/demos-1`). Then the plugin version, and publicity.
 
 **Done when** a system outside this repository has a change judged through one request, with its
 services and model calls counted from outside; the core imports no adapter; and the three-arm result is

@@ -1,10 +1,11 @@
 # Morphogen (rebuild 7)
 
-Read BRIEF.md first; it is the design. The previous build is at the tag `archive/rebuild-6`, with
-docs/restart/LESSONS.md.
+Read BRIEF.md first; it is the design. Older lines are at the tags `archive/rebuild-6` (with docs/restart/LESSONS.md),
+`archive/rebuild-7` and `archive/demos-1` (the two demos removed on 2026-12-19).
 
 ## Layout
-- `morphogen/`: the core. `structure.py` (cells, interfaces, parameters; checks, scopes,
+- `system/`: the Elixir system layer (see Current direction).
+- `morphogen/`: the judge, its CLI and MCP server. `structure.py` (cells, interfaces, parameters; checks, scopes,
   boundaries, intended against observed), `render.py` (Mermaid), `judge.py` and `runner.py` (the
   judge), `serve.py` (the env values, services and model gateway a run is given; the meter), `errors.py`, `evidence.py`, `optimize.py` (the optimizer catalog, the selector and `tune`), `improve.py` (`morphogen improve`: the loop on a cell's approved optimizers, a proposal file), `events.py` (event.v1 lines in, the router role, diagnoses out), `observers.py` (`command`,
   `otel`), `project.py` (the cell format: `spec.morphogen` on the catalog's entities, default deny),
@@ -52,57 +53,37 @@ installs a copy of main. A
 local clone added as a marketplace runs the plugin from the clone, so the judge would be the
 candidate. Never edit the installed plugin's directory.
 
-## Current direction (2026-12-17; Substrate S-308)
-Two halves with their own credentials: the judge (in a forge's CI, the required `morphogen-judge` check, frozen but for
-the S-245 escalation gate) and the keeper (`morphogen watch` on Cascode's loop under its own OS user, with an Elixir
-orchestrator in its own repo as its hands; shadow first). Blueprints join cells; the map, catalogs and blueprints are
-`morphogen-spec` files, Backstage an adapter. No builder agents. Optimizers live in each component, and Morphogen
-gates what they find rather than owning them: a search declares itself as a SearchSpace file (docs/artifacts.md).
-The actor model is the base: every running part is an actor (own state, messages in and out), an OTP process in the
-orchestrator or an OS process behind a port, so the keeper restarts, rolls back or swaps one part at a time.
-BRIEF.md's first note has the rest; the sections below are as they were.
+## Current direction (2026-12-19; Substrate S-312, S-322)
+Two parts in one repository.
+- `morphogen/` (Python): the judge, live and frozen. It runs in GitHub Actions as the required `morphogen-judge` check
+  and as the installed Claude Code plugin; it changes only for a bug, or through the escalation gate (BRIEF.md's first
+  note, S-245). Its overhaul into a judge cell and a CI runner for any forge is Substrate's build step 9, not done.
+- `system/` (Elixir, `system/README.md`): what watches and supervises Cascode loops and runs in Substrate's compose or
+  on the host. Cascode is its one dependency, pinned by commit in `system/mix.exs`; Substrate pins this repository.
+  Its checks: `cd system && mix deps.get && mix test` (offline; the `system` workflow runs them).
+Where the build stands: Substrate's `docs/replan-handoff.md`. Steps 6 to 8 (supervision, watching, the first job) are
+merged here; the judge cell, the routing cell, the mapper, builder and repair agents, and the research loop's return
+as Morphogen's agent for finding candidates are later steps. Until then `skills/research-loop`, `site/`, the optimizers
+and `agents/` stay as they are.
 
-## State (2026-12-06)
-- 0.10.0. PLAN phase 8 is the work: 8a (the base on the trunk, #117, #119), 8b (verdicts across cases,
-  #120) and 8c (a verdict budget per held-out set, #123) are done; next in PLAN's order. Mapping lives with
-  the mapper (graphboard, formerly mapkit), files only between them: docs/contract.md (#122).
-- Tests pass locally and in Podman (skips: Node for the site build, container-only cases without Podman);
-  run the whole suite in Podman after judge or runner changes. A/A: 0 of 12 on the timing sample and on the
-  per-case sample (`PerCaseProject`).
-- CI: `tests` (`.github/workflows/tests.yml`) runs the suite, the suite in Podman and main's red team on every
-  pull request. The dogfood GitHub judge (`.github/workflows/morphogen.yml`, the current judge pinned by commit)
-  judges the cell `topwords` (catalog-info.yaml, dogfood/) and refuses a pull request that touches the judge's own
-  paths; those are a person's to merge, by the ruleset's bypass, on the `tests` checks. Never read the held-out
-  answers in OpenReplicant/morphogen-judge: anything done with them runs inside Actions.
-- Outside callers trialling it: the Dual-Process Harness (a System 1 cell) and graphboard (a PET replay cell).
-- Podman, Docker and bubblewrap are installed in the cloud container; only Podman's service runs.
-- Model calls: run them through this session's Claude Code (the user's subscription), never an API
-  key. Headless runs and subagents use sonnet: `claude -p --model sonnet`, and `model: sonnet` for
-  subagents. GEPA's reflection does this through `optimize.ClaudeCLI` (no tools, an empty directory).
+The design is BRIEF.md's first note: the actor model is the base (every running part an actor, an OTP process or an OS
+process behind a port); the map, catalogs and blueprints are `morphogen-spec` files with Backstage as an adapter;
+optimizers live in each component and Morphogen gates what they find (a SearchSpace file, docs/artifacts.md); no
+builder agents.
+
+## State
+- Judge 0.10.0. The tests, the suite in Podman and main's red team run on every pull request (`.github/workflows/tests.yml`);
+  A/A on the timing sample and the per-case sample: 0 of 12 passes. The dogfood judge (`.github/workflows/morphogen.yml`,
+  pinned by commit) judges the cell `topwords` (catalog-info.yaml, dogfood/) and refuses a pull request that touches the
+  judge's own paths: a person merges those, by the ruleset's bypass, on the `tests` checks. Its `judge / judge` check
+  fails on every pull request until `MORPHOGEN_CASES_TOKEN` is renewed (only the owner can). The judge/verdict checks
+  are red by design otherwise; go by the `tests` checks.
+- Never read the held-out answers in OpenReplicant/morphogen-judge: anything done with them runs inside Actions.
+- Model calls: through this session's Claude Code (the user's subscription), never an API key. Headless runs and
+  subagents use sonnet (`claude -p --model sonnet`). GEPA's reflection does this through `optimize.ClaudeCLI`.
   `MORPHOGEN_LIVE_MODEL=1` runs the one live GEPA test.
+- Mapping lives with the mapper (graphboard), files only between them: docs/contract.md.
 
 ## Next
-[PLAN.md](PLAN.md) brings everything into the small-core paradigm (phases 0-6), and phase 7 makes the
-judge callable by any system and tests the value claims before it is published; the items below fold
-into it.
-
-1. Design simplifications left: probe as a mode of the judge. Done: one structure document
-   (the catalog, phases 1-2), one kind of "still works" test (`tests`, `same_as_base`).
-2. Optimizers that escape local optima: done (hill-climb restarts, `anneal`, the selector's
-   stagnation signal). Later: a stepping-stone archive and multi-step candidates.
-3. The entity-resolution demo as the first real run: move its F1 into a scorer outside the
-   candidate, contract tests for its three untested interfaces, then tune the matcher.
-4. An agent target: Claude Code on a small task set, cells for its skills and prompts, measured by
-   the `otel` observer.
-   First candidate: the mapper skill itself (`skills/map/SKILL.md`), scored against gold maps of
-   small systems held outside the repository, with GEPA as the optimizer (BRIEF, "The mapper as a
-   target").
-5. Later: model-based selector policy, choosing scope, learned-state
-   reset (#45), model gateway (#43), the observed structure from traces, a bubblewrap runner.
-
-## Consolidated (2026-11-05)
-Cell parameters are enforced and searched; one measuring loop (`judge._rounds`) for
-judge, probe, measure and the system guard; target resolution in `targets.py`; the brief trimmed
-to the design (status lives in README); fixtures split by project; rebuild 6 wording removed.
-Left for the operator: stale rebuild 6 branches on GitHub, and issues #43-#49, which describe
-rebuild 6 code.
+Substrate's `docs/replan-handoff.md` has the order. For the judge, PLAN.md's phases are the record; the later items
+(a stepping-stone archive, a model-based selector, a bubblewrap runner) wait for a present need.

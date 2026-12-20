@@ -681,7 +681,8 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
 
 ## Layout
 
-    morphogen/       the core, its CLI and MCP server
+    morphogen/       the judge (Python, frozen but for the escalation gate), its CLI and MCP server
+    system/          the Elixir system layer: supervision, watching, a person's messages (system/README.md)
     tests/           its tests and red team; fixture projects in tests/fixture*.py
     .claude-plugin/  the plugin and marketplace manifests
     skills/, agents/ the skills (Agent Skills format) and Claude Code agents
