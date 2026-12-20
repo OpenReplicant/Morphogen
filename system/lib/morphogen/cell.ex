@@ -16,7 +16,8 @@ defmodule Morphogen.Cell do
       Morphogen.Cell.request("triage", "fix the build")
 
   A cell in another language is an OS process behind a port; a component off the BEAM that Morphogen does not run is
-  a proxy (`Morphogen.Proxy`). A cell that decides through a Cascode loop is `Morphogen.Cell.Loop`. Each request is reported to `Morphogen.Observe`.
+  a proxy (`Morphogen.Proxy`). A cell that decides through a Cascode loop is `Morphogen.Cell.Loop`, and a
+  conversation `Morphogen.Cell.Session`. Each request is reported to `Morphogen.Observe`.
   """
 
   @typedoc """

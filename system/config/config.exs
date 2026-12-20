@@ -10,10 +10,10 @@ config :morphogen,
   kpi_file: nil,
   # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
   otlp: nil,
-  # the loop cells and proxies to start (Morphogen.Application)
+  # what to start (Morphogen.Application): loop cells, conversations, proxies, and child specs of anything else
   cells: [],
+  sessions: [],
   proxies: [],
-  # where to receive a person's messages (Morphogen.Messages); nil takes none
-  messages: nil
+  children: []
 
 import_config "#{config_env()}.exs"
