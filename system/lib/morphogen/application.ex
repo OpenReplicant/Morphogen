@@ -5,6 +5,7 @@ defmodule Morphogen.Application do
       Morphogen.Supervisor
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
+      ├── Morphogen.Messages.Feed
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
       ├── Morphogen.Otlp.Receiver, where configured
       └── Morphogen.Messages.Endpoint, where configured
@@ -33,7 +34,7 @@ defmodule Morphogen.Application do
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
 
     children =
-      [Morphogen.Kpi, Morphogen.Observe] ++
+      [Morphogen.Kpi, Morphogen.Observe, Morphogen.Messages.Feed] ++
         Morphogen.Placement.child_specs() ++
         configured(:otlp, Morphogen.Otlp.Receiver) ++ configured(:messages, Morphogen.Messages.Endpoint)
 

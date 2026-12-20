@@ -6,6 +6,7 @@ defmodule Morphogen.RestartTest do
 
   # every supervised process in the tree, by its registered name
   @children [
+    Morphogen.Messages.Feed,
     Morphogen.Observe,
     Morphogen.Kpi,
     Morphogen.Placement.Local,
