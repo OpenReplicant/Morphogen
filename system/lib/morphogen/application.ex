@@ -5,10 +5,9 @@ defmodule Morphogen.Application do
       Morphogen.Supervisor
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
-      ├── Morphogen.Messages.Feed
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
       ├── Morphogen.Otlp.Receiver, where configured
-      └── Morphogen.Messages.Endpoint, where configured
+      └── the parts given by `:children`, such as a web page
 
   `Morphogen.LiveMap` reads this tree as the map of the running system.
 
@@ -21,8 +20,10 @@ defmodule Morphogen.Application do
         cells: [{"triage", %{intent: "...", kpis: %{}}, ledger_path: "...", tiers: [...]}],
         proxies: [{"gateway", Morphogen.Proxy.Templates.ModelProvider, %{intent: "...", kpis: %{}, endpoint: %{...}}}]
 
-  `:cells` are loop cells (`Morphogen.Cell.Loop.start/3`) and `:proxies` are named `{:proxy, name}`
-  (`Morphogen.Proxy.start/3`). One that cannot start stops the application, with the reason.
+  `:cells` are loop cells (`Morphogen.Cell.Loop.start/3`), `:sessions` conversations
+  (`Morphogen.Cell.Session.start/3`) and `:proxies` are named `{:proxy, name}` (`Morphogen.Proxy.start/3`). `:children`
+  are child specs of anything else that is to run with them. One that cannot start stops the application, with the
+  reason.
   """
   use Application
 
@@ -34,9 +35,9 @@ defmodule Morphogen.Application do
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
 
     children =
-      [Morphogen.Kpi, Morphogen.Observe, Morphogen.Messages.Feed] ++
+      [Morphogen.Kpi, Morphogen.Observe] ++
         Morphogen.Placement.child_specs() ++
-        configured(:otlp, Morphogen.Otlp.Receiver) ++ configured(:messages, Morphogen.Messages.Endpoint)
+        configured(:otlp, Morphogen.Otlp.Receiver) ++ env(:children)
 
     options = [
       strategy: :one_for_one,
@@ -68,11 +69,14 @@ defmodule Morphogen.Application do
   defp place do
     cells = for {name, spec, opts} <- env(:cells), do: {name, fn -> Morphogen.Cell.Loop.start(name, spec, opts) end}
 
+    sessions =
+      for {name, spec, opts} <- env(:sessions), do: {name, fn -> Morphogen.Cell.Session.start(name, spec, opts) end}
+
     proxies =
       for {name, template, spec} <- env(:proxies),
           do: {name, fn -> Morphogen.Proxy.start({:proxy, name}, template, spec) end}
 
-    Enum.reduce_while(cells ++ proxies, :ok, fn {name, start}, :ok ->
+    Enum.reduce_while(cells ++ sessions ++ proxies, :ok, fn {name, start}, :ok ->
       case start.() do
         {:ok, _} -> {:cont, :ok}
         {:error, {:already_started, _}} -> {:cont, :ok}

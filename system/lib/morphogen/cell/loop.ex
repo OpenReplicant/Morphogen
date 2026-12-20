@@ -93,10 +93,7 @@ defmodule Morphogen.Cell.Loop do
   end
 
   defp decision(s, seq) do
-    Enum.find_value(Cascode.Ledger.read(s.loop.ledger.path), fn
-      %{"seq" => ^seq, "entry" => %{"kind" => "decision"} = entry} -> entry
-      _ -> nil
-    end)
+    with %{"kind" => kind} when kind != "decision" <- Cascode.Ledger.fetch(s.loop.ledger, seq), do: nil
   end
 
   defp mark(input, %{local_only: true}), do: Map.put(input, "private", true)

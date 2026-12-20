@@ -22,25 +22,18 @@ MORPHOGEN_CONFIG=system.exs RELEASE_DISTRIBUTION=none DIR/bin/morphogen start
 `RELEASE_DISTRIBUTION=none` keeps Erlang from opening a port for other nodes. Substrate's
 `deploy/assistant/assistant.exs` is one such file.
 
-## Messages from a person
+## A conversation
 
-With `messages:` configured, a person's messages come in over HTTP (`Morphogen.Messages.Endpoint`, a bearer token on
-every request but `GET /health`). One loop cell says which class of task a message is, another does it under that
-class's recipe (`Morphogen.Messages`), and that cell's ledger gets an outcome with the class, recipe, cost, time and
-result. The person's corrections of the class are taught to the first cell.
+`sessions:` are conversations with a person, each a `Cascode.Session` run as a cell (`Morphogen.Cell.Session`): watched,
+on the live map, and restarted where it was. What shows one to the person is not Morphogen's: `children:` takes the child
+specs of anything else that is to run beside the cells, such as Cascode's web pages, which are in the release and reach a
+session by its name:
 
-- `POST /messages` `{"text": "...", "earlier": [{"text": "...", "reply": "..."}]}`
-- `POST /corrections` `{"triage": 4, "class": "coding"}`
-- `POST /results` `{"message": 7, "good": true, "note": "..."}`
-- `POST /interrupt` `{}` stops the message being worked on
-- `POST /events` `{"after": n}` waits for what the cells do next: the tiers, model calls and tools, as they happen
-- `POST /answers` `{"asked": n, "yes": true}` lets a waiting call go ahead, or not
-
-The last two need the cells on the feed, by their hooks, which also name the tools that wait for a person
-(`Morphogen.Messages.Feed`).
-
-A cell killed in the middle of a message comes back with what it was taught, but the message it was on gets no outcome
-and its caller an error; the System 2 run it had started stops at its next step.
+```elixir
+config :morphogen,
+  sessions: [{"assistant", %{intent: "...", kpis: %{}}, loop: fn -> [ledger_path: "...", tiers: [...]] end}],
+  children: [{CascodeWeb, session: Morphogen.Placement.via("assistant"), port: 8092, password: fn -> ... end}]
+```
 
 ## Watching
 
@@ -65,7 +58,8 @@ A pattern about requests should select `span_kind` `server`: Bifrost sends about
 plugins' steps, and those are `ok` even when the request failed, so a share of errors over all of them hides an outage.
 
 It started as part of build step 2 in Cascode (Substrate `docs/replan-2026-12-18.md`) and moved here on 2026-12-19,
-when Pete scoped Cascode to the cascading agent loop. Cascode is its one dependency, pinned by commit in `mix.exs`.
+when Pete scoped Cascode to the cascading agent loop. Cascode is its one dependency, with its pages (`cascode_web`, which brings
+Phoenix), pinned by one commit in `mix.exs`.
 
 ```sh
 cd system && mix deps.get && mix test     # the tests are offline; Elixir 1.18 / OTP 27

@@ -59,7 +59,8 @@ Two parts in one repository.
   and as the installed Claude Code plugin; it changes only for a bug, or through the escalation gate (BRIEF.md's first
   note, S-245). Its overhaul into a judge cell and a CI runner for any forge is Substrate's build step 9, not done.
 - `system/` (Elixir, `system/README.md`): what watches and supervises Cascode loops and runs in Substrate's compose or
-  on the host. Cascode is its one dependency, pinned by commit in `system/mix.exs`; Substrate pins this repository.
+  on the host. Cascode, with its pages (`cascode_web`), is its one dependency, pinned by commit in `system/mix.exs`;
+  Substrate pins this repository.
   Its checks: `cd system && mix deps.get && mix test` (offline; the `system` workflow runs them).
 Where the build stands: Substrate's `docs/replan-handoff.md`. Steps 6 to 8 (supervision, watching, the first job) are
 merged here; the judge cell, the routing cell, the mapper, builder and repair agents, and the research loop's return

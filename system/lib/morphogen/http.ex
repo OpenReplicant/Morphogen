@@ -1,7 +1,6 @@
 defmodule Morphogen.Http do
   @moduledoc """
-  An endpoint on OTP's own web server (`:httpd`), for the modules that serve one: `Morphogen.Otlp.Receiver` and
-  `Morphogen.Messages.Endpoint`. Such a module exports `do/1`, `:httpd`'s callback, and answers with `answer/2`.
+  An endpoint on OTP's own web server (`:httpd`), for a module that serves one (`Morphogen.Otlp.Receiver`). Such a module exports `do/1`, `:httpd`'s callback, and answers with `answer/2`.
 
   Options: `:port`, and `:bind`, an address tuple, 127.0.0.1 by default.
   """
