@@ -24,7 +24,7 @@ defmodule Morphogen.Messages.Endpoint do
   @paths ~w(/messages /corrections /results /interrupt /events /answers)
 
   def child_spec(opts) do
-    for key <- [:triage, :assistant, :classes, :default_class], do: Keyword.fetch!(opts, key)
+    for key <- [:assistant, :classes, :default_class], do: Keyword.fetch!(opts, key)
     opts[:default_class] in opts[:classes] || raise ArgumentError, "messages: :default_class is not in :classes"
     (is_binary(opts[:token]) and byte_size(opts[:token]) >= 16) || raise ArgumentError, "messages: needs a :token"
     # without the token: a supervisor's reports show what its children were started with
@@ -39,7 +39,7 @@ defmodule Morphogen.Messages.Endpoint do
   end
 
   defp answer("GET", "/health", _, _, opts) do
-    down = Enum.reject([opts[:triage], opts[:assistant]], &Placement.whereis/1)
+    down = Enum.reject([opts[:triage] || opts[:assistant], opts[:assistant]], &Placement.whereis/1)
     if down == [], do: {200, %{"status" => "ok"}}, else: {503, %{"down" => down}}
   end
 
@@ -81,7 +81,7 @@ defmodule Morphogen.Messages.Endpoint do
     seen = body["after"]
 
     if seen == nil or is_integer(seen),
-      do: {200, seen |> Feed.after_event(@poll) |> Map.put("classes", opts[:classes])},
+      do: {200, seen |> Feed.after_event(@poll) |> Map.put("classes", if(opts[:triage], do: opts[:classes], else: []))},
       else: error(400, "after is an event's number")
   end
 
@@ -96,7 +96,9 @@ defmodule Morphogen.Messages.Endpoint do
   defp done(:ok), do: {200, %{}}
   defp done({:error, why}), do: error(404, why |> to_string() |> String.replace("_", " "))
 
-  defp exchange?(%{"text" => a, "reply" => b}), do: is_binary(a) and is_binary(b)
+  defp exchange?(%{"text" => a, "reply" => b} = e),
+    do: is_binary(a) and is_binary(b) and is_integer(Map.get(e, "message", 0))
+
   defp exchange?(_), do: false
 
   defp error(code, why), do: {code, %{"message" => why}}

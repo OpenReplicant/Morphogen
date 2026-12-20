@@ -156,13 +156,34 @@ defmodule Morphogen.MessagesTest do
     assert {404, _} = post(ctx, "/results", %{"message" => 999, "good" => true})
   end
 
-  test "earlier exchanges: triage sees the last, shortened; the assistant the last six", ctx do
-    earlier = for i <- 1..8, do: %{"text" => "q#{i}", "reply" => String.duplicate("é", 3000)}
+  test "earlier exchanges: triage sees the last, shortened; for the assistant the oldest go six at a time", ctx do
+    earlier = for i <- 1..11, do: %{"text" => "q#{i}", "reply" => String.duplicate("é", 3000)}
     Messages.take(ctx.opts, "hello", earlier)
-    assert_receive {:asked, %{"earlier" => [%{"text" => "q8", "reply" => reply}]}}
+    assert_receive {:asked, %{"earlier" => [%{"text" => "q11", "reply" => reply}]}}
     assert String.length(reply) == 506
-    assert_receive {:asked, %{"earlier" => [%{"text" => "q3"} | _] = six, "class" => _}}
+    assert_receive {:asked, %{"earlier" => [%{"text" => "q1"} | _] = all, "class" => _}}
+    assert length(all) == 11
+
+    Messages.take(ctx.opts, "hello", earlier ++ [%{"text" => "q12", "reply" => "a"}])
+    assert_receive {:asked, %{"earlier" => [%{"text" => "q7"} | _] = six, "class" => _}}
     assert length(six) == 6
+  end
+
+  test "without a triage cell a message goes straight to the assistant, with the default class", ctx do
+    opts = Keyword.delete(ctx.opts, :triage)
+
+    assert %{"reply" => "did fix it", "class" => "quick answer", "chosen_by" => "default"} =
+             Messages.take(opts, "fix it")
+
+    assert_receive {:asked, %{"class" => "quick answer"}}
+    refute_received {:asked, _}
+    assert entries(ctx, "triage", "decision") == []
+    assert Messages.interrupt(opts) == :ok
+    assert {:error, :no_such_class} = Messages.correct(opts, 1, "coding")
+
+    Application.put_env(:morphogen, :messages, opts)
+    assert {200, %{"classes" => []}} = post(ctx, "/events", %{})
+    assert {200, %{"reply" => "did fix it"}} = post(ctx, "/messages", %{"text" => "fix it"})
   end
 
   test "a message is interrupted in either cell, and the one behind it is taken; with none, nothing happens", ctx do

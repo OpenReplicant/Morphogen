@@ -35,6 +35,14 @@ defmodule Morphogen.FeedTest do
     assert String.length(first["arguments"]) < 620
     assert [%{"event" => "SessionEnd", "reason" => "done"}] = Feed.after_event(id)["events"]
     assert %{"events" => []} = Feed.after_event(Feed.after_event(nil)["last"], 20)
+
+    # the reply as it is written comes whole, and once: the newest holds what the ones before it did
+    %{"last" => last} = Feed.after_event(nil)
+    long = String.duplicate("a", 2_000)
+    hooks = Feed.hooks("c", [])
+    for text <- ["a", long], do: Cascode.Hooks.tell(hooks, "ModelText", %{"run" => 1, "text" => text})
+    eventually(fn -> Feed.after_event(nil)["last"] == last + 2 end)
+    assert [%{"event" => "ModelText", "text" => ^long, "run" => 1}] = Feed.after_event(last)["events"]
   end
 
   test "a named tool waits for a person, whose no reaches the model; another does not" do

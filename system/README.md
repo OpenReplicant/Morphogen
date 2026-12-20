@@ -27,9 +27,11 @@ MORPHOGEN_CONFIG=system.exs RELEASE_DISTRIBUTION=none DIR/bin/morphogen start
 With `messages:` configured, a person's messages come in over HTTP (`Morphogen.Messages.Endpoint`, a bearer token on
 every request but `GET /health`). One loop cell says which class of task a message is, another does it under that
 class's recipe (`Morphogen.Messages`), and that cell's ledger gets an outcome with the class, recipe, cost, time and
-result. The person's corrections of the class are taught to the first cell.
+result. The person's corrections of the class are taught to the first cell. Without `triage:` there is no first cell, and
+every message has the default class.
 
-- `POST /messages` `{"text": "...", "earlier": [{"text": "...", "reply": "..."}]}`
+- `POST /messages` `{"text": "...", "earlier": [{"text": "...", "reply": "...", "message": 7}]}`; `message` is the number that came
+  with the reply, if there is one
 - `POST /corrections` `{"triage": 4, "class": "coding"}`
 - `POST /results` `{"message": 7, "good": true, "note": "..."}`
 - `POST /interrupt` `{}` stops the message being worked on

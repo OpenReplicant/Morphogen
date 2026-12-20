@@ -6,6 +6,9 @@ defmodule Morphogen.Messages do
       config :morphogen, messages: [port: 8097, token: token, triage: "triage", assistant: "assistant",
         classes: ["quick answer", "coding"], default_class: "quick answer"]
 
+  Without `:triage` every message has the default class, and nothing is asked before the assistant is: a class is worth its
+  time only where recipes differ by it.
+
   `:triage` and `:assistant` name cells (`Morphogen.Cell.Loop`), `:classes` the classes there are, and
   `:default_class` the one a message gets when the triage cell abstains. The conversation is the caller's to keep: it
   sends the exchanges before this one with each message.
@@ -22,13 +25,20 @@ defmodule Morphogen.Messages do
   @triage_chars 500
 
   @doc """
-  Answers `text`, with the exchanges before it, oldest first (`[%{"text" => asked, "reply" => answered}]`). `earlier` is
-  cut to the last #{@exchanges}, and each text in it to #{@exchange_chars} characters.
+  Answers `text`, with the exchanges before it, oldest first (`[%{"text" => asked, "reply" => answered}]`, and `"message"`, the number its answer came with: the assistant then goes on
+  from what it did for it, not only from what it said).
+  Give all of them: the assistant gets the last #{@exchanges} to #{2 * @exchanges - 1}, each text cut to
+  #{@exchange_chars} characters. The oldest go #{@exchanges} at a time, so most messages begin as the one before them did,
+  and the model server has read that already.
   """
   def take(opts, text, earlier \\ []) do
     started = System.monotonic_time(:millisecond)
     input = %{"text" => text}
-    triage = Loop.decide(opts[:triage], with_earlier(input, Enum.take(earlier, -1), @triage_chars))
+
+    triage =
+      if opts[:triage],
+        do: Loop.decide(opts[:triage], with_earlier(input, Enum.take(earlier, -1), @triage_chars)),
+        else: %{}
 
     if triage["by"]["reason"] == "interrupted",
       do: %{"triage" => triage["seq"], "result" => "no answer", "reason" => "interrupted"},
@@ -38,7 +48,7 @@ defmodule Morphogen.Messages do
   defp answer(opts, input, earlier, triage, started) do
     {class, chosen_by} = class(triage, opts)
 
-    input = input |> Map.put("class", class) |> with_earlier(Enum.take(earlier, -@exchanges), @exchange_chars)
+    input = input |> Map.put("class", class) |> with_earlier(recent(earlier), @exchange_chars)
     done = Loop.decide(opts[:assistant], input)
     by = done["by"] || %{}
 
@@ -62,11 +72,13 @@ defmodule Morphogen.Messages do
   Stops the message being worked on, wherever it is: its `take/3` returns with the reason `"interrupted"`. One that waits
   behind it is next.
   """
-  def interrupt(opts), do: for(cell <- [opts[:triage], opts[:assistant]], do: :ok = Loop.interrupt(cell)) && :ok
+  def interrupt(opts), do: for(cell <- [opts[:triage], opts[:assistant]], cell, do: :ok = Loop.interrupt(cell)) && :ok
 
   @doc "A person says which class triage decision `seq` should have given; the triage cell learns it."
   def correct(opts, seq, class) do
-    if class in opts[:classes], do: Loop.correct(opts[:triage], seq, class), else: {:error, :no_such_class}
+    if opts[:triage] && class in opts[:classes],
+      do: Loop.correct(opts[:triage], seq, class),
+      else: {:error, :no_such_class}
   end
 
   @doc "A person says whether message `seq` came out well, with a note if they like."
@@ -81,6 +93,8 @@ defmodule Morphogen.Messages do
 
   defp class(_abstained, opts), do: {opts[:default_class], "default"}
 
+  defp recent(earlier), do: Enum.drop(earlier, max(div(length(earlier), @exchanges) - 1, 0) * @exchanges)
+
   # a tier that answers without a model took nothing
   defp cost(triage, by) do
     first = if triage["by"], do: triage["by"]["cost"], else: 0
@@ -90,7 +104,7 @@ defmodule Morphogen.Messages do
   defp with_earlier(input, [], _chars), do: input
 
   defp with_earlier(input, exchanges, chars) do
-    cut = fn %{"text" => text, "reply" => reply} -> %{"text" => cut(text, chars), "reply" => cut(reply, chars)} end
+    cut = fn e -> Map.merge(Map.take(e, ["message"]), Map.new(~w(text reply), &{&1, cut(e[&1], chars)})) end
     Map.put(input, "earlier", Enum.map(exchanges, cut))
   end
 

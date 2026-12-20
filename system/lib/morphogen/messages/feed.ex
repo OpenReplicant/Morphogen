@@ -14,7 +14,7 @@ defmodule Morphogen.Messages.Feed do
   default) with no answer, or with this process gone, it is refused. The time counts in the run's own.
 
   An event is a map with `"id"` (it only grows, over restarts too), `"at_ms"`, `"cell"`, `"event"` (a name of
-  `Cascode.Hooks`, or `AskedPerson` and `PersonAnswered`) and what a person would want of it, long texts cut. The last
+  `Cascode.Hooks`, or `AskedPerson` and `PersonAnswered`) and what a person would want of it, long texts cut (`ModelText`, the reply as it is written, is whole, and only the newest is kept). The last
   #{@keep} are kept, in memory; the ledgers hold everything.
   """
   use GenServer
@@ -74,6 +74,9 @@ defmodule Morphogen.Messages.Feed do
     do: Map.take(e, ~w(run parent agent class model))
 
   defp about(%{"event" => "PreModelCall"} = e), do: Map.take(e, ["run"])
+
+  # whole, since it is what the person reads
+  defp about(%{"event" => "ModelText"} = e), do: Map.take(e, ["run", "text"])
 
   defp about(%{"event" => "PostModelCall"} = e),
     do: %{"run" => e["run"], "text" => cut(e["text"]), "error" => cut(e["error"])}
@@ -164,7 +167,9 @@ defmodule Morphogen.Messages.Feed do
   defp add(s, event) do
     id = s.last + 1
     event = Map.merge(event, %{"id" => id, "at_ms" => System.os_time(:millisecond)})
-    %{s | last: id, events: Enum.take([event | s.events], @keep)}
+    # each holds all the text so far, so the newest says it all
+    before = if event["event"] == "ModelText", do: Enum.reject(s.events, &(&1["event"] == "ModelText")), else: s.events
+    %{s | last: id, events: Enum.take([event | before], @keep)}
   end
 
   defp wake(s) do
