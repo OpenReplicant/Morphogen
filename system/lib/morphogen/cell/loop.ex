@@ -27,6 +27,12 @@ defmodule Morphogen.Cell.Loop do
   @doc "Decides one input; waits for as long as the loop's own caps allow unless given a `timeout`."
   def decide(name, input, timeout \\ :infinity), do: Morphogen.Cell.request(name, {:decide, input}, timeout)
 
+  @doc "Interrupts what the cell is deciding just now (`Cascode.interrupt/1`); `:ok` too when that is nothing."
+  def interrupt(name) do
+    with pid when is_pid(pid) <- Morphogen.Placement.whereis(name), do: Cascode.interrupt(pid)
+    :ok
+  end
+
   @doc "Teaches the loop an answer to an input (`Cascode.teach/4`)."
   def teach(name, input, answer, source), do: Morphogen.Cell.request(name, {:teach, input, answer, source}, :infinity)
 

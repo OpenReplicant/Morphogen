@@ -32,6 +32,12 @@ result. The person's corrections of the class are taught to the first cell.
 - `POST /messages` `{"text": "...", "earlier": [{"text": "...", "reply": "..."}]}`
 - `POST /corrections` `{"triage": 4, "class": "coding"}`
 - `POST /results` `{"message": 7, "good": true, "note": "..."}`
+- `POST /interrupt` `{}` stops the message being worked on
+- `POST /events` `{"after": n}` waits for what the cells do next: the tiers, model calls and tools, as they happen
+- `POST /answers` `{"asked": n, "yes": true}` lets a waiting call go ahead, or not
+
+The last two need the cells on the feed, by their hooks, which also name the tools that wait for a person
+(`Morphogen.Messages.Feed`).
 
 A cell killed in the middle of a message comes back with what it was taught, but the message it was on gets no outcome
 and its caller an error; the System 2 run it had started stops at its next step.

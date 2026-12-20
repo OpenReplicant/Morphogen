@@ -7,13 +7,21 @@ defmodule Morphogen.Messages.Endpoint do
     which can be minutes: `message`, `triage`, `class`, `reply` (or `reason`, when there is none) and what it took;
   - `POST /corrections` `{"triage": n, "class": "coding"}`;
   - `POST /results` `{"message": n, "good": true, "note": "..."}`;
+  - `POST /interrupt` `{}` stops the message being worked on, which gets `"reason": "interrupted"`;
+  - `POST /events` `{"after": n}` answers with what the cells have done since event `n`, as soon as there is something or
+    after 25 s: `events`, `last` to ask with next, `asking` and `classes`. Without `after`, how things stand now
+    (`Morphogen.Messages.Feed`, which the cells must be on);
+  - `POST /answers` `{"asked": n, "yes": false, "note": "..."}`, a person's word on a call that waits for it;
   - `GET /health` needs no token: 200 when both cells are running, else 503.
 
   A cell that is down, or dies on the way, is a 503; its ledger keeps what it had done.
   """
   alias Morphogen.{Http, Messages, Placement}
+  alias Morphogen.Messages.Feed
 
   @max_body 1024 * 1024
+  @poll 25_000
+  @paths ~w(/messages /corrections /results /interrupt /events /answers)
 
   def child_spec(opts) do
     for key <- [:triage, :assistant, :classes, :default_class], do: Keyword.fetch!(opts, key)
@@ -49,7 +57,7 @@ defmodule Morphogen.Messages.Endpoint do
     :exit, _ -> error(503, "the cell is down or went down on the way; its ledger has what it had done")
   end
 
-  defp answer(_, _, _, _, _), do: error(404, "POST /messages, /corrections or /results")
+  defp answer(_, _, _, _, _), do: error(404, "POST " <> Enum.join(@paths, ", "))
 
   defp post("/messages", %{"text" => text} = body, opts) when is_binary(text) and text != "" do
     earlier = body["earlier"] || []
@@ -67,8 +75,23 @@ defmodule Morphogen.Messages.Endpoint do
     if note == nil or is_binary(note), do: done(Messages.result(opts, seq, good, note)), else: error(400, "bad note")
   end
 
-  defp post(path, _, _) when path in ["/messages", "/corrections", "/results"], do: error(400, "a field is missing")
-  defp post(_, _, _), do: error(404, "POST /messages, /corrections or /results")
+  defp post("/interrupt", _, opts), do: done(Messages.interrupt(opts))
+
+  defp post("/events", body, opts) when is_map(body) do
+    seen = body["after"]
+
+    if seen == nil or is_integer(seen),
+      do: {200, seen |> Feed.after_event(@poll) |> Map.put("classes", opts[:classes])},
+      else: error(400, "after is an event's number")
+  end
+
+  defp post("/answers", %{"asked" => id, "yes" => yes} = body, _) when is_integer(id) and is_boolean(yes) do
+    note = body["note"]
+    if note == nil or is_binary(note), do: done(Feed.answer(id, yes, note)), else: error(400, "bad note")
+  end
+
+  defp post(path, _, _) when path in @paths, do: error(400, "a field is missing")
+  defp post(_, _, _), do: error(404, "POST " <> Enum.join(@paths, ", "))
 
   defp done(:ok), do: {200, %{}}
   defp done({:error, why}), do: error(404, why |> to_string() |> String.replace("_", " "))

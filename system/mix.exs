@@ -11,7 +11,7 @@ defmodule Morphogen.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       deps: [
-        {:cascode, git: "https://github.com/OpenReplicant/Cascode.git", ref: "56f2ef5c65137207776334d7120d9b36b67056e5"}
+        {:cascode, git: "https://github.com/OpenReplicant/Cascode.git", ref: "fcfb66a0b61a6b80b89df35b5d6bcade36410ec0"}
       ],
       aliases: [test: "test --no-start"]
     ]

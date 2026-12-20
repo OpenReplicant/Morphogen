@@ -29,6 +29,13 @@ defmodule Morphogen.Messages do
     started = System.monotonic_time(:millisecond)
     input = %{"text" => text}
     triage = Loop.decide(opts[:triage], with_earlier(input, Enum.take(earlier, -1), @triage_chars))
+
+    if triage["by"]["reason"] == "interrupted",
+      do: %{"triage" => triage["seq"], "result" => "no answer", "reason" => "interrupted"},
+      else: answer(opts, input, earlier, triage, started)
+  end
+
+  defp answer(opts, input, earlier, triage, started) do
     {class, chosen_by} = class(triage, opts)
 
     input = input |> Map.put("class", class) |> with_earlier(Enum.take(earlier, -@exchanges), @exchange_chars)
@@ -50,6 +57,12 @@ defmodule Morphogen.Messages do
     said = if done["action"], do: %{"reply" => by["text"]}, else: %{"reason" => by["reason"] || "every tier abstained"}
     took |> Map.put("message", done["seq"]) |> Map.merge(said)
   end
+
+  @doc """
+  Stops the message being worked on, wherever it is: its `take/3` returns with the reason `"interrupted"`. One that waits
+  behind it is next.
+  """
+  def interrupt(opts), do: for(cell <- [opts[:triage], opts[:assistant]], do: :ok = Loop.interrupt(cell)) && :ok
 
   @doc "A person says which class triage decision `seq` should have given; the triage cell learns it."
   def correct(opts, seq, class) do

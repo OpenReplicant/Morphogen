@@ -16,6 +16,13 @@ defmodule Morphogen.MessagesTest do
   end
 
   @classes ["quick answer", "coding"]
+
+  # a tier at work until it is interrupted, as a run of System 2 is
+  defp work(test, cell) do
+    send(test, {:working, cell})
+    receive(do: ({:cascode, :interrupt} -> {:abstain, %{"reason" => "interrupted"}}))
+  end
+
   @token "a-token-of-some-length"
   @took %{"cost" => 0.25, "steps" => 2, "tokens" => 10, "ms" => 5}
 
@@ -25,11 +32,15 @@ defmodule Morphogen.MessagesTest do
 
     triage = fn
       %{"text" => "fix " <> _} -> {:answer, "coding", 0.9, @took}
+      %{"text" => "long to sort"} -> work(test, "triage")
       %{"text" => "odd"} -> {:answer, "no such class", 0.9, @took}
       _ -> {:abstain, Map.put(@took, "reason", "unsure")}
     end
 
     assistant = fn
+      %{"text" => "long"} ->
+        work(test, "assistant")
+
       %{"text" => "die"} ->
         exit(:kill)
 
@@ -152,6 +163,23 @@ defmodule Morphogen.MessagesTest do
     assert String.length(reply) == 506
     assert_receive {:asked, %{"earlier" => [%{"text" => "q3"} | _] = six, "class" => _}}
     assert length(six) == 6
+  end
+
+  test "a message is interrupted in either cell, and the one behind it is taken; with none, nothing happens", ctx do
+    assert {200, %{}} = post(ctx, "/interrupt", %{})
+
+    for {text, cell} <- [{"long", "assistant"}, {"long to sort", "triage"}] do
+      first = Task.async(fn -> post(ctx, "/messages", %{"text" => text}) end)
+      assert_receive {:working, ^cell}
+      next = Task.async(fn -> post(ctx, "/messages", %{"text" => "hello"}) end)
+      assert {200, %{}} = post(ctx, "/interrupt", %{})
+      assert {200, %{"reason" => "interrupted", "result" => "no answer"} = reply} = Task.await(first)
+      refute Map.has_key?(reply, "reply")
+      assert {200, %{"reply" => "did hello"}} = Task.await(next)
+    end
+
+    # one stopped before it was sorted never reached the assistant
+    assert [_, _, _] = entries(ctx, "assistant", "outcome")
   end
 
   test "without the token, or with something else than JSON, nothing is taken", ctx do
