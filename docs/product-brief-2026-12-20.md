@@ -18,6 +18,11 @@ provide the structure for a coding agent"; and it is "the appropriate place to r
 After the first build they are the same loop. The map holds goals, roles, interfaces, variation points and measures,
 each marked as intended, observed or still a question. **The gap between intended and observed is the work list.**
 
+**What belongs in the map:** a part we could change, or measure to decide a change. Anything else is left out, or is a named box at the
+edge, such as a supplier or an outside API. So a map can be finished, and a business is mapped only where it can be improved.
+Without a map, someone picks a thing and tells a coding agent what to do; the map says what the things are, what each should
+do and how they relate. Mapping anything at all is a larger idea, and not Morphogen's.
+
 ## 2. Two parts, one loop
 
 | Step | The plugin, in a coding harness | The system layer, on the BEAM |
