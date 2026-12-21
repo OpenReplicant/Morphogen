@@ -8,8 +8,13 @@ defmodule Morphogen.Cell.Session do
 
       Cascode.Session.say(Morphogen.Placement.via("assistant"), "hello")
 
-  The options are `Cascode.Session.start_link/1`'s, less `:name`. Each decision is reported to `Morphogen.Observe` as a
-  request of the cell. With `privacy: :local_only` (the default) every message is private, whatever `:input` says.
+  The options are `Cascode.Session.start_link/1`'s, less `:name`. With `privacy: :local_only` (the default) every message is private, whatever `:input` says.
+
+  Each decision is reported to `Morphogen.Observe` as a request of the cell: `"duration_us"`, from when the loop took
+  the message up until its decision was recorded, and `"answered"`, false when it ended without an answer, as one that
+  was stopped does. A KPI on the time to an answer selects `answered` `true`, or messages stopped early would make it
+  look quick. The time a message waited for its turn is not in it, nor is one still being worked on; and with levels
+  before System 2 (`Cascode.Session`'s two lanes) an event decided meanwhile makes the time wrong.
   """
   alias Morphogen.{Cell, LiveMap, Observe, Placement}
 
@@ -24,9 +29,9 @@ defmodule Morphogen.Cell.Session do
 
       # called in the session's own process
       loop = fn ->
-        LiveMap.describe("cell", name, spec, %{"module" => inspect(__MODULE__)})
-        Observe.emit(%{"kind" => "cell.started", "cell" => Cell.Server.label(name), "module" => inspect(__MODULE__)})
         loop = if is_function(loop, 0), do: loop.(), else: loop
+        LiveMap.describe("cell", name, spec, %{"module" => inspect(__MODULE__), "ledger" => loop[:ledger_path]})
+        Observe.emit(%{"kind" => "cell.started", "cell" => Cell.Server.label(name), "module" => inspect(__MODULE__)})
         Keyword.update(loop, :hooks, report(name), &(report(name) ++ &1))
       end
 
@@ -46,8 +51,12 @@ defmodule Morphogen.Cell.Session do
       {:cascode, %{"event" => "UserPromptSubmit"}} ->
         report(label, now.())
 
-      {:cascode, %{"event" => "PostDecision"}} ->
-        if since, do: Observe.emit(%{"kind" => "cell.request", "cell" => label, "duration_us" => now.() - since})
+      {:cascode, %{"event" => "PostDecision"} = decision} ->
+        if since do
+          request = %{"kind" => "cell.request", "cell" => label, "duration_us" => now.() - since}
+          Observe.emit(Map.put(request, "answered", decision["action"] != nil))
+        end
+
         report(label, nil)
     end
   end

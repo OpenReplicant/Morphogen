@@ -39,7 +39,9 @@ defmodule Morphogen.Cell do
   @callback handle_request(request :: term, state :: term) ::
               {:reply, reply :: term, state :: term} | {:stop, reason :: term, reply :: term, state :: term}
   @callback handle_info(msg :: term, state :: term) :: {:noreply, state :: term}
-  @optional_callbacks handle_info: 2
+  @doc "Optional: more for the live map to say of the cell (JSON-shaped, nothing private), read once as it starts."
+  @callback about(state :: term) :: map
+  @optional_callbacks handle_info: 2, about: 1
 
   @doc "Starts `module` as the cell `name` through the placement function."
   def start(name, module, arg \\ []), do: Morphogen.Placement.start(name, Morphogen.Cell.Server, {name, module, arg})

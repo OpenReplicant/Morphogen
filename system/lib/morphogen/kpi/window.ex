@@ -13,12 +13,12 @@ defmodule Morphogen.Kpi.Window do
   - `count` and `sum` below a threshold wait for one whole window to pass first, or each start would be a breach.
 
   An event that came too late for every window still to be judged, is dated ahead of the clock by more than `late_s`,
-  or lacks the number to aggregate, is left out and counted in `skipped`.
+  or lacks the number to aggregate, is left out and counted in `skipped`. `value` is the latest second's.
   """
   alias Cascode.Condition
 
   @second 1000
-  defstruct [:pattern, :next, :full, :since, breached: false, events: [], skipped: 0]
+  defstruct [:pattern, :next, :full, :since, :value, breached: false, events: [], skipped: 0]
 
   @doc "Whether `aggregate` is one a pattern may have; raises `ArgumentError` for a bad condition in a `share`."
   def aggregate?(%{"op" => "count"} = a), do: map_size(a) == 1
@@ -69,7 +69,7 @@ defmodule Morphogen.Kpi.Window do
     values = for {at, v} <- events, at <= t, do: v
     op = p["aggregate"]["op"]
     value = aggregate(op, values)
-    w = %{w | events: events}
+    w = %{w | events: events, value: value}
 
     if met?(p["threshold"], value) and not (op in ["count", "sum"] and is_map_key(p["threshold"], "lt") and t < w.full) do
       since = w.since || t

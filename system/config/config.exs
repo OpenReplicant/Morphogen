@@ -8,6 +8,8 @@ config :morphogen,
   restart_intensity: {3, 5},
   # the KPI patterns to watch, a JSON file (Morphogen.Kpi has its format); nil watches nothing
   kpi_file: nil,
+  # the folder where a breach becomes a work item, a JSON file (Morphogen.Kpi.WorkItem); nil writes none
+  work_dir: nil,
   # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
   otlp: nil,
   # what to start (Morphogen.Application): loop cells, conversations, proxies, and child specs of anything else

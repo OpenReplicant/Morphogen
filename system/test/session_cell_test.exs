@@ -2,7 +2,7 @@ defmodule Morphogen.SessionCellTest do
   use ExUnit.Case, async: false
   import Morphogen.TestHelpers
   alias Cascode.Session
-  alias Morphogen.{Cell, LiveMap, Observe, Placement}
+  alias Morphogen.{Cell, Kpi, LiveMap, Observe, Placement}
 
   defmodule Says do
     @behaviour Cascode.Tier
@@ -10,7 +10,7 @@ defmodule Morphogen.SessionCellTest do
 
     def decide(input, test) do
       send(test, {:asked, input})
-      {:answer, "ok", 0.5}
+      if input["text"] == "say nothing", do: :abstain, else: {:answer, "ok", 0.5}
     end
   end
 
@@ -53,6 +53,51 @@ defmodule Morphogen.SessionCellTest do
 
     refute log =~ "hello"
     assert [%{text: "hello", reply: "ok"}] = Session.view(session).turns
+  end
+
+  test "a pattern measures the time to an answer from the cell's own reports", ctx do
+    {:ok, _} = Cell.Session.start(ctx.name, ctx.spec, loop: ctx.loop)
+    session = Placement.via(ctx.name)
+
+    for text <- ["hello", "say nothing"] do
+      {:ok, id} = Session.say(session, text)
+      Session.await(session, id)
+    end
+
+    reports = fn -> for %{"kind" => "cell.request", "cell" => c} = e <- Observe.recent(), c == ctx.name, do: e end
+    [nothing, answer] = eventually(fn -> length(reports.()) == 2 && reports.() end)
+    assert %{"answered" => true, "duration_us" => us} = answer
+    assert %{"answered" => false} = nothing
+    assert is_integer(us)
+
+    # ten answers as the cell reports them, 1 to 10 s, and ten messages stopped at once
+    now = 1_000_000
+
+    events =
+      for s <- 1..10,
+          e <- [%{answer | "duration_us" => s * 1_000_000}, %{nothing | "duration_us" => 1}],
+          do: %{e | "at_ms" => now}
+
+    for {op, over, value} <- [{"p50", 4, 5_000_000}, {"p95", 9, 10_000_000}], {limit, found} <- [{over, 1}, {10, 0}] do
+      select =
+        for {k, v} <- [{"kind", "cell.request"}, {"cell", ctx.name}, {"answered", true}], do: %{"field" => k, "eq" => v}
+
+      p =
+        Kpi.check!(%{
+          "name" => "slow answers",
+          "select" => %{"all" => select},
+          "aggregate" => %{"op" => op, "field" => "duration_us"},
+          "window_s" => 600,
+          "threshold" => %{"gt" => limit * 1_000_000},
+          "hold_s" => 0,
+          "late_s" => 0,
+          "about" => ctx.name
+        })
+
+      w = Enum.reduce(events, Kpi.Window.new(p, now - 1000), &Kpi.Window.observe(&2, &1, now))
+      {breaches, %{value: ^value}} = Kpi.Window.advance(w, now)
+      assert length(breaches) == found
+    end
   end
 
   test "one open to any provider has the input's own mark; a spec that says nothing is refused", ctx do
