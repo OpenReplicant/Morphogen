@@ -8,6 +8,7 @@ defmodule Morphogen.RestartTest do
   @children [
     Morphogen.Observe,
     Morphogen.Kpi,
+    Morphogen.Kpi.Writer,
     Morphogen.Placement.Local,
     Morphogen.Registry,
     Morphogen.CellSupervisor

@@ -1,10 +1,13 @@
 """The improve loop (PLAN 8g) and its live trigger, events (8u): only the optimizers a cell approves on the base,
 probes on the `search` set, one verdict, a proposal file; events start a candidate and never decide one."""
 
+import collections
 import json
+import random
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import yaml
@@ -13,8 +16,8 @@ from morphogen import events as E
 from morphogen import improve as I
 from morphogen.documents import load_config
 from tests.catalog import FILE, dump
-from tests.fixture import git
-from tests.fixture_cells import CellsProject, cells_doc
+from tests.fixture_cells import CellsProject, StepWorker, cells_doc, commit_of
+from tests.fixture_scored import INPUTS
 
 EVENT = {"schema": "event.v1", "at": "2026-12-08T14:02:11Z", "source": "component:s1pair",
          "entity": "component:tau2-retail-skill", "cell": "classify", "kind": "s2_invalid",
@@ -24,13 +27,7 @@ EVENT = {"schema": "event.v1", "at": "2026-12-08T14:02:11Z", "source": "componen
 
 
 def approve(p: CellsProject, optimizers) -> None:
-    """Commit `optimizers:` on the classify cell to main (the base the loop reads)."""
-    doc = cells_doc()
-    doc["cells"]["classify"]["optimizers"] = optimizers
-    p.write(FILE, dump(doc))
-    git(p.repo, "add", FILE)
-    git(p.repo, "commit", "-q", "-m", "approve optimizers")
-    p.cfg = load_config(p.repo)
+    p.approve(optimizers)
 
 
 class Events(unittest.TestCase):
@@ -245,6 +242,187 @@ class Worker(unittest.TestCase):
 def subprocess_branches(repo):
     import subprocess
     return subprocess.run(["git", "branch"], cwd=repo, capture_output=True, text=True).stdout
+
+
+class Archive(StepWorker, unittest.TestCase):
+    """Versions kept with their parents and scores; the next parent drawn; the budget spent; the best proposed."""
+
+    def versions(self):
+        return [r for r in self.p.evidence.dump() if r.get("kind") == "version"]
+
+    def test_the_default_starts_from_the_base_and_stops_at_the_first_gain(self):
+        self.project()
+        r = self.run_steps([5, 30, 50], archive=False)
+        self.assertEqual([t["parent"] for t in r["trials"]], [0, 0])        # 5 is worse, 30 a gain; 50 is not tried
+        self.assertNotIn("seed", r)
+        self.assertNotIn("parent", self.tasks()[1])
+        self.assertEqual(r["best"]["version"], 2)
+
+    def test_every_version_is_kept_the_budget_is_spent_and_the_best_proposed(self):
+        self.project()
+        r = self.run_steps([30, 5, 50, 60], seed=3)
+        self.assertEqual((len(r["trials"]), r["verdict"], r["best"]["version"], r["seed"]), (4, "pass", 3, 3), r)
+        recs = self.versions()
+        self.assertEqual([x["outcome"]["version"] for x in recs], [1, 2, 3, 4])
+        self.assertEqual([x["outcome"]["reason"] for x in recs], [f"set it to {t}" for t in (30, 5, 50, 60)])
+        self.assertLess(recs[1]["outcome"]["scores"].popitem()[1]["gain"], 0)            # the worse one too
+        commits = {commit_of(self.p.repo), *(x["refs"]["candidate"] for x in recs)}
+        self.assertTrue(all(x["refs"]["parent"] in commits for x in recs))
+        self.assertTrue(self.p.evidence.verify()[0])
+        for x, t in zip(recs, r["trials"]):         # a version's commit descends from the parent it names
+            self.assertEqual(commit_of(self.p.repo, x["refs"]["candidate"] + "^"), x["refs"]["parent"])
+
+    def test_a_later_run_starts_from_what_earlier_runs_left(self):
+        self.project()
+        self.run_steps([48], seed=1)
+        r = self.run_steps([49, 50, 47], seed=5)
+        self.assertEqual([t["version"] for t in r["trials"]], [2, 3, 4])
+        told = [t["parent"] for t in self.tasks() if "parent" in t]
+        self.assertIn(1, [t["parent"] for t in r["trials"]])
+        first = next(t for t in told if t["version"] == 1)
+        self.assertEqual(first["reason"], "set it to 48")
+        self.assertIn("metrics", first["probe"])                  # from the judge's record of the earlier run's probe
+
+    def test_the_same_seed_draws_the_same_parents(self):
+        drawn = []
+        for _ in range(2):
+            self.project()
+            drawn.append([t["parent"] for t in self.run_steps([30, 5, 20, 40, 45], seed=11)["trials"]])
+            self.p.close()
+        self.assertEqual(*drawn)
+
+    def test_the_better_and_the_less_tried_are_likelier_and_none_is_left_out(self):
+        k = I.Versions.__new__(I.Versions)
+        v = lambda c, p: {"commit": c, "parent": p}
+        k.all = [v("base", None), v("good", "base"), v("bad", "good"), v("refused", "good")]
+        gain = {"base": 0.0, "good": 0.5, "bad": -0.4}
+        k.gains = lambda versions: [(x, gain[x["commit"]]) for x in versions if x["commit"] in gain]
+        rng = random.Random(0)
+        n = collections.Counter(k.parent(rng)["commit"] for _ in range(4000))
+        self.assertGreater(n["good"], n["base"])
+        self.assertGreater(n["base"], n["bad"])
+        self.assertGreater(n["bad"], 0)
+        self.assertEqual(n["refused"], 0)
+        k.all += [v(f"c{i}", "good") for i in range(9)]
+        again = collections.Counter(k.parent(rng)["commit"] for _ in range(4000))
+        self.assertLess(again["good"], n["good"] / 2)
+
+    def test_the_odds_do_not_depend_on_the_metrics_scale(self):
+        k = I.Versions.__new__(I.Versions)
+        k.all = [{"commit": c, "parent": None} for c in "abcd"]
+        drawn = []
+        for scale in (1e-4, 1, 1e6):
+            k.gains = lambda versions: list(zip(versions, (0.0, 2 * scale, 3 * scale, -5 * scale)))
+            rng = random.Random(0)
+            drawn.append(collections.Counter(k.parent(rng)["commit"] for _ in range(2000)))
+        self.assertEqual(drawn[0], drawn[1])
+        self.assertEqual(drawn[1], drawn[2])
+        self.assertGreater(drawn[0]["c"], drawn[0]["b"])
+
+    def test_a_version_that_crashes_is_recorded_and_does_not_stop_this_run_or_the_next(self):
+        self.project(code=True)
+        crash = ("if t == 48: open(p, 'a').write('import sys\\nif any(\"bench\" in a for a in sys.argv): "
+                 "raise SystemExit(3)\\n')\n")
+        for archive, steps in ((False, [48, 30]), (True, [49, 47, 46]), (True, [48, 50])):
+            r = self.run_steps(steps, also=crash, archive=archive, seed=1)
+            self.assertNotIn("stopped", r)
+            self.assertEqual(len(r["trials"]), len(steps), r)
+        [crashed] = [t for t in r["trials"] if t["probe_gain"] is None]
+        self.assertIn("benchmark failed (exit 3)", crashed["refused"])
+        bad = [x for x in self.versions() if x["outcome"]["reason"] == "set it to 48"]
+        self.assertEqual(len(bad), 2)                             # scored once each: later runs do not probe them again
+        self.assertFalse({x["refs"]["candidate"] for x in bad} & {x["refs"]["parent"] for x in self.versions()})
+        self.assertFalse({x["refs"]["candidate"] for x in bad}
+                         & {x["refs"]["candidate"] for x in self.p.evidence.query(where={"kind": "verdict"})})
+        self.assertIn("run_failed", json.dumps(self.tasks()))
+
+    def test_a_fault_that_is_not_the_versions_stops_the_run_and_is_not_its_score(self):
+        self.project()
+        gold = self.p.private_dir / "gold.json"
+        kept = gold.read_text()
+        r = self.run_steps([50, 49], also=f"open({str(gold)!r}, 'w').write('not json')\n", seed=1)
+        self.assertIn("scorer failed", r["stopped"])
+        self.assertEqual([x["outcome"]["scores"] for x in self.versions()], [{}])
+        gold.write_text(kept)
+        r = self.run_steps([11], seed=1)                          # scored now, and the best
+        self.assertEqual((r["best"]["version"], r["verdict"]), (1, "pass"), r)
+
+    def test_a_budget_spent_on_the_base_leaves_the_version_unscored(self):
+        self.project(code=True)
+        crash = "if t == 48: open(p, 'a').write('import sys\\nif \"bench\" in sys.argv[0]: raise SystemExit(3)\\n')\n"
+        for limit in (2, 9):
+            local = json.loads(json.dumps(self.p.cfg["local"]["cells"]))
+            self.p.write("morphogen.local.yaml", yaml.safe_dump({"cells": local, "budget": {"probes_per_day": limit},
+                                                                 "sandbox": self.p.cfg["sandbox"], "unhidden_answers": True}))
+            self.p.cfg = load_config(self.p.repo)
+            r = self.run_steps([30, 48] if limit == 2 else [31], also=crash, seed=1)
+            scores = [x["outcome"]["scores"] for x in self.versions() if x["outcome"]["reason"] == "set it to 48"]
+            if limit == 2:                     # 30 took one probe, the base in 48's place the other
+                self.assertIn("stopped", r)
+                self.assertEqual(scores, [{}])
+        self.assertIn("benchmark failed", json.dumps(scores[1]))         # tried twice, on a day with probes left
+
+    def test_a_log_from_before_versions_named_their_tree_is_read(self):
+        self.project()
+        self.p.evidence.append({
+            "claim": "classify: version 1", "kind": "version", "subject": {"system": "classify", "path": "cell:classify"},
+            "refs": {"base": commit_of(self.p.repo), "candidate": "0" * 40, "parent": commit_of(self.p.repo)},
+            "outcome": {"version": 1, "branch": "gone", "reason": "", "scores": {}}, "trust": "stated", "by": "improve"})
+        r = self.run_steps([50], seed=1)
+        self.assertEqual((r["trials"][0]["version"], r["verdict"]), (2, "pass"), r)
+
+    def test_a_fault_that_passes_is_not_the_versions(self):
+        self.project()
+        real, calls = I.judge_mod.probe, []
+
+        def flaky(*a, **kw):
+            calls.append(a[3])
+            if len(calls) == 1:
+                raise I.judge_mod.JudgeError("the meter's open failed")
+            return real(*a, **kw)
+        with unittest.mock.patch.object(I.judge_mod, "probe", flaky):
+            r = self.run_steps([50], seed=1)
+        self.assertEqual((len(calls), r["verdict"]), (3, "pass"), r)
+        self.assertEqual(calls[1], commit_of(self.p.repo))
+
+    def test_a_score_stops_counting_when_its_questions_change(self):
+        self.project()
+        self.run_steps([50], seed=1)
+        kept = lambda: I.Versions(self.p.repo, self.p.cfg, "classify", commit_of(self.p.repo), self.p.evidence,
+                                  I._cell_at(self.p.repo, commit_of(self.p.repo), "cell:classify")[2], 1)
+        self.assertEqual([g for _, g in kept().gains(kept().all)][1:], [kept().practice(kept().all[1])])
+        search = self.d / "search"
+        search.mkdir()
+        (search / "gold.json").write_text(json.dumps(["high" if x >= 20 else "low" for x in INPUTS]))
+        self.p.set_local(search=str(search))
+        self.assertEqual(len(kept().gains(kept().all)), 1)        # the base alone
+        r = self.run_steps([20], seed=1)                          # the run scores version 1 again, on the new questions
+        now = kept()
+        self.assertEqual(len(now.gains(now.all)), 3)
+        self.assertEqual(len(now.all[1]["scores"]), 2)
+        self.assertEqual(r["best"]["version"], 2, r)
+
+    def test_a_spent_probe_budget_ends_the_run_and_the_best_is_still_proposed(self):
+        self.project()
+        self.p.write("morphogen.local.yaml", (self.p.repo / "morphogen.local.yaml").read_text()
+                     + "budget: {probes_per_day: 2}\n")
+        self.p.cfg = load_config(self.p.repo)
+        r = self.run_steps([30, 50, 40, 41], seed=1)
+        self.assertIn("probe budget", r["stopped"])
+        self.assertEqual((len(r["trials"]), r["best"]["version"], r["verdict"]), (2, 2, "pass"), r)
+
+    def test_versions_are_chosen_on_the_selection_set(self):
+        self.project(selection=30)
+        r = self.run_steps([50, 30], seed=1)                      # 50 is right on `search`, 30 on `selection`
+        self.assertEqual(r["best"]["version"], 2, r)
+        self.assertGreater(r["trials"][0]["probe_gain"], r["trials"][1]["probe_gain"])
+
+    def test_an_optimizer_says_it_does_not_use_them(self):
+        self.project(selection=30)
+        self.p.approve(["hillclimb"])
+        r = I.improve(self.p.repo, self.p.cfg, "cell:classify", self.p.evidence, trials=2, rounds=1,
+                      proposals=self.d / "out")
+        self.assertIn("are the worker's", r["note"])
 
 
 class Cli(unittest.TestCase):

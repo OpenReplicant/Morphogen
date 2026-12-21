@@ -21,6 +21,11 @@ defmodule Morphogen.Kpi do
   - `threshold`: `gt` or `lt` and a number. `hold_s`: for how long without a break it must be met to be a breach.
   - `late_s` (default 10): how long to wait for events that arrive late; a breach is seen that much later.
   - `cell` (optional): the `Morphogen.Cell.Loop` that a breach is handed to for a plan.
+  - `about` (optional): the cell or proxy the KPI is of, by its name on the live map, for the breach's work item
+    (`Morphogen.Kpi.WorkItem`).
+
+  A percentile of the time to an answer comes from a cell's own reports: select `kind` `cell.request` and the `cell`,
+  and take `p50` or `p95` of `duration_us`, in microseconds. `Morphogen.Cell.Session` says what that time is.
 
   A file with anything else in it is refused whole, so a misspelt limit can't pass for no limit. `Morphogen.Kpi.Window`
   has the rules of evaluation and `Morphogen.Kpi.Evaluator` what follows a breach.
@@ -29,7 +34,7 @@ defmodule Morphogen.Kpi do
   alias Morphogen.Kpi.{Evaluator, Window}
 
   @required ["name", "select", "aggregate", "window_s", "threshold", "hold_s"]
-  @optional ["late_s", "cell"]
+  @optional ["late_s", "cell", "about"]
 
   def start_link(opts \\ []), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -102,7 +107,7 @@ defmodule Morphogen.Kpi do
     (is_integer(p["window_s"]) and p["window_s"] > 0) || bad.("window_s is a whole number of seconds above 0")
     for k <- ["hold_s", "late_s"], not (is_integer(p[k]) and p[k] >= 0), do: bad.("#{k} is a whole number of seconds")
     threshold?(p["threshold"]) || bad.("threshold is gt or lt and a number")
-    (is_nil(p["cell"]) or is_binary(p["cell"])) || bad.("cell is a name")
+    for k <- ["cell", "about"], not (is_nil(p[k]) or is_binary(p[k])), do: bad.("#{k} is a name")
     p
   end
 

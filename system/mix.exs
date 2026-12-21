@@ -13,7 +13,7 @@ defmodule Morphogen.MixProject do
       deps: [
         {:cascode_web,
          git: "https://github.com/OpenReplicant/Cascode.git",
-         ref: "7c26a9c18302a16615a90ea4db4bed88a3e91f6c",
+         ref: "cbc25eda66743aff0b1b40a62299a02aeb1cc493",
          subdir: "web"}
       ],
       aliases: [test: "test --no-start"]

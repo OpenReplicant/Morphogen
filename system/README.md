@@ -6,7 +6,7 @@ with templates for components off the BEAM (observer, health check and gateway r
 and never restarts the remote), a cell that decides through a Cascode loop, the live map read from the supervision
 tree, and the watching: OpenTelemetry traces and the cells' own reports come in through Observe, an evaluator for each
 KPI pattern says when its KPI is breached (in the log too), and the breach goes to a Cascode loop cell for a plan. The plan is reported,
-not carried out.
+not carried out. Where a folder is named for it, the breach is also written there as a work item for a coding agent or a person.
 
 ## Running a system
 
@@ -56,6 +56,46 @@ service:
 
 A pattern about requests should select `span_kind` `server`: Bifrost sends about 20 more spans for each request, for its
 plugins' steps, and those are `ok` even when the request failed, so a share of errors over all of them hides an outage.
+
+The time to an answer needs no traces: a conversation reports each one. This pattern is breached when the 95th
+percentile (`p50` for the median) of an hour's answers is over 20 seconds, for a minute:
+
+```json
+{"patterns": [{
+  "name": "slow-answers", "about": "assistant",
+  "select": {"all": [{"field": "kind", "eq": "cell.request"}, {"field": "cell", "eq": "assistant"},
+                     {"field": "answered", "eq": true}]},
+  "aggregate": {"op": "p95", "field": "duration_us"},
+  "window_s": 3600, "threshold": {"gt": 20000000}, "hold_s": 60}]}
+```
+
+`Morphogen.Cell.Session` says what that time leaves out: above all, the wait for a turn. One slow answer is enough to
+breach a p95 of fewer than 20.
+
+## A breach as a piece of work
+
+Name a folder, and a KPI that stays in breach for its `hold_s` is written there as a work item, a JSON file for a
+coding agent or a person to pick up (`Morphogen.Kpi.WorkItem` has the format):
+
+```elixir
+config :morphogen, work_dir: "/path/to/work"
+```
+
+It holds the KPI (its window and threshold), what was observed and since when, what the cell named by the pattern's
+`about` is for (its intent and KPIs), and where the evidence is: the time, the KPI file and the cell's ledger. It holds
+no message. Paths are as Morphogen sees them, so in a container they are the container's.
+
+- A KPI has one file, `NAME.json` (a long name is cut, with a hash after it), so one item, however often it is breached; the file counts the breaches.
+- When the KPI recovers, the same file says so: `status` is `recovered`, or `no events` when its window has emptied and
+  there is nothing to judge, which is not a recovery.
+- The item is open while its file is there. Whoever has done the work moves the file out of the folder, or deletes it;
+  the next breach writes a new one.
+- A write that fails is in the log (`kpi.unfiled`) and tried again every 30 seconds, as is a disk that
+  does not answer reported; the watching goes on, and the file is right once the disk works again.
+
+Nothing acts on an item by itself.
+
+## Where it came from, and its tests
 
 It started as part of build step 2 in Cascode (Substrate `docs/replan-2026-12-18.md`) and moved here on 2026-12-19,
 when Pete scoped Cascode to the cascading agent loop. Cascode is its one dependency, with its pages (`cascode_web`, which brings

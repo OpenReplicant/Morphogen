@@ -7,7 +7,8 @@ defmodule Morphogen.LiveMap do
   - every node: `"id"` (the pid), `"parent"` (its supervisor's id, nil at the top), `"kind"` (`"supervisor"`,
     `"process"`, `"cell"`, `"proxy"` or `"kpi"`) and `"name"`;
   - a cell or a proxy also has what its spec says it is for (`"intent"`, `"kpis"`, `"privacy"`, `"risk"`), and a cell
-    its `"module"`, a proxy its `"template"`, `"role"` and last known `"status"`;
+    its `"module"`, a proxy its `"template"`, `"role"` and last known `"status"`; one with a Cascode loop has the
+    path of its `"ledger"`;
   - a KPI evaluator has its pattern's `"aggregate"`, `"window_s"`, `"threshold"`, `"hold_s"` and `"cell"`, and whether it
     is in `"breach"` or `"ok"` as its `"status"`.
 
@@ -38,6 +39,21 @@ defmodule Morphogen.LiveMap do
       nil -> []
       pid -> walk(pid, nil, top, :supervisor)
     end
+  end
+
+  @doc "What the cell or proxy called `name` on the map says of itself, or nil when none is running."
+  @spec placed(String.t()) :: map | nil
+  def placed(name) do
+    with id when id != nil <- Enum.find(Morphogen.Placement.names(), &(Morphogen.Cell.Server.label(&1) == name)),
+         pid when is_pid(pid) <- Morphogen.Placement.whereis(id),
+         {:morphogen, described} <- :proc_lib.get_label(pid) do
+      described
+    else
+      _ -> nil
+    end
+  rescue
+    # the names are being restarted
+    ArgumentError -> nil
   end
 
   defp walk(pid, parent, id, type) do

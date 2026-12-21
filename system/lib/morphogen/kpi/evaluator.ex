@@ -11,11 +11,15 @@ defmodule Morphogen.Kpi.Evaluator do
   for as long as the breach lasts. One is decided at a time, outside this process. Events about the cell itself are
   not watched, or its own slow answer to a breach could be the next breach.
 
+  With a `:work_dir` configured, a breach and its end are also recorded in the KPI's work item
+  (`Morphogen.Kpi.WorkItem`). This process only says so to `Morphogen.Kpi.Writer`, so a disk that fails or hangs never
+  stops the watching.
+
   The window is in memory, so a restarted evaluator starts from an empty one, and reports a breach that is still
-  going on again.
+  going on again. One that ended meanwhile is recorded as ended once a whole window has been seen without it.
   """
   use GenServer
-  alias Morphogen.Kpi.Window
+  alias Morphogen.Kpi.{Window, Writer}
   alias Morphogen.Observe
   require Logger
 
@@ -27,7 +31,9 @@ defmodule Morphogen.Kpi.Evaluator do
   @impl true
   def init(pattern) do
     Process.send_after(self(), :tick, @tick)
-    {:ok, label(%{pattern: pattern, window: Window.new(pattern, now()), todo: nil, task: nil, retry_at: 0})}
+    s = %{pattern: pattern, window: Window.new(pattern, now()), todo: nil, task: nil, retry_at: 0}
+    dir = Application.get_env(:morphogen, :work_dir)
+    {:ok, label(Map.merge(s, %{work_dir: dir, latest: nil}))}
   end
 
   @impl true
@@ -43,7 +49,7 @@ defmodule Morphogen.Kpi.Evaluator do
     Process.send_after(self(), :tick, @tick)
     {found, window} = Window.advance(s.window, now())
     s = Enum.reduce(found, %{s | window: window}, &found/2)
-    {:noreply, s |> hand_over() |> label()}
+    {:noreply, s |> hand_over() |> settle() |> file() |> label()}
   end
 
   def handle_info({:DOWN, ref, :process, _, result}, %{task: {ref, breach}} = s),
@@ -53,7 +59,7 @@ defmodule Morphogen.Kpi.Evaluator do
 
   defp found(event, s) do
     report(event)
-    %{s | todo: if(event["kind"] == "kpi.breach", do: event), retry_at: 0}
+    file(%{s | todo: if(event["kind"] == "kpi.breach", do: event), retry_at: 0, latest: event})
   end
 
   defp hand_over(%{todo: %{} = breach, task: nil, pattern: %{"cell" => cell}} = s) when is_binary(cell) do
@@ -85,8 +91,22 @@ defmodule Morphogen.Kpi.Evaluator do
     %{s | task: nil, retry_at: now() + @retry}
   end
 
-  defp report(event) do
-    level = if event["kind"] in ["kpi.breach", "kpi.unplanned"], do: :warning, else: :notice
+  # nothing found in the first whole window: an item from before a restart that still says breach is out of date
+  defp settle(%{latest: nil, window: %{since: nil, next: next, full: full} = w} = s) when next > full,
+    do: %{s | latest: %{"kind" => "kpi.cleared", "at_ms" => next - 1000, "value" => w.value}}
+
+  defp settle(s), do: s
+
+  # the latest is said again each second, for a writer that was restarted
+  defp file(s) do
+    if s.work_dir && s.latest, do: Writer.want(s.work_dir, s.pattern, s.latest)
+    s
+  end
+
+  @doc false
+  # an event of this step, for `Morphogen.Observe` and the log; also the writer's
+  def report(event) do
+    level = if event["kind"] in ["kpi.breach", "kpi.unplanned", "kpi.unfiled"], do: :warning, else: :notice
     Logger.log(level, fn -> event["kind"] <> " " <> JSON.encode!(Map.delete(event, "kind")) end)
     Observe.emit(event)
   end

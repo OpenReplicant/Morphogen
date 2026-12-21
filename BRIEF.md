@@ -447,7 +447,8 @@ graduates to its own repository.
 - Token cost observed from outside, through a model gateway (#43).
 - How the selector learns beyond a bandit over optimizers: choosing scope (cell, group, whole), and a
   model-based policy that can also extend the catalog.
-- Escaping local optima at the promotion level: multi-step candidates and a stepping-stone archive.
+- Escaping local optima at the promotion level: multi-step candidates. (The improve loop's worker has a stepping-stone
+  archive since 2026-12-21, `--archive`; the optimizers have none.)
 - Not read yet: AFlow's evaluator; Pact; Argo Rollouts' official analysis docs (the field names
   seen were in tutorials); the scip-python and scip-typescript licences.
 

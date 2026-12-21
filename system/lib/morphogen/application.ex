@@ -3,6 +3,7 @@ defmodule Morphogen.Application do
   Morphogen's system layer: running a system on the BEAM, one actor per component.
 
       Morphogen.Supervisor
+      ├── Morphogen.Kpi.Writer (the work items)
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
@@ -35,7 +36,7 @@ defmodule Morphogen.Application do
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
 
     children =
-      [Morphogen.Kpi, Morphogen.Observe] ++
+      [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe] ++
         Morphogen.Placement.child_specs() ++
         configured(:otlp, Morphogen.Otlp.Receiver) ++ env(:children)
 

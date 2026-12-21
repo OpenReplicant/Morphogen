@@ -211,7 +211,8 @@ defmodule Morphogen.KpiTest do
           {"aggregate", %{"op" => "mean"}},
           {"aggregate", %{"op" => "share", "of" => %{}}},
           {"select", %{"field" => "kind", "is" => "x"}},
-          {"cell", 1}
+          {"cell", 1},
+          {"about", 1}
         ],
         do: assert({:error, _} = read.([Map.put(good, k, v)]), "#{k}: #{inspect(v)}")
 

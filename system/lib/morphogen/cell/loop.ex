@@ -59,6 +59,9 @@ defmodule Morphogen.Cell.Loop do
   end
 
   @impl true
+  def about(s), do: %{"ledger" => s.loop.ledger.path}
+
+  @impl true
   def handle_request({:decide, input}, s) do
     {decision, loop} = Cascode.decide(s.loop, mark(input, s))
     {:reply, decision, %{s | loop: loop}}

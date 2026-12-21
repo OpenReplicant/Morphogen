@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **The improve loop keeps its versions and can build on them.** Every version a worker writes is recorded in the
+  evidence log with its parent, reason and practice score, the worse ones too. `morphogen improve --archive` (and the MCP
+  tool's `archive`) starts each attempt from an earlier version, drawn by score and by how few children it has (`--seed`
+  repeats it), spends all of `--trials` instead of stopping at the first gain, and sends the best to the judge. A score
+  counts only for the question set it was made with. `selection` beside `search` in `morphogen.local.yaml` chooses
+  versions on questions their author is shown no results of. Without `--archive` and `selection` the loop runs as
+  before, except: branch numbers go on from earlier runs on the same base instead of overwriting their branches; an agent
+  that commits its own edits is no longer taken for one that changed nothing; a version whose run crashes or times out
+  counts as an attempt without a gain instead of ending the run with an error; and the prompt asks for a last line with
+  the reason. The judge is unchanged. Red team: `ArchiveCheats`. Why: in the Darwin Gödel Machine's ablation
+  (arXiv 2505.22954) the archive reached 50%, always taking the best 39.7%, and no archive 23%.
+
 - **`morphogen-mcp --tools NAME,...`** serves only the tools named, and removes the rest, so they can be neither listed
   nor called; an unknown name stops the server. For an agent that can reach the judge's HTTP port (Substrate's):
   serve it the tools it may call, and keep the verdicts for a person.
