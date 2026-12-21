@@ -61,7 +61,29 @@ set (a cell with held-out answers and no `search` set is refused), the best sent
 proposal file with the verdict's evidence seq. Merging stays a person's. `worker` in `optimizers:` is the
 approach that is not an optimizer: an agent edits the cell's files (`--worker CMD`; by default Claude Code on
 sonnet, file tools only), each attempt on a branch from the base and probed, the probe's diagnostics fed to the
-next, the best judged once.
+next, the best judged once. By default every attempt starts from the base and the first gain ends the run.
+
+**Versions.** Each version a worker writes is kept in the evidence log, the worse ones too (`kind: version`, by
+`improve`, `trust: stated`): its commit, its parent, the author's one-line reason and its scores. With `--archive` a run
+builds on them. Each attempt starts from a version drawn from all those kept for the same base, with a chance that rises
+with its score and falls with the children it has (the Darwin Gödel Machine's rule; the base counts as a version with
+gain 0, and a refused version is never drawn). The run ends when `--trials`, or the day's probes, are spent, and the
+best goes to the judge. `--seed` repeats the draws; without it one is drawn and written in the proposal.
+
+- **A probe is still against the base**, and so is the verdict, so a chain of versions may change no more than one can.
+- **A score names its question set:** the digest of the set's files (and of `inputs`). When they change, it stops
+  counting, and the next `--archive` run probes those versions again, outside `--trials` but within
+  `budget.probes_per_day`. When the trunk moves, the versions of the old base stay on record and a new archive starts.
+- **Separate sets for learning and choosing.** `selection` beside `search` in `morphogen.local.yaml` names a second
+  set of answers. The author is told results on `search` alone; versions are chosen (as parents, as the first gain, as
+  the best) on `selection`, which costs a second probe for each. It must be a directory outside the repository that is
+  not, does not hold and does not copy `private`, `search` or `inputs`, on a runner that hides it from the code under
+  test (as for `private`). A partly shared set is not noticed: keep the cases apart. The proposal gives practice gains
+  only; the selection gains are in the evidence log, so keep the log, and an `evidence_file`, from an author who
+  should not learn them. What an author can always infer is which version was chosen.
+- **One verdict per version.** A version that failed is not sent again, nor are the same files in another commit, until
+  the held-out answers change.
+- Settings searched by an optimizer use neither `--archive` nor `selection`; the proposal says so.
 
 The live trigger is a file of `event.v1` lines a component writes about what it saw in use
 ([`schemas/event.v1.json`](../schemas/event.v1.json), [docs/contract.md](contract.md)).
@@ -188,7 +210,8 @@ a rule file.
   may write in the checkout (an agent drafting candidates there), keep that file outside it and name it in
   `MORPHOGEN_LOCAL` for the server and the judge: a `morphogen.local.yaml` in the checkout is then never read, so a
   forged one cannot name other answers (`status` reports one that is there).
-  Verdicts score against `private`; probes, and so every optimizer, against `search`. The private set
+  Verdicts score against `private`; probes, and so every optimizer, against `search`; the worker's versions may be
+  chosen on a third set, `selection` ([the improve loop](#the-improve-loop)). The private set
   has a verdict budget: it serves `verdicts` verdicts (default 5), each at `alpha / verdicts` (default
   `alpha` 0.05, so 0.01 each), and is then spent, so the judge asks for fresh held-out data. Set both beside
   `private`; `verdicts: 0` turns the budget off, and the verdict says so. A scorer
@@ -277,7 +300,7 @@ described this way: one `catalog-info.yaml`, its `er` System carrying the F1 wor
 | Evidence | `evidence.py` | an append-only, hash-chained log of measured and stated claims, in git's own directory |
 | Observers | `observers.py` | `command` (a command after each run) and `otel` (an OpenTelemetry receiver in the judge that adds up each run's telemetry, such as Claude Code's cost, tokens and tool results) |
 | Optimizers | `optimize.py` | a catalog behind one contract: grid, random, hill-climb (with `restarts`) and simulated annealing (`anneal`), built in; Optuna and GEPA adapters (optional extras); and the `selector`, whose bandit policy (primed by earlier verdicts, with a stagnation signal) chooses which proposes next. A model-based policy is planned; packages add more through the `morphogen.optimizers` entry point. `tune` checks, writes and probes each proposal and judges the best |
-| Improve loop | `improve.py`, `events.py` | `morphogen improve`: the loop on a cell's approved optimizers, or the `worker` approach, with a proposal file; `event.v1` lines in, the router role (rules or a command), diagnoses out |
+| Improve loop | `improve.py`, `events.py` | `morphogen improve`: the loop on a cell's approved optimizers, or the `worker` approach, with a proposal file, every version a worker wrote kept, and `--archive` to build on them; `event.v1` lines in, the router role (rules or a command), diagnoses out |
 | Interfaces | `cli.py`, `mcp_server.py` | the command line and an MCP server with 14 tools, over stdio or Streamable HTTP |
 | Plugin | `.claude-plugin/`, `skills/`, `agents/` | the Claude Code plugin around the MCP server; the skills (`map`, `catalog`, `research`, `research-loop`, `morphogen`) are plain Agent Skills any harness can load; the `worker` and `reviewer` agents |
 | Research site | `site/`, `site.py` | a static site for any system's research loop, from its claims, map and options: a page per claim, paper, trial, model, option and role with links both ways, the queue, predictions and calibration, and steering links into its own repository. `morphogen site init` writes a starter `site.toml` into a research project, `morphogen site build --config site.toml --out _site [--base /research]` builds it, and `skills/research-loop/research-site.yml` deploys it to GitHub Pages ([site/README.md](../site/README.md)) |
@@ -466,7 +489,7 @@ disk. The trade-off is open (see "Limits").
   candidate's tree visible, nothing kept between runs, resource limits. A cell can require them.
 - **Everything is evidence:** every verdict and probe is logged as `trust: measured, by: judge`.
 
-The red team holds the known ways to cheat: 108 tests in `tests/test_redteam.py`, with the default-deny
+The red team holds the known ways to cheat: 130 tests in `tests/test_redteam.py`, with the default-deny
 cheats in `tests/test_cells.py`, from patching the timer to reading the held-out answers, rigging
 the bench, widening `change` in the candidate's own catalog, breaking a neighbour's
 contract, winning locally while the system gets slower, switching telemetry off to look free, raising

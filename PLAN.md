@@ -99,6 +99,9 @@ with the suite passing locally and in Podman, plus an A/A check where the statis
   committed on a branch and probed, and the probe's diagnostics go into the next attempt. The first attempt with a
   gain goes to the judge once. `--worker CMD` sets the agent; default Claude Code (sonnet) with file tools only.
   Open: the worker runs as the operator's user, so where held-out answers are readable by that user, use intake.
+  Versions (2026-12-21): every version is kept in the evidence log; `--archive` starts attempts from earlier ones and
+  spends the budget; a `selection` set separates choosing from learning (docs/judge.md, "The improve loop").
+  Open: the optimizers (`tune`) use neither.
 
 - **8u. Live events, as a file (proposed 2026-12-08, the operator: "there should be a live monitor").** Today the
   improver's Monitor is the observers, which measure only during a judged run; nothing watches a system in use. A

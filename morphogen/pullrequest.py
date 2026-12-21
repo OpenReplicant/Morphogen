@@ -102,7 +102,7 @@ def local_from(path: Path | None, sandbox: str) -> dict:
             return str((here / Path(p).expanduser()).resolve()) if isinstance(p, str) else p
         for cell in (data.get("cells") or {}).values():
             if isinstance(cell, dict):
-                for k in ("private", "search", "inputs"):
+                for k in ("private", "search", "selection", "inputs"):
                     if cell.get(k):
                         cell[k] = at(cell[k])
         if isinstance(data.get("env"), dict) and data["env"].get("file"):

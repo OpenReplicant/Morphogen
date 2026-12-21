@@ -128,6 +128,7 @@ uv run morphogen pr --base main --head HEAD --sandbox podman --local /outside/mo
                                                  # a pull request, as the GitHub judge runs it
 uv run morphogen tune cell:classify              # the selector chooses optimizers
 uv run morphogen improve cell:classify           # the loop on the cell's approved optimizers; a proposal file
+uv run morphogen improve cell:classify --optimizer worker --archive --trials 8   # an agent, building on earlier versions
 uv run morphogen improve --events events.jsonl --rules rules.yaml   # events a component wrote, routed to cells
 uv run morphogen optimizers                      # the catalog
 uv run morphogen evidence --verify               # the chain, the JSON Lines file, and any --against anchors

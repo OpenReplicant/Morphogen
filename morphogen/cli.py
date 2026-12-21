@@ -176,7 +176,7 @@ def cmd_improve(a) -> int:
                            router=a.router, base=a.base, trials=a.trials, rounds=a.rounds,
                            min_confidence=a.min_confidence, min_severity=a.min_severity, dry_run=a.dry_run,
                            proposals=proposals, diagnoses_out=Path(a.diagnoses) if a.diagnoses else None,
-                           worker_command=a.worker)
+                           worker_command=a.worker, archive=a.archive, seed=a.seed)
         _print(r)
         return 0
     if not a.target:
@@ -186,7 +186,7 @@ def cmd_improve(a) -> int:
         _print(im.plan(root, cfg, a.target, a.base, a.optimizer))
         return 0
     r = im.improve(root, cfg, a.target, ev, base=a.base, optimizer=a.optimizer, trials=a.trials, rounds=a.rounds,
-                   proposals=proposals, worker_command=a.worker)
+                   proposals=proposals, worker_command=a.worker, archive=a.archive, seed=a.seed)
     _print(r)
     return 0 if r.get("verdict") == "pass" else 1
 
@@ -313,6 +313,11 @@ def main(argv: list[str] | None = None) -> int:
                     "selector over them)")
     im.add_argument("--worker", help="the worker approach's command (edits files in its working directory; the task "
                     "on stdin and in $MORPHOGEN_TASK); default: claude -p --model sonnet with file tools only")
+    im.add_argument("--archive", action="store_true", help="the worker approach: start each attempt from an earlier "
+                    "version (the better, and the less tried, the likelier), spend all of --trials, and send the best "
+                    "to the judge; default: every attempt from the base, stopping at the first gain")
+    im.add_argument("--seed", type=int, default=None, help="with --archive: the seed of the choice of versions "
+                    "(default: drawn, and written in the proposal)")
     im.add_argument("--events", help="an event.v1 JSON Lines file a component writes (the live trigger)")
     im.add_argument("--rules", help="with --events: the rules router (YAML: rules: [{match, cell, approach}])")
     im.add_argument("--router", help="with --events: a command that reads events on stdin and writes "

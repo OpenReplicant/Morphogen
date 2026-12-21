@@ -171,13 +171,15 @@ def tune(target: str, optimizer: str = "selector", steps: int = 5, trials: int =
 @server.tool()
 @_safe
 def improve(target: str, optimizer: str | None = None, trials: int = 20, rounds: int = 2,
-            base: str = "main") -> dict:
+            base: str = "main", archive: bool = False, seed: int | None = None) -> dict:
     """The improve loop on one cell: only the optimizers the cell approves (`optimizers:` on the base), probes
-    on its `search` set, one verdict on the best, and a proposal file. Merging stays a person's."""
+    on its `search` set, one verdict on the best, and a proposal file. Merging stays a person's. `archive` (the
+    worker approach): start attempts from earlier versions, drawn with `seed`, and spend all of `trials` instead of
+    stopping at the first gain."""
     from .improve import improve as improve_mod
     root, cfg = _ctx()
     return improve_mod(root, cfg, target, Evidence.for_project(root), base=base, optimizer=optimizer,
-                       trials=trials, rounds=rounds)
+                       trials=trials, rounds=rounds, archive=archive, seed=seed)
 
 
 @server.tool()

@@ -159,7 +159,7 @@ def judge_side(name: str, home: Path | None = None, run: Callable = _run) -> lis
                          f"{repo}: on {branch or '(detached)'}, base {base}" + ("; it has changes" if dirty else "")))
     local = req.local
     for cell, c in ((local.cells if local else {}) or {}).items():
-        for key in ("private", "search", "inputs"):
+        for key in ("private", "search", "selection", "inputs"):
             v = getattr(c, key)
             if not v:
                 continue

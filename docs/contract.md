@@ -73,7 +73,8 @@ facts observed about a cell: what was measured, what passed, what was refused an
   `gate` (who may merge a pass), `trust` (`measured`: the judge on the real system; `simulated`: on a
   model of it), `heldout` (the held-out set's digest and its verdict count, from PLAN 8c), `at`, `seq`.
 - **Only the judge writes `measured` and `simulated`.** A mapper treats anything else in the log as a
-  claim, not a measurement.
+  claim, not a measurement. The improve loop writes one such kind, `version` (by `improve`): a version it tried,
+  with its parent in `refs.parent` and the seq of the judge's probe behind each score in `outcome.scores`.
 - **The chain.** Each record holds `seq`, `prev` (the previous record's `hash`; 64 zeros for the first)
   and `hash`: SHA-256 of the record's canonical JSON (keys sorted, separators `,` and `:`, UTF-8,
   without `hash`). A reader can check the whole chain with these rules alone.
