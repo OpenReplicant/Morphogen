@@ -8,7 +8,8 @@ defmodule Morphogen.Cell.Server do
   def init({name, module, arg}) do
     with {:ok, spec} <- Morphogen.Cell.check_spec(module.spec(arg)),
          {:ok, state} <- module.init(arg) do
-      Morphogen.LiveMap.describe("cell", name, spec, %{"module" => inspect(module)})
+      about = if function_exported?(module, :about, 1), do: module.about(state), else: %{}
+      Morphogen.LiveMap.describe("cell", name, spec, Map.put(about, "module", inspect(module)))
       Morphogen.Observe.emit(%{"kind" => "cell.started", "cell" => label(name), "module" => inspect(module)})
       {:ok, %{name: name, module: module, spec: spec, state: state}}
     else
