@@ -7,6 +7,7 @@ import random
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import yaml
@@ -305,8 +306,60 @@ class Archive(StepWorker, unittest.TestCase):
         k.all += [v(f"c{i}", "good") for i in range(9)]
         again = collections.Counter(k.parent(rng)["commit"] for _ in range(4000))
         self.assertLess(again["good"], n["good"] / 2)
-        gain["bad"] = -1e6                                        # a relative gain has no lower bound
-        k.parent(rng)
+
+    def test_the_odds_do_not_depend_on_the_metrics_scale(self):
+        k = I.Versions.__new__(I.Versions)
+        k.all = [{"commit": c, "parent": None} for c in "abcd"]
+        drawn = []
+        for scale in (1e-4, 1, 1e6):
+            k.gains = lambda versions: list(zip(versions, (0.0, 2 * scale, 3 * scale, -5 * scale)))
+            rng = random.Random(0)
+            drawn.append(collections.Counter(k.parent(rng)["commit"] for _ in range(2000)))
+        self.assertEqual(drawn[0], drawn[1])
+        self.assertEqual(drawn[1], drawn[2])
+        self.assertGreater(drawn[0]["c"], drawn[0]["b"])
+
+    def test_a_version_that_crashes_is_recorded_and_does_not_stop_this_run_or_the_next(self):
+        self.project(code=True)
+        crash = ("if t == 48: open(p, 'a').write('import sys\\nif any(\"bench\" in a for a in sys.argv): "
+                 "raise SystemExit(3)\\n')\n")
+        for archive, steps in ((False, [48, 30]), (True, [49, 47, 46]), (True, [48, 50])):
+            r = self.run_steps(steps, also=crash, archive=archive, seed=1)
+            self.assertNotIn("stopped", r)
+            self.assertEqual(len(r["trials"]), len(steps), r)
+        [crashed] = [t for t in r["trials"] if t["probe_gain"] is None]
+        self.assertIn("benchmark failed (exit 3)", crashed["refused"])
+        bad = [x for x in self.versions() if x["outcome"]["reason"] == "set it to 48"]
+        self.assertEqual(len(bad), 2)                             # scored once each: later runs do not probe them again
+        self.assertFalse({x["refs"]["candidate"] for x in bad} & {x["refs"]["parent"] for x in self.versions()})
+        self.assertFalse({x["refs"]["candidate"] for x in bad}
+                         & {x["refs"]["candidate"] for x in self.p.evidence.query(where={"kind": "verdict"})})
+        self.assertIn("run_failed", json.dumps(self.tasks()))
+
+    def test_a_fault_that_is_not_the_versions_stops_the_run_and_is_not_its_score(self):
+        self.project()
+        gold = self.p.private_dir / "gold.json"
+        kept = gold.read_text()
+        r = self.run_steps([50, 49], also=f"open({str(gold)!r}, 'w').write('not json')\n", seed=1)
+        self.assertIn("scorer failed", r["stopped"])
+        self.assertEqual([x["outcome"]["scores"] for x in self.versions()], [{}])
+        gold.write_text(kept)
+        r = self.run_steps([11], seed=1)                          # scored now, and the best
+        self.assertEqual((r["best"]["version"], r["verdict"]), (1, "pass"), r)
+
+    def test_a_fault_that_passes_is_not_the_versions(self):
+        self.project()
+        real, calls = I.judge_mod.probe, []
+
+        def flaky(*a, **kw):
+            calls.append(a[3])
+            if len(calls) == 1:
+                raise I.judge_mod.JudgeError("the meter's open failed")
+            return real(*a, **kw)
+        with unittest.mock.patch.object(I.judge_mod, "probe", flaky):
+            r = self.run_steps([50], seed=1)
+        self.assertEqual((len(calls), r["verdict"]), (3, "pass"), r)
+        self.assertEqual(calls[1], commit_of(self.p.repo))
 
     def test_a_score_stops_counting_when_its_questions_change(self):
         self.project()

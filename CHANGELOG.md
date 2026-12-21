@@ -9,7 +9,8 @@
   counts only for the question set it was made with. `selection` beside `search` in `morphogen.local.yaml` chooses
   versions on questions their author is shown no results of. Without `--archive` and `selection` the loop runs as
   before, except: branch numbers go on from earlier runs on the same base instead of overwriting their branches; an agent
-  that commits its own edits is no longer taken for one that changed nothing; and the prompt asks for a last line with
+  that commits its own edits is no longer taken for one that changed nothing; a version whose run crashes or times out
+  counts as an attempt without a gain instead of ending the run with an error; and the prompt asks for a last line with
   the reason. The judge is unchanged. Red team: `ArchiveCheats`. Why: in the Darwin Gödel Machine's ablation
   (arXiv 2505.22954) the archive reached 50%, always taking the best 39.7%, and no archive 23%.
 

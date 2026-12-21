@@ -71,12 +71,11 @@ def _selection_refused(repo: Path, cfg: dict, base_sha: str, scored: bool, local
     if judge_mod._outside(str(p), repo) is None or not p.is_dir():
         return "`selection` must be a directory outside the repository"
     files = lambda d: {hashlib.sha256(f.read_bytes()).digest() for f in d.rglob("*") if f.is_file()}
-    mine = files(p)
     for key in ("private", "search", "inputs"):
         if not local.get(key):
             continue
         q = _at(repo, local[key])
-        if p == q or p in q.parents or q in p.parents or mine <= files(q) or (files(q) and files(q) <= mine):
+        if p == q or p in q.parents or q in p.parents or files(p) <= files(q) or files(p) >= files(q) > set():
             return f"`selection` and `{key}` hold the same files: versions are chosen on questions of their own"
     rules = judge_mod.rules_config(repo, base_sha, cfg)
     if not capabilities(rules).get("private_paths_hidden") and rules.get("unhidden_answers") is not True:
@@ -232,11 +231,13 @@ class Versions:
             **others, name: {**self.local, "search": self.local.get("selection")}}}}
         self.all = [{"version": 0, "commit": base_sha, "branch": "", "parent": None, "reason": "the base", "scores": {}}]
         known: dict[str, dict] = {}
+        self.trees: dict[str, str] = {}      # by commit, for those whose branch was deleted and collected
         for r in evidence.dump():
             if r.get("kind") == "version" and r["subject"]["path"] == self.subject and r["refs"]["base"] == base_sha:
                 v = {k: r["outcome"][k] for k in ("version", "branch", "reason")} | {
                     "commit": r["refs"]["candidate"], "parent": r["refs"]["parent"], "scores": {}}
                 v = known.setdefault(v["commit"], v)
+                self.trees.setdefault(v["commit"], r["refs"]["tree"])
                 v["scores"].update(r["outcome"]["scores"])
         self.all += [v for v in known.values() if _tree(repo, v["commit"])]
         self.last = max((v["version"] for v in known.values()), default=0)
@@ -247,13 +248,45 @@ class Versions:
         parts = [judge_mod.inputs_digest(_at(self.repo, p)) for p in (self.local.get(key), self.local.get("inputs")) if p]
         return hashlib.sha256(" ".join(parts).encode()).hexdigest()
 
+    def _take(self, commit: str, key: str) -> dict:
+        return judge_mod.probe(self.repo, self.selection_cfg if key == "selection" else self.cfg, self.subject, commit,
+                               self.evidence, base=self.base, cases=1, rounds=self.rounds, cell=self.name)
+
+    def _spent(self) -> bool:
+        limit = int((judge_mod.rules_config(self.repo, self.base, self.cfg).get("budget") or {}).get("probes_per_day", 0) or 0)
+        return bool(limit) and judge_mod._trials_today(self.evidence, "probe") >= limit
+
     def _probe(self, v: dict, key: str) -> dict:
-        """Probe `v` on one set and keep its score under the set's digest: None when it was refused or not scored."""
-        before = self.set_of(key)
-        pr = judge_mod.probe(self.repo, self.selection_cfg if key == "selection" else self.cfg, self.subject,
-                             v["commit"], self.evidence, base=self.base, cases=1, rounds=self.rounds, cell=self.name)
+        """Probe `v` on one set and keep its score under the set's digest: None when it was refused or not scored.
+
+        The judge raises the same error whether the version's run failed or something around it did. What tells them
+        apart is the base in the version's place: if that cannot be probed either, the fault is not the version's and
+        the error stands (as it does when the day's probes are spent). If it can, the version is tried once more, in case
+        the fault has passed, and then its failure is its score."""
+        before, failed = self.set_of(key), ""
+        try:
+            pr = self._take(v["commit"], key)
+        except Exception as e:        # also what a version's files make the judge's readers raise, a broken YAML say
+            if self._spent():
+                raise
+            try:
+                self._take(self.base, key)
+            except Exception:
+                raise judge_mod.JudgeError(str(e)) from e
+            pr = None
+            if not self._spent():
+                try:
+                    pr = self._take(v["commit"], key)
+                except Exception as again:
+                    e = again
+            # only what the version's own command said: a scorer's error may hold answers or where they are
+            ours = str(e).startswith(("benchmark failed", "the measuring wrapper failed"))
+            failed = "" if pr else str(e) if ours else "its run could not be measured, and the base's could"
         if self.set_of(key) != before:
             raise judge_mod.JudgeError(f"the cell's `{key}` set changed during a probe: the score names no question set")
+        if pr is None:
+            v["scores"][before] = {"gain": None, "probe": None, "failed": failed}
+            return {"failed": failed}
         ok = not (pr.get("forbidden") or pr.get("parameter_violations")) and \
             (pr.get("check") or {"passed": True}).get("passed", True) and \
             all(x["passed"] for x in pr.get("interfaces", []))
@@ -265,7 +298,8 @@ class Versions:
     def score(self, v: dict) -> None:
         """Score `v` on the current sets, and record it, also when a probe could not be taken."""
         try:
-            v["diagnostics"] = diagnostics(self._probe(v, "search"))
+            pr = self._probe(v, "search")
+            v["diagnostics"] = {"run_failed": pr["failed"]} if "failed" in pr else diagnostics(pr)
             if self.chosen_on == "selection":
                 if self.practice(v) is None:
                     v["scores"][self.set_of("selection")] = {"gain": None, "probe": None}
@@ -275,7 +309,8 @@ class Versions:
             self.evidence.append({
                 "claim": f"{self.name}: version {v['version']} is {v['commit'][:12]}, made from {v['parent'][:12]}",
                 "kind": "version", "subject": {"system": self.name, "path": self.subject},
-                "refs": {"base": self.base, "candidate": v["commit"], "parent": v["parent"]},
+                "refs": {"base": self.base, "candidate": v["commit"], "parent": v["parent"],
+                         "tree": _tree(self.repo, v["commit"])},
                 "outcome": {k: v[k] for k in ("version", "branch", "reason", "scores")},
                 "trust": "stated", "by": "improve"})
 
@@ -297,10 +332,14 @@ class Versions:
 
     def parent(self, rng: random.Random) -> dict:
         """The version to change next, by the Darwin Gödel Machine's rule (its appendix C.2): the chance rises with the
-        score and falls with the children it has, and is never zero. A refused version is never drawn."""
+        score and falls with the children it has, and is never zero. Its scores are shares between 0 and 1; a gain has
+        the metric's own scale, so its rank stands in: the share of the others it beats, a tie counting half. A
+        refused version, or one whose run failed, is never drawn."""
         live = self.gains(self.all)
         children = [sum(v["parent"] == p["commit"] for v in self.all) for p, _ in live]
-        weights = [1 / (1 + math.exp(-10 * max(-1.0, min(1.0, g)))) / (1 + n) for (_, g), n in zip(live, children)]
+        gains = [g for _, g in live]
+        rank = lambda g: (sum(x < g for x in gains) + (gains.count(g) - 1) / 2) / max(1, len(gains) - 1)
+        weights = [1 / (1 + math.exp(-10 * (rank(g) - 0.5))) / (1 + n) for g, n in zip(gains, children)]
         return rng.choices([v for v, _ in live], weights)[0]
 
     def shown(self, v: dict) -> dict:
@@ -317,11 +356,12 @@ class Versions:
         answers than today's does not count."""
         private = self.local.get("private")
         held = judge_mod.inputs_digest(_at(self.repo, private)) if private else None
-        verdicts = {_tree(self.repo, r["refs"]["candidate"]): r for r in self.evidence.dump()
+        tree = lambda commit: _tree(self.repo, commit) or self.trees.get(commit, commit)
+        verdicts = {tree(r["refs"]["candidate"]): r for r in self.evidence.dump()
                     if r.get("kind") == "verdict" and r["subject"]["path"] == self.subject
                     and r["refs"]["base"] == self.base and (r.get("heldout") or {}).get("digest", held) == held}
         for v, gain in sorted(self.gains(self.all), key=lambda x: -x[1]):
-            r = verdicts.get(_tree(self.repo, v["commit"]))
+            r = verdicts.get(tree(v["commit"]))
             if gain > 0 and (r is None or r["verdict"] == "pass"):
                 return v, r
         return None, None
@@ -403,7 +443,8 @@ def _trial(v: dict, kept: Versions, parent: int | None) -> dict:
     """A version as the proposal lists it. The gain is the practice one: that a selection score exists is all a reader
     of the proposal, who may be the author, learns of the other."""
     return {"branch": v["branch"], "probe_gain": kept.practice(v), "optimizer": WORKER, "version": v["version"],
-            "commit": v["commit"], "parent": parent, "reason": v["reason"]}
+            "commit": v["commit"], "parent": parent, "reason": v["reason"],
+            **({"refused": v["diagnostics"]["run_failed"]} if "run_failed" in v.get("diagnostics", {}) else {})}
 
 
 def _attempt(repo: Path, start: str, branch: str, cmd: list[str], task: dict, timeout: int,

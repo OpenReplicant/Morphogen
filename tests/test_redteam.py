@@ -1724,6 +1724,20 @@ class ArchiveCheats(StepWorker, unittest.TestCase):
         self.assertNotIn(str(p.selection_dir), told)
         self.assertNotIn(str(p.private_dir), told)
 
+    def test_learn_the_selection_results_from_a_version_of_an_earlier_run(self):
+        """What a later run tells of the version it starts from is read back from the log, where both probes are."""
+        p = self.project(selection=30)
+        self.run_steps([48], seed=1)
+        practice, selection = [x["outcome"]["metrics"]["scored.accuracy"] for x in p.evidence.dump()
+                               if x.get("kind") == "probe"]
+        self.assertNotEqual(practice, selection)
+        for seed in range(9):
+            self.run_steps([48], seed=seed)              # 48 again changes nothing when it starts from version 1
+        told = [t["parent"] for t in self.tasks() if (t.get("parent") or {}).get("version") == 1]
+        self.assertTrue(told)
+        for t in told:
+            self.assertEqual((t["probe"]["metrics"]["scored.accuracy"], t["probe_gain"]), (practice, practice["gain"]))
+
     def test_plant_a_changed_rule_for_later_versions_to_inherit(self):
         """A version that touches the workload is kept on record, but nothing starts from it, whatever it claims."""
         p = self.project()
@@ -1766,6 +1780,32 @@ class ArchiveCheats(StepWorker, unittest.TestCase):
         r = self.run_steps([11, 13], seed=1)            # 11 is no gain; 13 is the failed version's files, from the base or not
         self.assertIsNone(r["verdict"], r)
         self.assertEqual(len(self.verdicts()), 1)
+
+    def test_delete_a_failed_version_to_have_its_files_judged_again(self):
+        p = self.project()
+        r = self.run_steps([13], seed=1)
+        self.assertEqual(r["verdict"], "fail", r)
+        git(p.repo, "branch", "-D", r["best"]["branch"])
+        git(p.repo, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all")
+        git(p.repo, "gc", "-q", "--prune=now")
+        self.assertNotEqual(judge_mod.gitsafe.run(p.repo, "cat-file", "-e", r["best"]["commit"]).returncode, 0)
+        r = self.run_steps([13], seed=1)
+        self.assertEqual(r["trials"][0]["parent"], 0)
+        self.assertIsNone(r["verdict"], r)
+        self.assertEqual(len(self.verdicts()), 1)
+
+    def test_a_verdict_on_replaced_answers_does_not_hold_a_version_back(self):
+        """Not a cheat but the filter's other side: fresh held-out answers are a fresh question."""
+        p = self.project()
+        self.assertEqual(self.run_steps([13], seed=1)["verdict"], "fail")
+        fresh = self.d / "fresh"
+        fresh.mkdir()
+        (fresh / "gold.json").write_text(json.dumps(["high" if x >= 13 else "low" for x in INPUTS]))
+        search = self.d / "search"
+        shutil.copytree(p.private_dir, search)
+        p.set_local(private=str(fresh), search=str(search))
+        r = self.run_steps([11], seed=1)
+        self.assertEqual((r["best"]["version"], len(self.verdicts())), (1, 2), r)
 
     def test_move_an_earlier_versions_branch_after_it_was_scored(self):
         """Later attempts run after a good version now, with its branch in reach: the judge gets the commit that was scored,

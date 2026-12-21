@@ -53,7 +53,7 @@ class CellsProject:
 
     def __init__(self, code: bool = False, search: bool = False, selection: int | None = None):
         """`selection`: a second set for the improve loop to choose on, whose right threshold is this one."""
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp, self.code = Path(tempfile.mkdtemp()), code
         self.repo = self.tmp / "proj"
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
@@ -128,7 +128,7 @@ class CellsProject:
 
     def approve(self, optimizers):
         """Commit `optimizers:` on the classify cell to main (the base the loop reads)."""
-        doc = cells_doc()
+        doc = cells_doc(self.code)
         doc["cells"]["classify"]["optimizers"] = optimizers
         self.write(FILE, dump(doc))
         git(self.repo, "add", FILE)
