@@ -85,12 +85,13 @@ It holds the KPI (its window and threshold), what was observed and since when, w
 `about` is for (its intent and KPIs), and where the evidence is: the time, the KPI file and the cell's ledger. It holds
 no message. Paths are as Morphogen sees them, so in a container they are the container's.
 
-- A KPI has one file, `NAME.json`, so one item, however often it is breached; the file counts the breaches.
+- A KPI has one file, `NAME.json` (a long name is cut, with a hash after it), so one item, however often it is breached; the file counts the breaches.
 - When the KPI recovers, the same file says so: `status` is `recovered`, or `no events` when its window has emptied and
   there is nothing to judge, which is not a recovery.
 - The item is open while its file is there. Whoever has done the work moves the file out of the folder, or deletes it;
   the next breach writes a new one.
-- A write that fails is in the log (`kpi.unfiled`) and tried again every 30 seconds; the watching goes on.
+- A write that fails is in the log (`kpi.unfiled`) and tried again every 30 seconds, as is a disk that
+  does not answer reported; the watching goes on, and the file is right once the disk works again.
 
 Nothing acts on an item by itself.
 
