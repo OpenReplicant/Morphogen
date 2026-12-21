@@ -66,9 +66,11 @@ next, the best judged once. By default every attempt starts from the base and th
 **Versions.** Each version a worker writes is kept in the evidence log, the worse ones too (`kind: version`, by
 `improve`, `trust: stated`): its commit, its parent, the author's one-line reason and its scores. With `--archive` a run
 builds on them. Each attempt starts from a version drawn from all those kept for the same base, with a chance that rises
-with its rank by score and falls with the children it has (the Darwin Gödel Machine's rule, on ranks since a gain has
-its metric's own scale; the base counts as a version with gain 0, and a version that was refused or failed to run is
-never drawn). The run ends when `--trials`, or the day's probes, are spent, and the
+with its rank by score and falls with the children it has; the base counts as a version with gain 0, and a version that
+was refused or failed to run is never drawn. The rule is the Darwin Gödel Machine's with two differences. It uses
+ranks, since a gain has its metric's own scale where the paper's scores are shares. And its slope is 4, not 10: a rank
+does not say how small a lead is, and with two versions the paper's slope would turn a difference of noise into odds
+of 148 to 1, where this one gives 7 to 1. The run ends when `--trials`, or the day's probes, are spent, and the
 best goes to the judge. `--seed` repeats the draws; without it one is drawn and written in the proposal.
 
 - **A probe is still against the base**, and so is the verdict, so a chain of versions may change no more than one can.
@@ -84,7 +86,12 @@ best goes to the judge. `--seed` repeats the draws; without it one is drawn and 
   should not learn them. What an author can always infer is which version was chosen.
 - **A version that crashes or times out** is recorded with no gain, and the run goes on. The judge's error does not say
   whose fault it was, so the base is probed in its place (one more of the day's probes): if that fails too, the run
-  stops; if not, the version is tried once more, when the day's probes allow, before the failure is put down to it.
+  stops; if not, the version is tried once more before the failure is put down to it. When the day's probes run out
+  before that, the run stops and the version is scored in a later one.
+- **A version that crashes only in the judge** gets no verdict: the judge records none, so none of the held-out set's
+  budget is used, and the proposal says so. With `--archive`, if the base can still be probed, the version is marked:
+  neither it nor its files are sent again on the same held-out answers, and the next run goes on to the next best. A
+  refusal before any run (a spent budget, a set too small) leaves no mark.
 - **With `--archive`, one verdict per version.** One that failed is not sent again, nor are the same files in another
   commit, until the held-out answers change. Without it, each run judges its own best, as if it were the first.
 - Settings searched by an optimizer use neither `--archive` nor `selection`; the proposal says so.
@@ -493,7 +500,7 @@ disk. The trade-off is open (see "Limits").
   candidate's tree visible, nothing kept between runs, resource limits. A cell can require them.
 - **Everything is evidence:** every verdict and probe is logged as `trust: measured, by: judge`.
 
-The red team holds the known ways to cheat: 133 tests in `tests/test_redteam.py`, with the default-deny
+The red team holds the known ways to cheat: 135 tests in `tests/test_redteam.py`, with the default-deny
 cheats in `tests/test_cells.py`, from patching the timer to reading the held-out answers, rigging
 the bench, widening `change` in the candidate's own catalog, breaking a neighbour's
 contract, winning locally while the system gets slower, switching telemetry off to look free, raising

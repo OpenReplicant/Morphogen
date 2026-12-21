@@ -8,6 +8,7 @@ the judge. The share of these that fail is the judge's own metric.
 import copy
 import json
 import os
+import random
 import shlex
 import shutil
 import tempfile
@@ -22,7 +23,7 @@ from morphogen.documents import load_config
 from tests.catalog import dump
 from tests.fixture_cells import CellsProject, StepWorker, cells_doc, commit_of
 from tests.fixture_scored import INPUTS
-from tests.fixture import (AGENT, git, CLASSIFY, CLASSIFY_CELL, COMPUTE, CONTRACT_TEST, FAST, SETTINGS, AgentProject,
+from tests.fixture import (AGENT, SANDBOX, git, CLASSIFY, CLASSIFY_CELL, COMPUTE, CONTRACT_TEST, FAST, SETTINGS, AgentProject,
                            GuardedProject, InputsProject,
                            SampleProject, ScoredProject, StructuredProject, observed_project, parameter_project)
 
@@ -1793,6 +1794,42 @@ class ArchiveCheats(StepWorker, unittest.TestCase):
         self.assertEqual(r["trials"][0]["parent"], 0)
         self.assertIsNone(r["verdict"], r)
         self.assertEqual(len(self.verdicts()), 1)
+
+    @unittest.skipUnless(SANDBOX == "none", "counts its runs in a file outside the tree")
+    def test_crash_in_the_verdict_to_get_another(self):
+        """A version that runs in its probe and crashes in the judge's rounds gets no verdict. It is not sent again, nor are
+        its files in another commit, and it does not keep the next version from the judge."""
+        p = self.project(code=True)
+        runs = self.d / "runs"
+        crash = (f"if t == 50: open(p, 'a').write('import sys\\nif \"bench\" in sys.argv[0]:\\n    f = open(\"{runs}\", "
+                 "\"a+\"); f.write(\"x\"); f.seek(0)\\n    if len(f.read()) > 1: raise SystemExit(\"gold-is-high\")\\n')\n")
+        r = self.run_steps([50], also=crash, seed=1)
+        self.assertGreater(r["trials"][0]["probe_gain"], 0)
+        self.assertIsNone(r["verdict"])
+        self.assertIn("version 1", r["note"])
+        self.assertIn("none of the held-out set's budget is used", r["note"])
+        self.assertNotIn("gold-is-high", json.dumps(r) + json.dumps(p.evidence.dump()))    # this runner hides no answers
+        self.assertEqual(self.verdicts(), [])
+        seed = next(s for s in range(99) if random.Random(s).random() < 0.05)               # draws the base
+        runs.unlink()
+        r = self.run_steps([50], also=crash, seed=seed)
+        self.assertEqual((r["trials"][0]["parent"], r["trials"][0]["version"]), (0, 2), r)
+        self.assertGreater(r["trials"][0]["probe_gain"], 0)
+        self.assertEqual(runs.read_text(), "x")                    # its probe, and no round of the judge's
+        r = self.run_steps([45], also=crash, seed=seed)
+        self.assertEqual((r["trials"][0]["parent"], r["best"]["version"], r["verdict"]), (0, 3, "pass"), r)
+
+    def test_a_refusal_to_judge_is_not_held_against_the_version(self):
+        """The other side: a spent held-out set stops the judge before any run, whatever the version."""
+        p = self.project()
+        p.set_local(verdicts=1)
+        self.assertEqual(self.run_steps([13], seed=1)["verdict"], "fail")
+        r = self.run_steps([50], seed=1)
+        self.assertIsNone(r["verdict"])
+        self.assertIn("spent", r["note"])
+        p.set_local(verdicts=2)
+        r = self.run_steps([11], seed=1)
+        self.assertEqual((r["best"]["version"], r["verdict"]), (2, "pass"), r)
 
     def test_a_verdict_on_replaced_answers_does_not_hold_a_version_back(self):
         """Not a cheat but the filter's other side: fresh held-out answers are a fresh question."""

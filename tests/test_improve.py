@@ -294,7 +294,7 @@ class Archive(StepWorker, unittest.TestCase):
     def test_the_better_and_the_less_tried_are_likelier_and_none_is_left_out(self):
         k = I.Versions.__new__(I.Versions)
         v = lambda c, p: {"commit": c, "parent": p}
-        k.all = [v("base", None), v("good", "base"), v("bad", "base"), v("refused", "base")]
+        k.all = [v("base", None), v("good", "base"), v("bad", "good"), v("refused", "good")]
         gain = {"base": 0.0, "good": 0.5, "bad": -0.4}
         k.gains = lambda versions: [(x, gain[x["commit"]]) for x in versions if x["commit"] in gain]
         rng = random.Random(0)
@@ -346,6 +346,30 @@ class Archive(StepWorker, unittest.TestCase):
         gold.write_text(kept)
         r = self.run_steps([11], seed=1)                          # scored now, and the best
         self.assertEqual((r["best"]["version"], r["verdict"]), (1, "pass"), r)
+
+    def test_a_budget_spent_on_the_base_leaves_the_version_unscored(self):
+        self.project(code=True)
+        crash = "if t == 48: open(p, 'a').write('import sys\\nif \"bench\" in sys.argv[0]: raise SystemExit(3)\\n')\n"
+        for limit in (2, 9):
+            local = json.loads(json.dumps(self.p.cfg["local"]["cells"]))
+            self.p.write("morphogen.local.yaml", yaml.safe_dump({"cells": local, "budget": {"probes_per_day": limit},
+                                                                 "sandbox": self.p.cfg["sandbox"], "unhidden_answers": True}))
+            self.p.cfg = load_config(self.p.repo)
+            r = self.run_steps([30, 48] if limit == 2 else [31], also=crash, seed=1)
+            scores = [x["outcome"]["scores"] for x in self.versions() if x["outcome"]["reason"] == "set it to 48"]
+            if limit == 2:                     # 30 took one probe, the base in 48's place the other
+                self.assertIn("stopped", r)
+                self.assertEqual(scores, [{}])
+        self.assertIn("benchmark failed", json.dumps(scores[1]))         # tried twice, on a day with probes left
+
+    def test_a_log_from_before_versions_named_their_tree_is_read(self):
+        self.project()
+        self.p.evidence.append({
+            "claim": "classify: version 1", "kind": "version", "subject": {"system": "classify", "path": "cell:classify"},
+            "refs": {"base": commit_of(self.p.repo), "candidate": "0" * 40, "parent": commit_of(self.p.repo)},
+            "outcome": {"version": 1, "branch": "gone", "reason": "", "scores": {}}, "trust": "stated", "by": "improve"})
+        r = self.run_steps([50], seed=1)
+        self.assertEqual((r["trials"][0]["version"], r["verdict"]), (2, "pass"), r)
 
     def test_a_fault_that_passes_is_not_the_versions(self):
         self.project()

@@ -23,6 +23,7 @@ import shlex
 import subprocess
 import tempfile
 import time
+import traceback
 from pathlib import Path
 
 from . import events as events_mod
@@ -205,6 +206,9 @@ def _tree(repo: Path, commit: str) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+RUN_FAILED = ("benchmark failed", "the measuring wrapper failed")   # the judge's words for what the measured command did
+
+
 class Versions:
     """Every version of one cell tried against one base, the worse ones too: a later one may start from it (the archive
     of the Darwin Gödel Machine, arXiv 2505.22954). They are kept in the evidence log, one record of kind `version` each
@@ -231,16 +235,27 @@ class Versions:
             **others, name: {**self.local, "search": self.local.get("selection")}}}}
         self.all = [{"version": 0, "commit": base_sha, "branch": "", "parent": None, "reason": "the base", "scores": {}}]
         known: dict[str, dict] = {}
+        no_verdict: set[tuple[str, str]] = set()
         self.trees: dict[str, str] = {}      # by commit, for those whose branch was deleted and collected
         for r in evidence.dump():
             if r.get("kind") == "version" and r["subject"]["path"] == self.subject and r["refs"]["base"] == base_sha:
                 v = {k: r["outcome"][k] for k in ("version", "branch", "reason")} | {
                     "commit": r["refs"]["candidate"], "parent": r["refs"]["parent"], "scores": {}}
                 v = known.setdefault(v["commit"], v)
-                self.trees.setdefault(v["commit"], r["refs"]["tree"])
+                self.trees.setdefault(v["commit"], r["refs"].get("tree") or v["commit"])    # older records have none
+                no_verdict |= {(held, v["commit"]) for held in r["outcome"].get("no_verdict", {})}
                 v["scores"].update(r["outcome"]["scores"])
+        self.no_verdict = {(held, self.tree(commit)) for held, commit in no_verdict}
         self.all += [v for v in known.values() if _tree(repo, v["commit"])]
         self.last = max((v["version"] for v in known.values()), default=0)
+
+    def tree(self, commit: str) -> str:
+        return _tree(self.repo, commit) or self.trees.get(commit, commit)
+
+    def held(self) -> str:
+        """The held-out answers as they are now, by the digest a verdict records; "" when the cell has none."""
+        private = self.local.get("private")
+        return judge_mod.inputs_digest(_at(self.repo, private)) if private else ""
 
     def set_of(self, key: str) -> str:
         """The question set `key` (`search` or `selection`) as it is now: a digest of its files and the inputs'. The
@@ -262,7 +277,7 @@ class Versions:
         The judge raises the same error whether the version's run failed or something around it did. What tells them
         apart is the base in the version's place: if that cannot be probed either, the fault is not the version's and
         the error stands (as it does when the day's probes are spent). If it can, the version is tried once more, in case
-        the fault has passed, and then its failure is its score."""
+        the fault has passed, and then its failure is its score. With no probe left for that, it stays without one."""
         before, failed = self.set_of(key), ""
         try:
             pr = self._take(v["commit"], key)
@@ -273,14 +288,16 @@ class Versions:
                 self._take(self.base, key)
             except Exception:
                 raise judge_mod.JudgeError(str(e)) from e
+            if self._spent():
+                raise judge_mod.JudgeError("the day's probes ran out before a version whose run failed could be tried "
+                                           "again: it is scored in a later run") from e
             pr = None
-            if not self._spent():
-                try:
-                    pr = self._take(v["commit"], key)
-                except Exception as again:
-                    e = again
+            try:
+                pr = self._take(v["commit"], key)
+            except Exception as again:
+                e = again
             # only what the version's own command said: a scorer's error may hold answers or where they are
-            ours = str(e).startswith(("benchmark failed", "the measuring wrapper failed"))
+            ours = str(e).startswith(RUN_FAILED)
             failed = "" if pr else str(e) if ours else "its run could not be measured, and the base's could"
         if self.set_of(key) != before:
             raise judge_mod.JudgeError(f"the cell's `{key}` set changed during a probe: the score names no question set")
@@ -306,13 +323,42 @@ class Versions:
                 else:
                     self._probe(v, "selection")
         finally:
-            self.evidence.append({
-                "claim": f"{self.name}: version {v['version']} is {v['commit'][:12]}, made from {v['parent'][:12]}",
-                "kind": "version", "subject": {"system": self.name, "path": self.subject},
-                "refs": {"base": self.base, "candidate": v["commit"], "parent": v["parent"],
-                         "tree": _tree(self.repo, v["commit"])},
-                "outcome": {k: v[k] for k in ("version", "branch", "reason", "scores")},
-                "trust": "stated", "by": "improve"})
+            self._record(v)
+
+    def _record(self, v: dict, **more) -> None:
+        self.evidence.append({
+            "claim": f"{self.name}: version {v['version']} is {v['commit'][:12]}, made from {v['parent'][:12]}",
+            "kind": "version", "subject": {"system": self.name, "path": self.subject},
+            "refs": {"base": self.base, "candidate": v["commit"], "parent": v["parent"],
+                     "tree": _tree(self.repo, v["commit"])},
+            "outcome": {k: v[k] for k in ("version", "branch", "reason", "scores")} | more,
+            "trust": "stated", "by": "improve"})
+
+    def judge(self, v: dict) -> tuple[dict | None, str]:
+        """The judge's verdict on `v`, or None and why there is none. The judge records a verdict last, so an error
+        before it uses none of the held-out set's budget. When a round failed, and the base can still be probed, the
+        failure is put down to the version: it is marked, and it and its files are not sent again on these held-out
+        answers (`best`), so a crash never buys another try. An error outside a round (a spent budget, a set too small)
+        says nothing of the version and leaves no mark; nor does one with no probe left to tell."""
+        try:
+            return judge_mod.judge(self.repo, self.cfg, self.subject, self.base, v["commit"], self.evidence,
+                                   {"optimizer": WORKER}, cell=self.name), ""
+        except Exception as e:
+            said = str(e)
+            if any(f.name == "_one_round" for f in traceback.extract_tb(e.__traceback__)):
+                rules = judge_mod.rules_config(self.repo, self.base, self.cfg)
+                hidden = capabilities(rules).get("private_paths_hidden") or not self.local.get("private")
+                # a scorer's error may hold answers, and so may the version's own where it could read them
+                said = said if hidden and said.startswith(RUN_FAILED) else "a run or its scoring failed"
+                try:
+                    if not self._spent():
+                        self._take(self.base, "search")
+                        self._record(v, no_verdict={self.held(): said})
+                        said += "; it is not sent again on these held-out answers"
+                except Exception:
+                    said += ", and the base cannot be probed either"
+        return None, (f"the judge gave no verdict on version {v['version']} ({v['branch']}): {said}. No verdict is recorded, "
+                      "and none of the held-out set's budget is used")
 
     def rescore(self) -> None:
         """Probe again the versions with no score on the questions as they are now."""
@@ -333,13 +379,14 @@ class Versions:
     def parent(self, rng: random.Random) -> dict:
         """The version to change next, by the Darwin Gödel Machine's rule (its appendix C.2): the chance rises with the
         score and falls with the children it has, and is never zero. Its scores are shares between 0 and 1; a gain has
-        the metric's own scale, so its rank stands in: the share of the others it beats, a tie counting half. A
+        the metric's own scale, so its rank stands in: the share of the others it beats, a tie counting half. And a rank
+        says nothing of how small a lead is, so the slope is 4 for the paper's 10: first against last is 7 to 1. A
         refused version, or one whose run failed, is never drawn."""
         live = self.gains(self.all)
         children = [sum(v["parent"] == p["commit"] for v in self.all) for p, _ in live]
         gains = [g for _, g in live]
         rank = lambda g: (sum(x < g for x in gains) + (gains.count(g) - 1) / 2) / max(1, len(gains) - 1)
-        weights = [1 / (1 + math.exp(-10 * (rank(g) - 0.5))) / (1 + n) for g, n in zip(gains, children)]
+        weights = [1 / (1 + math.exp(-4 * (rank(g) - 0.5))) / (1 + n) for g, n in zip(gains, children)]
         return rng.choices([v for v, _ in live], weights)[0]
 
     def shown(self, v: dict) -> dict:
@@ -352,17 +399,16 @@ class Versions:
 
     def best(self) -> tuple[dict | None, dict | None]:
         """The best version not yet judged, or the best with the pass the log has for it. One that failed is not sent
-        again, also not as another commit with the same files: judging until lucky. A verdict on other held-out
-        answers than today's does not count."""
-        private = self.local.get("private")
-        held = judge_mod.inputs_digest(_at(self.repo, private)) if private else None
-        tree = lambda commit: _tree(self.repo, commit) or self.trees.get(commit, commit)
-        verdicts = {tree(r["refs"]["candidate"]): r for r in self.evidence.dump()
+        again, also not as another commit with the same files: judging until lucky. Nor is one that crashed in the
+        judge. A verdict on other held-out answers than today's does not count."""
+        held = self.held()
+        verdicts = {self.tree(r["refs"]["candidate"]): r for r in self.evidence.dump()
                     if r.get("kind") == "verdict" and r["subject"]["path"] == self.subject
                     and r["refs"]["base"] == self.base and (r.get("heldout") or {}).get("digest", held) == held}
         for v, gain in sorted(self.gains(self.all), key=lambda x: -x[1]):
-            r = verdicts.get(tree(v["commit"]))
-            if gain > 0 and (r is None or r["verdict"] == "pass"):
+            tree = self.tree(v["commit"])
+            r = verdicts.get(tree)
+            if gain > 0 and (held, tree) not in self.no_verdict and (r is None or r["verdict"] == "pass"):
                 return v, r
         return None, None
 
@@ -430,7 +476,13 @@ def worker(repo: Path, cfg: dict, name: str, base_sha: str, evidence, command: s
                     f"(evidence {judged['seq']}); nothing sent to the judge"})
         return out
     # by commit, not by branch: a later attempt's agent can move an earlier one's branch to files nobody judged
-    v = judge_mod.judge(repo, cfg, kept.subject, base_sha, best["commit"], evidence, {"optimizer": WORKER}, cell=name)
+    if archive:
+        v, why = kept.judge(best)
+        if v is None:
+            out.update({"verdict": None, "note": why})
+            return out
+    else:
+        v = judge_mod.judge(repo, cfg, kept.subject, base_sha, best["commit"], evidence, {"optimizer": WORKER}, cell=name)
     number = next((p["version"] for p in kept.all if p["commit"] == best["parent"]), None)
     chosen = _trial(best, kept, number)
     if gitsafe.branch(repo, best["branch"]) != best["commit"]:
