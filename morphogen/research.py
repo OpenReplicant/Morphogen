@@ -35,7 +35,6 @@ import shutil
 import subprocess
 import sys
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +45,7 @@ from pathlib import Path
 import yaml
 
 from . import backstage
+from .quotes import find_quote, normalize
 
 USER_AGENT = "morphogen-research/0.1 (+https://github.com/OpenReplicant/Morphogen)"
 ARXIV_API = "https://export.arxiv.org/api/query"
@@ -82,38 +82,7 @@ def today() -> str:
     return dt.date.today().isoformat()
 
 
-# ------------------------------------------------------------------ text and quotes
-
-_SAME = {"‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'", "“": '"', "”": '"',
-         "„": '"', "″": '"', "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-",
-         "―": "-", "−": "-", " ": " ", " ": " ", " ": " ", " ": " "}
-_DROP = {"­", "​", "‌", "‍", "⁠", "﻿"}
-
-
-def _norm_map(s: str) -> tuple[str, list[int]]:
-    """`s` normalised for matching (NFKC; curly quotes, dashes and odd spaces made plain; soft hyphens and zero-width
-    characters dropped; runs of whitespace made one space), with the index in `s` of every character kept."""
-    out, where, space = [], [], False
-    for i, ch in enumerate(s):
-        for c in unicodedata.normalize("NFKC", ch):
-            c = _SAME.get(c, c)
-            if c in _DROP:
-                continue
-            if c.isspace():
-                space = bool(out)
-                continue
-            if space:
-                out.append(" ")
-                where.append(i)
-                space = False
-            out.append(c)
-            where.append(i)
-    return "".join(out), where
-
-
-def normalize(s: str) -> str:
-    return _norm_map(s)[0]
-
+# ------------------------------------------------------------------ text
 
 _BLOCK = {"p", "div", "section", "article", "figure", "figcaption", "table", "tr", "li", "ul", "ol", "h1", "h2", "h3",
           "h4", "h5", "h6", "br", "blockquote", "dd", "dt", "header", "footer", "caption", "nav"}
@@ -206,23 +175,6 @@ def html_to_text(html: str) -> tuple[str, list[tuple[int, int, str]], bool]:
     text = "".join(p.parts)
     # tidy without moving offsets: anchors refer to `text` as built
     return text, sorted(p.anchors), p.error
-
-
-def find_quote(quote: str, text: str, anchors: list[tuple[int, int, str]] | None = None) -> tuple[bool, str | None]:
-    """Whether `quote` occurs in `text`, both normalised (normalize), and the innermost anchor around its start."""
-    q = normalize(quote)
-    if not q:
-        return False, None
-    t, where = _norm_map(text)
-    i = t.find(q)
-    if i < 0:
-        return False, None
-    start, end = where[i], where[i + len(q) - 1]
-    best = None
-    for a, b, ident in anchors or []:
-        if a <= start and end < b and (best is None or b - a < best[1] - best[0]):
-            best = (a, b, ident)
-    return True, best[2] if best else None
 
 
 # ------------------------------------------------------------------ arXiv

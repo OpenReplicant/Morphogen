@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`structure check` looks up the map's quotes** (and the MCP tool `structure_check`). Each `morphogen.dev/evidence`
+  line that cites a file in the project is checked: words that are not there, words at other lines than those cited, and
+  a file that does not exist are warnings; a web page, a command or another repository is counted as `unchecked`, never
+  as right. Open questions (`morphogen.dev/questions`, one a line) are listed. The map skill gains what Graphboard's
+  mapping skills did better: a person's words saved as given and cited by line, contradictions shown and not settled by
+  the mapper, open questions kept on the map, sources read as data, one entity for one thing. The judge does not use
+  any of it.
+
 - **The improve loop keeps its versions and can build on them.** Every version a worker writes is recorded in the
   evidence log with its parent, reason and practice score, the worse ones too. `morphogen improve --archive` (and the MCP
   tool's `archive`) starts each attempt from an earlier version, drawn by score and by how few children it has (`--seed`

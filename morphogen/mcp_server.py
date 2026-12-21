@@ -13,6 +13,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 
 from . import judge as judge_mod
+from . import quotes
 from .documents import DocumentError, load_config
 from .evidence import Evidence
 from .optimize import catalog, make, prior_from_evidence
@@ -86,10 +87,15 @@ def status() -> dict:
 @_safe
 def structure_check(file: str | None = None) -> dict:
     """Check the system structure (default: the catalog, catalog-info.yaml): cycles, unknown
-    parents or interfaces, gaps, unused or untested interfaces; and intent coverage."""
-    s = _structure(file)
-    return {"findings": [f.__dict__ for f in s.check()], "coverage": s.coverage(), "roots": s.roots(),
-            "sources": s.origins}
+    parents or interfaces, gaps, unused or untested interfaces; intent coverage; whether each quote
+    in an entity's evidence is in the file it cites (`unchecked`: a web page, a command, another
+    repository); and the map's open questions."""
+    root, cfg = _ctx()
+    path = root / (file or structure_file(root, cfg))
+    s, quoted = Structure.load(path), quotes.check(path)
+    findings = s.check() + quoted.pop("findings")
+    return {"findings": [f.__dict__ for f in findings], "coverage": s.coverage(), "roots": s.roots(),
+            **quoted, "sources": s.origins}
 
 
 @server.tool()

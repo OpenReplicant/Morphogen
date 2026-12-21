@@ -247,7 +247,7 @@ Both directions are lossless for maps and catalogs. Blueprints and SearchSpaces 
 | `interfaces` | API entities, `morphogen` as `spec.morphogen` |
 | a Catalog's `roles` | Components with `spec.type: role` |
 | a Catalog's `options` | Components with `spec.lifecycle: candidate`, `morphogen` as `spec.morphogen` |
-| `evidence` | the `morphogen.dev/evidence` annotation, one `trust \| source \| "quote"` line each |
+| `evidence` | the `morphogen.dev/evidence` annotation, one `trust \| source \| "quote"` line each; `structure check` looks up the quotes from the project's files |
 | `location`, `source` | the `backstage.io/source-location` annotation; `source` also as `morphogen.dev/source` |
 | a Location | a Backstage Location (`catalog-info.yaml` at the root) |
 

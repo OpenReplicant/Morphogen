@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 from . import judge as judge_mod
+from . import quotes
 from .documents import DocumentError, load_config
 from .evidence import Evidence
 from .optimize import CATALOG, catalog, make, prior_from_evidence, tune
@@ -72,8 +73,9 @@ def cmd_status(a) -> int:
 def cmd_structure(a) -> int:
     s = Structure.load(a.file)
     if a.action == "check":
-        findings = s.check()
-        _print({"findings": [f.__dict__ for f in findings], "coverage": s.coverage(), "sources": s.origins})
+        quoted = quotes.check(a.file)
+        findings = s.check() + quoted.pop("findings")
+        _print({"findings": [f.__dict__ for f in findings], "coverage": s.coverage(), **quoted, "sources": s.origins})
         return 1 if any(f.severity == "error" for f in findings) else 0
     if a.action == "scope":
         if not a.cell:
