@@ -171,11 +171,10 @@ defmodule Morphogen.Kpi.WorkItem do
     end
   end
 
+  # with its parents. One that is still missing after them is under a link to nothing, such as a drive not mounted
   defp make_dir(dir) do
-    case :prim_file.make_dir(dir) do
-      {:error, :eexist} -> :ok
-      {:error, :enoent} -> with :ok <- make_dir(Path.dirname(dir)), do: make_dir(dir)
-      made -> made
-    end
+    with {:error, :enoent} <- make_one(dir), :ok <- make_dir(Path.dirname(dir)), do: make_one(dir)
   end
+
+  defp make_one(dir), do: with({:error, :eexist} <- :prim_file.make_dir(dir), do: :ok)
 end

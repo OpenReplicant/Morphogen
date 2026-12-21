@@ -131,6 +131,18 @@ defmodule Morphogen.WorkItemTest do
     end
   end
 
+  test "a folder is made with its parents; under a link to nothing it is an error", ctx do
+    deep = Path.join(ctx.dir, "a/b/c")
+    assert {:ok, path} = record(deep, ctx.pattern, breach(1, 2))
+    assert File.exists?(path)
+
+    link = Path.join(ctx.dir, "unmounted")
+    File.ln_s!(Path.join(ctx.dir, "nowhere"), link)
+
+    for dir <- [Path.join(link, "work"), Path.join(link, "a/work")],
+        do: assert({:error, :enoent} = within(1_000, fn -> record(dir, ctx.pattern, breach(1, 2)) end))
+  end
+
   test "a reader never sees half an item", ctx do
     {:ok, path} = record(ctx.work, ctx.pattern, breach(0, 1))
     big = put_in(ctx.pattern, ["select", "eq"], String.duplicate("x", 200_000))
@@ -350,9 +362,11 @@ defmodule Morphogen.WorkItemTest do
     report(ctx, 3000)
     worker = eventually(&disk_worker/0, 8_000)
     [evaluator] = Kpi.evaluators()
+    ref = Process.monitor(worker)
     kill_and_wait(Writer)
     unhang(fifo)
-    assert eventually(fn -> not Process.alive?(worker) end)
+    # not by having gone on to the end of its write
+    assert_receive {:DOWN, ^ref, :process, ^worker, :killed}, 2_000
     assert eventually(fn -> retry() && status(ctx) == "breach" end, 8_000)
     assert item(ctx)["breaches"] == 1
     assert Kpi.evaluators() == [evaluator]
