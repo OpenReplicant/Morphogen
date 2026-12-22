@@ -85,7 +85,7 @@ class StructureError(ValueError):
 @dataclass(frozen=True)
 class Finding:
     severity: Literal["error", "warning"]
-    kind: str            # cycle | unknown-parent | unknown-interface | gap | unused | unattached | untested
+    kind: str            # cycle | unknown-parent | unknown-interface | gap | unused | unattached | untested | evidence-* (quotes.py)
     subject: str
     message: str
 
