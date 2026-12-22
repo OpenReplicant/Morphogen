@@ -411,6 +411,26 @@ class Archive(StepWorker, unittest.TestCase):
         self.assertIn("probe budget", r["stopped"])
         self.assertEqual((len(r["trials"]), r["best"]["version"], r["verdict"]), (2, 2, "pass"), r)
 
+    def test_the_author_reads_how_single_practice_cases_went(self):
+        self.noting()
+        self.run_steps([11, 12], archive=False)
+        first, second = self.tasks()
+        self.assertNotIn("base_notes", first)                     # nothing has run yet
+        [tried] = second["earlier_attempts"]
+        self.assertTrue(tried["probe"]["notes"])
+        self.assertTrue(second["base_notes"])
+        self.assertTrue(all(x.startswith("PRACTICE: said ") for x in second["base_notes"].values()))
+
+    def test_a_later_run_reads_the_notes_of_earlier_ones_until_the_questions_change(self):
+        self.noting()
+        self.run_steps([48], seed=1)
+        self.run_steps([47], seed=1)
+        self.assertTrue(self.tasks()[-1]["base_notes"])
+        practice = self.d / "practice" / "mark.txt"
+        practice.write_text("PRACTICE again")
+        self.run_steps([46], seed=1)
+        self.assertTrue(all(x.startswith("PRACTICE again") for x in self.tasks()[-1]["base_notes"].values()))
+
     def test_versions_are_chosen_on_the_selection_set(self):
         self.project(selection=30)
         r = self.run_steps([50, 30], seed=1)                      # 50 is right on `search`, 30 on `selection`

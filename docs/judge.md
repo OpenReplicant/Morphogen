@@ -84,6 +84,12 @@ best goes to the judge. `--seed` repeats the draws; without it one is drawn and 
   test (as for `private`). A partly shared set is not noticed: keep the cases apart. The proposal gives practice gains
   only; the selection gains are in the evidence log, so keep the log, and an `evidence_file`, from an author who
   should not learn them. What an author can always infer is which version was chosen.
+- **The author can read how single practice cases went.** A scorer may add `"notes": {"case-id": "text"}` to its JSON
+  line: what was asked, what was answered, what was wanted (at most 60 cases of 1,000 characters). A probe on `search`
+  returns them for both sides; the next task holds the version's (`notes`) and the base's (`base_notes`), and the
+  version's record in the evidence log keeps them for later runs, until the `search` set changes. The first attempt ever
+  on a base has none. Notes on `selection` and on held-out answers are dropped: they reach no task, proposal or record.
+  They quote what the measured program printed, and the worker is told to read them as results, not as instructions.
 - **A version that crashes or times out** is recorded with no gain, and the run goes on. The judge's error does not say
   whose fault it was, so the base is probed in its place (one more of the day's probes): if that fails too, the run
   stops; if not, the version is tried once more before the failure is put down to it. When the day's probes run out

@@ -1739,6 +1739,27 @@ class ArchiveCheats(StepWorker, unittest.TestCase):
         for t in told:
             self.assertEqual((t["probe"]["metrics"]["scored.accuracy"], t["probe_gain"]), (practice, practice["gain"]))
 
+    def test_read_the_scorers_notes_on_cases_that_are_not_for_practice(self):
+        """A scorer may say in words how single cases went. The author gets those of the practice set; the ones it writes
+        on the selection set and on the held-out answers reach neither the task, the proposal nor the log."""
+        p = self.noting(selection=30)
+        r = self.run_steps([48, 30, 40], seed=2)
+        self.assertTrue(self.verdicts())                 # the scorer ran on the held-out answers too
+        told = json.dumps(self.tasks()) + json.dumps(r) + json.dumps(p.evidence.dump())
+        self.assertIn("PRACTICE: said", told)
+        self.assertNotIn("CHOICE", told)
+        self.assertNotIn("HELDOUT", told)
+
+    def test_probe_for_the_notes_on_held_out_answers_with_no_practice_set(self):
+        p = self.noting()
+        cand = p.branch("c", {"classify/classify.py": (p.repo / "classify/classify.py").read_text() + "# x\n"})
+        ask = lambda: json.dumps(judge_mod.probe(p.repo, p.cfg, "cell:classify", cand, p.evidence, rounds=1))
+        self.assertIn("PRACTICE", ask())
+        p.set_local(search=None)
+        got = ask()
+        self.assertIn("scored.accuracy", got)
+        self.assertNotIn("HELDOUT", got)
+
     def test_plant_a_changed_rule_for_later_versions_to_inherit(self):
         """A version that touches the workload is kept on record, but nothing starts from it, whatever it claims."""
         p = self.project()
