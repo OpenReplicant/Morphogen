@@ -324,9 +324,29 @@ def _observe(spec: dict, observer_dir: Path, cfg: dict, env: dict, timeout: int)
     return {f"observed.{k}": v for k, v in _reported(r.out).items()}
 
 
-def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int) -> tuple[dict[str, float], dict | None]:
+NOTES, NOTE_LENGTH = 60, 1000
+
+
+def _notes(out: str) -> dict[str, str]:
+    """What the scorer says of single cases in words, when its last JSON line has `notes`: {id: text}. Clipped, and
+    anything else is left out: they are for an author to read, and nothing is computed from them."""
+    for line in reversed(out.strip().splitlines()):
+        if line.strip().startswith("{"):
+            try:
+                raw = json.loads(line).get("notes")
+            except ValueError:
+                return {}
+            if not isinstance(raw, dict):
+                return {}
+            return {str(k): _clip(v, NOTE_LENGTH) for k, v in list(raw.items())[:NOTES] if isinstance(v, str)}
+    return {}
+
+
+def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int,
+           notes: dict[str, str] | None = None) -> tuple[dict[str, float], dict | None]:
     """Score one timed run's output outside the candidate, as scored.*, with its result per case when the scorer
-    prints one (`per_case`, see _per_case).
+    prints one (`per_case`, see _per_case). `notes`, when given, takes the scorer's words on single cases (_notes): only
+    a probe on a practice set gives it.
 
     The scorer comes from the base commit, runs in the base's directory in its own process, and reads
     the run's output on stdin. It runs without a container: it is the judge's code, and it needs the
@@ -347,6 +367,8 @@ def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int) -
         raise JudgeError("the scorer printed no metrics (one JSON object of numbers on its last line)")
     if len(counts) == 2 and counts["cases_seen"] != counts["cases_expected"]:
         raise ShortRun(f"the scorer saw {counts['cases_seen']:g} of {counts['cases_expected']:g} cases")
+    if notes is not None:
+        notes.update(_notes(r.out))
     return scores, _per_case(r.out)
 
 
@@ -621,7 +643,8 @@ def _run_interface_tests(gate: dict, cfg: dict, timeout: int) -> list[dict]:
 def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: Path, *,
             sides: tuple[str, ...] = ("base", "candidate"), metrics_spec: dict | None = None,
             warmup: int | None = None, repeats: int | None = None, max_repeats: int | None = None,
-            into: dict | None = None, alpha: float = 0.01, verdict: bool = False) -> dict:
+            into: dict | None = None, alpha: float = 0.01, verdict: bool = False,
+            notes: list[dict] | None = None) -> dict:
     """The one measuring loop: warm-up rounds, then repeated rounds and, with `metrics_spec` and two sides,
     more rounds while the comparison is still undecided, up to `max_repeats`. Every round gets a fresh
     seed, shared by the sides within it (a fair pair) and new each round, so nothing learned in one
@@ -637,7 +660,7 @@ def _rounds(spec: dict, dirs: list[Path], cfg: dict, timeout: int, scorer_dir: P
     def one(samples, cases=None):
         r["seeds"].append(secrets.randbelow(2**31))
         _one_round(spec, dirs, cfg, r["seeds"][-1], timeout, samples, scorer_dir, sides, outputs=r["outputs"],
-                   cases=cases)
+                   cases=cases, notes=notes)
 
     for _ in range(warmup):
         one([{} for _ in dirs])
@@ -662,11 +685,11 @@ def _otel(spec: dict) -> OtelObserver | None:
 def _one_round(spec: dict, dirs: list[Path], cfg: dict, seed: int, timeout: int,
                samples: list[dict[str, list[float]]], observer_dir: Path | None = None,
                sides: tuple[str, ...] = ("base", "candidate"), outputs: list | None = None,
-               cases: list[dict] | None = None) -> None:
+               cases: list[dict] | None = None, notes: list[dict] | None = None) -> None:
     """One run per side. Order alternates between rounds (ABBA) so drift and warm-up hit both.
     With `outputs`, appends each side's result (stdout without reported metrics) for this round. With `cases`,
     adds each side's result per case (from a scorer that prints `per_case`) to cases[side][id]; both sides of a
-    round must have been scored on the same cases."""
+    round must have been scored on the same cases. With `notes`, each side's scorer notes (the latest per case)."""
     results = [""] * len(dirs)
     this_round: list[dict | None] = [None] * len(dirs)
     rnd = len(next(iter(samples[0].values()), []))
@@ -703,7 +726,8 @@ def _one_round(spec: dict, dirs: list[Path], cfg: dict, seed: int, timeout: int,
             for k, v in observed.items():
                 samples[i].setdefault(f"observed.{k}", []).append(v)
         try:
-            scored, this_round[i] = _score(spec, observer_dir or dirs[i], env, results[i], timeout)
+            scored, this_round[i] = _score(spec, observer_dir or dirs[i], env, results[i], timeout,
+                                           notes[i] if notes is not None else None)
         except ShortRun as e:
             # A score over part of the cases is not the score: the candidate's own short run is its
             # fault; the base's is the harness's (a workload that loses a case), and nothing is judged.
@@ -1010,9 +1034,13 @@ def probe(root: Path, cfg: dict, target: str, candidate: str, evidence, base: st
                     results.append(case)
                 out["cases"] = results
             practice: dict = {}
+            # a scorer's words on its cases are for practice alone: with held-out answers and no `search` set beside
+            # them, this probe is scored on those answers, and says nothing of them but the numbers
+            sc = (spec.get("measure") or {}).get("score") or {}
+            notes = [{}, {}] if sc.get("search") or not sc.get("private") else None
             try:
                 _rounds(spec, [bdir, cdir], cfg, timeout, bdir, warmup=0, repeats=max(0, min(int(rounds), 10)),
-                        into=practice)
+                        into=practice, notes=notes)
                 samples, outputs = practice["samples"], practice["outputs"]
             except CandidateFault as e:
                 out["observer_error"] = str(e)
@@ -1025,6 +1053,8 @@ def probe(root: Path, cfg: dict, target: str, candidate: str, evidence, base: st
                                                         for b, c in zip(samples[0][m], samples[1][m])), 4)}
                     for m, ms in metrics_spec.items() if m in samples[0] and m in samples[1]}
                 out["timed_output_mismatches"] = sum(1 for b, c in outputs if b != c)
+            if notes and any(notes):
+                out["notes"] = {"base": notes[0], "candidate": notes[1]}    # returned, never recorded
     serve.check(cfg)
     rec = evidence.append({
         "claim": f"probe of {cand_sha[:12]} against {base_sha[:12]} (practice; not a verdict)",

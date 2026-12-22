@@ -39,6 +39,11 @@ cases = {f"case-{i}": {"group": str(i), "accuracy": int(g == x)} for i, (g, x) i
 print(json.dumps({"accuracy": sum(c["accuracy"] for c in cases.values()) / len(gold), "per_case": cases}))
 '''
 
+# the same scorer, which also says in words how each wrong case went and names the set it read (its mark.txt)
+CLASSIFY_SCORE_NOTES = CLASSIFY_SCORE.replace("print(json.dumps({", """mark = open(os.path.join(os.environ["MORPHOGEN_PRIVATE"], "mark.txt")).read()
+notes = {f"case-{i}": f"{mark}: said {x}, wanted {g}" for i, (g, x) in enumerate(zip(gold, got)) if g != x}
+print(json.dumps({"notes": notes, """)
+
 # the same score as a total only: the same every round, with nothing to test across (ConstantScoreCheats)
 CLASSIFY_SCORE_TOTAL = '''import json, os, sys
 

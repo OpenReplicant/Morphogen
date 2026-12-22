@@ -16,8 +16,8 @@ from morphogen.documents import load_config
 from morphogen.evidence import Evidence
 from tests.catalog import FILE, dump
 from tests.fixture import SANDBOX, git, judge_mod
-from tests.fixture_scored import (CLASSIFY, CLASSIFY_BENCH, CLASSIFY_SCORE, CLASSIFY_TEST, CONTRACT_TEST,
-                                  GOLD, INPUTS)
+from tests.fixture_scored import (CLASSIFY, CLASSIFY_BENCH, CLASSIFY_SCORE, CLASSIFY_SCORE_NOTES, CLASSIFY_TEST,
+                                  CONTRACT_TEST, GOLD, INPUTS)
 
 CELLS_CONTRACT = CONTRACT_TEST.replace("targets/classify", "classify")
 
@@ -174,6 +174,21 @@ class StepWorker:
         self.addCleanup(shutil.rmtree, self.d, True)
         (self.d / "worker.py").write_text(STEP_WORKER)
         return self.p
+
+    def noting(self, **kw):
+        """A project whose scorer writes notes, each naming its question set: PRACTICE, CHOICE or HELDOUT."""
+        p = self.project(**kw)
+        practice = self.d / "practice"
+        shutil.copytree(p.private_dir, practice)
+        for d, mark in ((practice, "PRACTICE"), (p.selection_dir, "CHOICE"), (p.private_dir, "HELDOUT")):
+            (d / "mark.txt").write_text(mark)
+        # practice asks something else than the held-out answers do
+        gold = json.loads((practice / "gold.json").read_text())
+        (practice / "gold.json").write_text(json.dumps(gold[:-1] + ["low"]))
+        p.set_local(search=str(practice))
+        p.write("classify/score.py", CLASSIFY_SCORE_NOTES)
+        git(p.repo, "commit", "-qam", "a scorer with notes")
+        return p
 
     def run_steps(self, steps, also="", archive=True, **kw):
         from morphogen import improve

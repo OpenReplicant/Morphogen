@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The improve loop's author reads how single practice cases went.** It was told totals alone (a gain of 0.06), so it
+  could not know what to fix. A scorer may now print `notes`, a text per case; a probe on the `search` set returns them,
+  and the next attempt's task holds them (`notes`, `base_notes`). Those on the `selection` set and on held-out answers
+  are dropped before any task, proposal or record. A scorer without `notes` changes nothing, and verdicts are decided
+  as before. Red team: `ArchiveCheats` (two more).
+
 - **`structure check` looks up the map's quotes** (and the MCP tool `structure_check`). Each `morphogen.dev/evidence`
   line that cites a file in the project is checked: words that are not there, words at other lines than those cited, and
   a file that does not exist are warnings; a web page, a command or another repository is counted as `unchecked`, never

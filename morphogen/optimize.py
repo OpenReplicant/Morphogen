@@ -634,6 +634,8 @@ def diagnostics(pr: dict) -> dict:
         out["generated_cases_wrong"] = wrong[:5]
     if pr.get("metrics"):
         out["metrics"] = pr["metrics"]
+    if pr.get("notes"):
+        out["notes"] = pr["notes"]["candidate"]
     if pr.get("timed_output_mismatches"):
         out["timed_output_mismatches"] = pr["timed_output_mismatches"]
     if pr.get("observer_error"):
