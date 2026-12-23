@@ -5,12 +5,13 @@ defmodule Morphogen.LiveMap do
   `read/0` returns one JSON-shaped node for each process the tree holds:
 
   - every node: `"id"` (the pid), `"parent"` (its supervisor's id, nil at the top), `"kind"` (`"supervisor"`,
-    `"process"`, `"cell"`, `"proxy"` or `"kpi"`) and `"name"`;
+    `"process"`, `"cell"`, `"proxy"`, `"child"` or `"kpi"`) and `"name"`;
   - a cell or a proxy also has what its spec says it is for (`"intent"`, `"kpis"`, `"privacy"`, `"risk"`), and a cell
     its `"module"`, a proxy its `"template"`, `"role"` and last known `"status"`; one with a Cascode loop has the
     path of its `"ledger"`;
   - a KPI evaluator has its pattern's `"aggregate"`, `"window_s"`, `"threshold"`, `"hold_s"` and `"cell"`, and whether it
-    is in `"breach"` or `"ok"` as its `"status"`.
+    is in `"breach"` or `"ok"` as its `"status"`;
+  - a child of the configuration (`Morphogen.Child`) is `"up"` or `"down"`, and its processes are beside it.
 
   A cell, proxy or evaluator describes itself in its process label, which is read without asking it, so one that is busy or stuck
   still shows up. A process that dies while the map is read is left out.

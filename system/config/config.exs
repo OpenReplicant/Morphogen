@@ -18,4 +18,7 @@ config :morphogen,
   proxies: [],
   children: []
 
+# what the pages in this node are sent is not for a log: Phoenix prints it at the level `debug`, less what has these in its name
+config :phoenix, :filter_parameters, ["password", "token", "key", "text", "query", "note"]
+
 import_config "#{config_env()}.exs"

@@ -8,7 +8,7 @@ defmodule Morphogen.Application do
       ├── Morphogen.Observe
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
       ├── Morphogen.Otlp.Receiver, where configured
-      └── the parts given by `:children`, such as a web page
+      └── the parts given by `:children`, such as a web page, each kept apart (`Morphogen.Child`)
 
   `Morphogen.LiveMap` reads this tree as the map of the running system.
 
@@ -38,7 +38,7 @@ defmodule Morphogen.Application do
     children =
       [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe] ++
         Morphogen.Placement.child_specs() ++
-        configured(:otlp, Morphogen.Otlp.Receiver) ++ env(:children)
+        configured(:otlp, Morphogen.Otlp.Receiver) ++ Enum.map(env(:children), &{Morphogen.Child, &1})
 
     options = [
       strategy: :one_for_one,

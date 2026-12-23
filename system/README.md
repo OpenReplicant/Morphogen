@@ -35,6 +35,18 @@ config :morphogen,
   children: [{CascodeWeb, session: Morphogen.Placement.via("assistant"), port: 8092, password: fn -> ... end}]
 ```
 
+A child that keeps failing does not take the rest with it: it has a supervisor of its own and is started again after a
+wait (`Morphogen.Child`). The first start is not forgiven: a child that cannot start with the system stops it, with the reason.
+
+What a child needs and Morphogen does not run is a proxy, so that the live map shows it. A Postgres server needs no login for that:
+
+```elixir
+proxies: [{"graph-db", Morphogen.Proxy.Templates.Postgres,
+           %{intent: "what the graph is kept in", kpis: %{}, role: :health_check, endpoint: %{host: "graph-db"}}}]
+```
+
+What belongs in one release, and in one node, is in [docs/one-release.md](../docs/one-release.md).
+
 ## Watching
 
 To watch something, name a KPI file (`Morphogen.Kpi` has the format, `test/fixtures/kpis.json` an example) and a port:
