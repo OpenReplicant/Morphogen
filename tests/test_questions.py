@@ -1,0 +1,229 @@
+"""The questions of the research loop (morphogen/questions.py): a breach asks once, what is broken comes first, a trial is
+fixed before it runs, runs once, and is read by the rule that was fixed; what fails is kept, and the predictions are
+scored. Nothing here touches the network or a model."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+from morphogen import questions as qs
+
+ITEM = {"kind": "kpi.breach", "status": "breach", "began": "2026-12-23T18:03:13.000Z", "breaches": 1,
+        "kpi": {"name": "slow-answers", "threshold": {"gt": 60}, "window_s": 86400},
+        "observed": {"value": 220, "events": 1}, "evidence": {"ledger": "a.jsonl", "from": "x", "to": "y"}}
+
+
+def emit(expr: str) -> str:
+    """A command that prints cases: `i` is the case, `r` a number that differs from run to run."""
+    return ("python3 -c \"import json,random; r=random.random; "
+            f"print('noise'); print(json.dumps({{'cases': {{str(i): {expr} for i in range(12)}}}}))\"")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.q = qs.Questions(Path(self.tmp.name))
+
+    def put(self, name="slow", kind="fix", p=0.7, now="10 + i + r() / 10", tries=None, worth=2.0, cost=1.0,
+            holds_if=None, better="lower", rounds=2, by="a person", **trial):
+        tries = {"warm": "5 + i + r() / 10"} if tries is None else tries
+        self.q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": name}, "spec": {
+            "question": "Why?", "kind": kind, "asked": {"at": "2026-12-23", "because": "seen"},
+            "worth": {"hours_a_month": worth, "because": "a guess"},
+            "answers": [{"name": a, "says": "so", "p": p, "because": "of this", "by": by} for a in tries],
+            "trial": {"measure": "s", "better": better, "now": emit(now), "tries": {a: emit(c) for a, c in tries.items()},
+                      "holds_if": holds_if or {"at_least": 2}, "rounds": rounds, "cost_hours": cost, **trial}}})
+        return name
+
+    def settle(self, name):
+        qs.register(self.q, name)
+        qs.run(self.q, name)
+        return qs.answer(self.q, name)
+
+
+class Asking(Base):
+    def test_a_breach_asks_once(self):
+        name = qs.ask(self.q, ITEM)
+        self.assertEqual(name, "slow-answers-2026-12-23")
+        spec = self.q.read(name)["spec"]
+        self.assertEqual(spec["kind"], "fix")
+        self.assertEqual(spec["asked"]["evidence"]["ledger"], "a.jsonl")
+        self.assertIsNone(qs.ask(self.q, {**ITEM, "breaches": 2}))
+        with self.assertRaises(qs.QuestionError):
+            qs.ask(self.q, {"kind": "something"})
+
+    def test_what_is_broken_comes_first_then_what_an_answer_is_worth(self):
+        self.put("better", kind="improve", worth=100)
+        self.put("cheap-and-useless", worth=0.1, cost=0.1, p=0.5)
+        self.put("worth-it", worth=20, cost=2, p=0.5)
+        self.put("why", kind="explain")
+        qs.ask(self.q, ITEM)
+        self.assertEqual([r["name"] for r in qs.rank(self.q)],
+                         ["worth-it", "cheap-and-useless", "slow-answers-2026-12-23", "why", "better"])
+        self.assertEqual(qs.rank(self.q)[2]["missing"], ["answers", "trial", "worth"])
+        qs.register(self.q, "better")          # what is under way is finished first
+        self.assertEqual(qs.rank(self.q)[0]["name"], "better")
+
+    def test_names_stay_in_the_folder(self):
+        for name in ("../x", "a/b", "", "A"):
+            with self.assertRaises(qs.QuestionError):
+                self.q.read(name)
+
+
+class Fixed(Base):
+    def test_nothing_runs_before_it_is_registered(self):
+        self.put()
+        with self.assertRaisesRegex(qs.QuestionError, "register it first"):
+            qs.run(self.q, "slow")
+
+    def test_what_was_registered_cannot_be_changed(self):
+        self.put()
+        qs.register(self.q, "slow")
+        with self.assertRaisesRegex(qs.QuestionError, "registered at"):
+            qs.register(self.q, "slow")
+        f = self.q.path("slow")
+        whole = f.read_text()
+        for old, new in (("p: 0.7", "p: 0.99"), ("at_least: 2", "at_least: 1"), ("kind: fix", "kind: improve")):
+            f.write_text(whole.replace(old, new))
+            with self.assertRaisesRegex(qs.QuestionError, "changed since"):
+                qs.run(self.q, "slow")
+            self.assertTrue(qs.check(self.q))
+        f.write_text(whole)
+        self.assertEqual(qs.check(self.q), [])
+
+    def test_it_runs_once_and_is_answered_once(self):
+        self.put()
+        self.settle("slow")
+        with self.assertRaisesRegex(qs.QuestionError, "had its run"):
+            qs.run(self.q, "slow")
+        with self.assertRaisesRegex(qs.QuestionError, "answered at"):
+            qs.answer(self.q, "slow")
+
+    def test_a_prediction_after_the_run_is_refused(self):
+        self.put()
+        d = self.q.dir / "runs" / "slow"
+        d.mkdir(parents=True)
+        (d / "x.json").write_text("{}")
+        with self.assertRaisesRegex(qs.QuestionError, "before them"):
+            qs.register(self.q, "slow")
+        self.assertTrue(qs.check(self.q))
+
+    def test_a_run_of_something_else_does_not_count(self):
+        self.put()
+        qs.register(self.q, "slow")
+        f = self.q.root / "r.json"
+        f.write_text(json.dumps({"registered": "0" * 64, "rounds": [{}]}))
+        with self.assertRaisesRegex(qs.QuestionError, "another registration"):
+            qs.answer(self.q, "slow", f)
+
+    def test_the_trial_tries_only_what_has_a_prediction(self):
+        self.put()
+        doc = self.q.read("slow")
+        doc["spec"]["answers"][0]["name"] = "other"
+        self.q.write(doc)
+        with self.assertRaisesRegex(qs.QuestionError, "not among the answers"):
+            qs.register(self.q, "slow")
+
+
+class Answers(Base):
+    def test_holds_fails_and_is_undecided(self):
+        self.put(tries={"half": "5 + i + r() / 10", "nothing": "10 + i + r() / 10", "worse": "20 + i",
+                        "near": "8 + i + (4 if i % 2 else -4)"})
+        got = self.settle("slow")["answers"]
+        self.assertEqual({k: v["result"] for k, v in got.items()},
+                         {"half": "holds", "nothing": "fails", "worse": "fails", "near": "undecided"})
+        self.assertAlmostEqual(got["half"]["gain"], 5, delta=0.2)
+        self.assertEqual(self.q.read("slow")["spec"]["result"]["answers"], got)
+        self.assertEqual(qs.rank(self.q), [])
+
+    def test_higher_is_better_and_a_share(self):
+        self.put(now="0.5", tries={"up": "0.7", "down": "0.3"}, better="higher", holds_if={"at_least_share": 0.2})
+        got = self.settle("slow")["answers"]
+        self.assertEqual((got["up"]["result"], got["up"]["gain"]), ("holds", 0.4))
+        self.assertEqual(got["down"]["result"], "fails")
+
+    def test_two_runs_of_one_thing_that_differ_say_nothing(self):
+        self.put(now="100 * r()", tries={"warm": "0"}, rounds=1)
+        out = self.settle("slow")
+        self.assertIn("differ by as much", out["unsound"])
+        self.assertEqual(out["answers"]["warm"]["result"], "undecided")
+        self.assertEqual(qs.scores(self.q), {"settled": 0})
+
+    def test_few_pairs_are_undecided_and_with_one_case_a_round_is_a_pair(self):
+        one = "echo '{\"cases\": {\"a\": %d}}'"
+        for rounds, want in ((3, "undecided"), (6, "holds")):
+            name = self.put(f"one-{rounds}", rounds=rounds)
+            doc = self.q.read(name)
+            doc["spec"]["trial"].update(now=one % 10, tries={"warm": one % 5})
+            self.q.write(doc)
+            self.assertEqual(self.settle(name)["answers"]["warm"]["result"], want)
+
+    def test_a_command_that_fails_is_kept_and_fails(self):
+        self.put(timeout_s=20)
+        doc = self.q.read("slow")
+        doc["spec"]["trial"]["tries"]["warm"] = "echo no >&2; exit 3"
+        self.q.write(doc)
+        got = self.settle("slow")["answers"]["warm"]
+        self.assertEqual((got["result"], got["failed"]), ("fails", "exit 3: no"))
+        self.assertIn("exit 3", self.q.runs("slow")[0].read_text())
+
+    def test_what_is_not_cases_is_a_failure(self):
+        for out in ("nothing", '{"cases": {}}', '{"cases": {"a": "1"}}', '{"cases": {"a": NaN}}', '{"cases": {"a": true}}', "[1]"):
+            with self.assertRaises(qs.QuestionError):
+                qs._cases(out)
+        self.assertEqual(qs._cases('{"cases": {"a": 9}}\nx\n{"cases": {"a": 1}}\nbye'), {"a": 1.0})
+
+    def test_other_cases_cannot_be_compared(self):
+        self.put()
+        doc = self.q.read("slow")
+        doc["spec"]["trial"]["tries"]["warm"] = "echo '{\"cases\": {\"0\": 1}}'"
+        self.q.write(doc)
+        self.assertIn("same cases", self.settle("slow")["answers"]["warm"]["failed"])
+
+    def test_done_by_hand(self):
+        self.put()
+        doc = self.q.read("slow")
+        del doc["spec"]["trial"]["now"]
+        doc["spec"]["trial"]["tries"]["warm"] = "start it warm"
+        self.q.write(doc)
+        sha = qs.register(self.q, "slow")
+        with self.assertRaisesRegex(qs.QuestionError, "by hand"):
+            qs.run(self.q, "slow")
+        arm = lambda x: {"cases": {str(i): x + i for i in range(6)}}
+        f = self.q.root / "r.json"
+        f.write_text(json.dumps({"registered": sha, "rounds": [{"arms": {"now": arm(9), "again": arm(9), "warm": arm(1)}}]}))
+        self.assertEqual(qs.answer(self.q, "slow", f)["answers"]["warm"]["result"], "holds")
+
+
+class Scores(Base):
+    def test_the_predictions_are_scored_also_those_that_were_wrong(self):
+        self.put("a", p=0.9, by="x")
+        self.put("b", p=0.8, tries={"none": "10 + i"}, by="y")
+        self.settle("a")
+        self.settle("b")
+        s = qs.scores(self.q)
+        self.assertEqual((s["settled"], s["held"], s["said"], s["brier"]), (2, 1, 0.85, 0.325))
+        self.assertEqual(s["bands"]["0.8-1.0"]["settled"], 2)
+        self.assertEqual(s["by"]["y"]["brier"], 0.64)
+
+
+class Command(Base):
+    def test_from_a_breach_to_an_answer(self):
+        root = self.tmp.name
+        f = Path(root) / "item.json"
+        f.write_text(json.dumps(ITEM))
+        self.assertEqual(qs.main(["ask", root, str(f)]), 0)
+        self.put()
+        for cmd in (["next", root], ["register", root, "slow"], ["run", root, "slow"], ["answer", root, "slow"],
+                    ["scores", root], ["check", root]):
+            self.assertEqual(qs.main(cmd), 0, cmd)
+        self.assertEqual(qs.main(["run", root, "slow"]), 2)
+        self.assertEqual(yaml.safe_load(self.q.path("slow").read_text())["spec"]["result"]["answers"]["warm"]["result"], "holds")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OpenReplicant/Morphogen/schemas/question.v1.json",
+  "title": "Question (v1, draft)",
+  "description": "Something broken or not known about a system, the answers that could be right, each with the chance given to it beforehand, the trial that tells, and what came of it (docs/research-loop.md, 'Questions first'). A file of its own, ROOT/questions/NAME.yaml, kept by morphogen/questions.py. The judge never reads it.",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {"const": "morphogen.dev/v1alpha1"},
+    "kind": {"const": "Question"},
+    "metadata": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {"name": {"$ref": "#/$defs/Name"}, "description": {"type": "string"}}
+    },
+    "spec": {
+      "type": "object",
+      "required": ["question", "kind", "asked"],
+      "additionalProperties": false,
+      "properties": {
+        "question": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["fix", "explain", "improve"], "description": "fix: something is broken. explain: something is not understood. improve: something could be better. They are tried in this order."},
+        "of": {"type": "string", "description": "The part of the map it is about, as kind:namespace/name."},
+        "asked": {
+          "type": "object",
+          "required": ["at", "because"],
+          "additionalProperties": false,
+          "properties": {
+            "at": {"type": "string"},
+            "because": {"type": "string", "description": "What was seen."},
+            "evidence": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Where it was seen: files, moments, addresses."}
+          }
+        },
+        "worth": {
+          "type": "object",
+          "required": ["hours_a_month", "because"],
+          "additionalProperties": false,
+          "properties": {
+            "hours_a_month": {"type": "number", "minimum": 0, "description": "What an answer would save the people who use the system, an estimate."},
+            "because": {"type": "string"}
+          }
+        },
+        "answers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "says", "p", "because", "by"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"$ref": "#/$defs/Name"},
+              "says": {"type": "string", "description": "What is so if this is the answer."},
+              "p": {"type": "number", "minimum": 0, "maximum": 1, "description": "The chance that the trial's rule finds that it holds, given before the trial."},
+              "because": {"type": "string"},
+              "by": {"type": "string", "description": "Who gives that chance: a person, or a model by its name."},
+              "claim": {"$ref": "#/$defs/Name", "description": "The EvidenceClaim it comes from, if from a paper."}
+            }
+          }
+        },
+        "trial": {
+          "type": "object",
+          "required": ["measure", "better", "tries", "holds_if", "cost_hours"],
+          "additionalProperties": false,
+          "properties": {
+            "measure": {"type": "string", "description": "What is measured, and its unit."},
+            "better": {"enum": ["lower", "higher"]},
+            "now": {"type": "string", "minLength": 1, "description": "The command that measures what is there now. Its last line of JSON is {\"cases\": {\"ID\": number}}. Without it the trial is done by hand."},
+            "tries": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/Name", "not": {"enum": ["now", "again"]}}, "additionalProperties": {"type": "string"}, "description": "For each answer that is tried, the command that measures it, on the same cases; for a trial by hand, what is done."},
+            "holds_if": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "at_least": {"type": "number", "exclusiveMinimum": 0, "description": "The least gain, in the measure's unit."},
+                "at_least_share": {"type": "number", "exclusiveMinimum": 0, "description": "The least gain, as a share of what is measured now."}
+              }
+            },
+            "rounds": {"type": "integer", "minimum": 1},
+            "timeout_s": {"type": "integer", "minimum": 1},
+            "cost_hours": {"type": "number", "exclusiveMinimum": 0},
+            "note": {"type": "string"}
+          }
+        },
+        "registered": {
+          "type": "object",
+          "required": ["at", "sha256"],
+          "additionalProperties": false,
+          "properties": {"at": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+        },
+        "result": {
+          "type": "object",
+          "required": ["at", "run", "answers"],
+          "description": "What the trial's rule made of its run; for each answer tried: holds, fails or undecided, with its gain and the 95 % interval. An answer that fails is kept as one that holds is.",
+          "properties": {
+            "at": {"type": "string"},
+            "run": {"type": "string"},
+            "rounds": {"type": "integer"},
+            "same": {"type": "object", "description": "How far two runs of what is there now differ."},
+            "unsound": {"type": "string", "description": "Why the trial says nothing."},
+            "answers": {"type": "object", "additionalProperties": {"type": "object", "required": ["result"], "properties": {"result": {"enum": ["holds", "fails", "undecided"]}}}}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {"Name": {"type": "string", "pattern": "^[a-z0-9]+([-_.][a-z0-9]+)*$", "maxLength": 63}}
+}
