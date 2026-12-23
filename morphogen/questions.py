@@ -156,7 +156,7 @@ def rank(q: Questions) -> list[dict]:
         worth, cost = (s.get("worth") or {}).get("hours_a_month"), (s.get("trial") or {}).get("cost_hours")
         p = 1 - math.prod(1 - a["p"] for a in tried(s)) if tried(s) else None
         score = round(worth * p / cost, 3) if worth is not None and p is not None and cost else None
-        missing = [n for n, v in (("answers", s.get("answers")), ("a trial", s.get("trial")), ("worth", s.get("worth")))
+        missing = [n for n, v in (("answers", s.get("answers")), ("trial", s.get("trial")), ("worth", s.get("worth")))
                    if not v]
         rows.append({"name": name, "kind": s["kind"], "state": st, "score": score, "worth": worth, "p": p, "cost": cost,
                      "missing": missing, "question": s["question"]})
@@ -421,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "next":
             for r in rank(q):
                 print(f"{r['kind']:8}{r['state']:11}{'-' if r['score'] is None else r['score']:>8}  {r['name']}: "
-                      f"{r['question']}" + (f"  (no {', no '.join(r['missing'])})" if r["missing"] else ""))
+                      f"{r['question']}" + (f"  (missing: {', '.join(r['missing'])})" if r["missing"] else ""))
         elif a.cmd == "register":
             print(register(q, a.name))
         elif a.cmd == "run":

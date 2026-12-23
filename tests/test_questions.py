@@ -64,7 +64,7 @@ class Asking(Base):
         qs.ask(self.q, ITEM)
         self.assertEqual([r["name"] for r in qs.rank(self.q)],
                          ["worth-it", "cheap-and-useless", "slow-answers-2026-12-23", "why", "better"])
-        self.assertEqual(qs.rank(self.q)[2]["missing"], ["answers", "a trial", "worth"])
+        self.assertEqual(qs.rank(self.q)[2]["missing"], ["answers", "trial", "worth"])
         qs.register(self.q, "better")          # what is under way is finished first
         self.assertEqual(qs.rank(self.q)[0]["name"], "better")
 
