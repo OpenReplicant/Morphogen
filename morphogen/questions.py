@@ -198,22 +198,25 @@ def _registered(q: Questions, name: str) -> dict:
     return s
 
 
-def _cases(out: str) -> dict[str, float]:
-    """The last line that is JSON: {"cases": {"ID": number, ...}}."""
+def _cases(out: str, keeps: bool = False) -> dict[str, dict[str, float]]:
+    """The last line that is JSON: {"cases": {"ID": number, ...}}, and "keeps" beside it, of the same cases, when the trial has that."""
+    def numbers(c):
+        return isinstance(c, dict) and c and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                                                 for v in c.values())
     for line in reversed(out.strip().splitlines()):
         try:
             d = json.loads(line)
         except ValueError:
             continue
-        c = d.get("cases") if isinstance(d, dict) else None
-        if isinstance(c, dict) and c and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-                                             for v in c.values()):
-            return {str(k): float(v) for k, v in c.items()}
+        got = [d.get(k) for k in (("cases", "keeps") if keeps else ("cases",))] if isinstance(d, dict) else [None]
+        if all(map(numbers, got)) and all(set(c) == set(got[0]) for c in got):
+            return {k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)}
         break
-    raise QuestionError('the last line of JSON is not {"cases": {"ID": number, ...}}')
+    raise QuestionError('the last line of JSON is not {"cases": {"ID": number, ...}'
+                        + (', "keeps": the same}' if keeps else "}"))
 
 
-def _once(cmd: str, cwd: Path, timeout: int) -> dict:
+def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False) -> dict:
     t0 = time.monotonic()
     try:
         r = subprocess.run(["sh", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -222,7 +225,7 @@ def _once(cmd: str, cwd: Path, timeout: int) -> dict:
         if r.returncode:
             return {**out, "failed": f"exit {r.returncode}: {r.stderr.strip()[-400:]}"}
         try:
-            return {**out, "cases": _cases(r.stdout)}
+            return {**out, **_cases(r.stdout, keeps)}
         except QuestionError as e:
             return {**out, "failed": str(e)}
     except subprocess.TimeoutExpired:
@@ -231,9 +234,13 @@ def _once(cmd: str, cwd: Path, timeout: int) -> dict:
 
 def run(q: Questions, name: str, say=lambda *_: None) -> Path:
     """Each round runs what is there now twice (`now`, `again`: how far two runs of one thing differ) and each answer once,
-    in an order drawn anew each round, so that a machine that warms up or fills favours none. All of it is kept."""
+    in an order drawn anew each round, so that a machine that warms up or fills favours none. All of it is kept, after each
+    command; a run that was cut off goes on from there when it is called again."""
     s = _registered(q, name)
-    if q.runs(name):
+    d = q.dir / "runs" / name
+    there = next(iter(q.runs(name)), None)
+    kept = json.loads(there.read_text()) if there else None
+    if kept and (kept.get("ended") or kept.get("registered") != s["registered"]["sha256"]):
         raise QuestionError(f"{name}: it had its run. To run until something holds would find something in the end; "
                             "ask anew, with more rounds or more cases")
     t = s["trial"]
@@ -241,31 +248,39 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
         raise QuestionError(f"{name}: the trial names no command (`now`); do it by hand and give its result to `answer`")
     arms = {"now": t["now"], "again": t["now"], **t["tries"]}
     order = random.Random(s["registered"]["sha256"])
-    began, rounds = now(), []
+    kept = kept or {"question": name, "registered": s["registered"]["sha256"], "began": now(), "ended": None, "rounds": []}
+    d.mkdir(parents=True, exist_ok=True)
+    f = there or d / f"{kept['began'].replace(':', '')}.json"
+
+    def keep():
+        new = f.with_suffix(".new")
+        new.write_text(json.dumps(kept, indent=1, ensure_ascii=False) + "\n")
+        new.replace(f)
     for i in range(t.get("rounds", 1)):
         names = sorted(arms)
         order.shuffle(names)
-        got = {}
+        if i == len(kept["rounds"]):
+            kept["rounds"].append({"order": names, "arms": {}})
+        got = kept["rounds"][i]["arms"]
         for arm in names:
-            got[arm] = _once(arms[arm], q.root, t.get("timeout_s", 600))
+            if arm in got:
+                continue
+            got[arm] = _once(arms[arm], q.root, t.get("timeout_s", 600), "keeps" in t)
+            keep()
             say(f"round {i + 1} {arm}: {got[arm].get('failed') or str(len(got[arm]['cases'])) + ' cases'}, "
                 f"{got[arm]['seconds']} s")
-        rounds.append({"order": names, "arms": got})
-    d = q.dir / "runs" / name
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{began.replace(':', '')}.json"
-    f.write_text(json.dumps({"question": name, "registered": s["registered"]["sha256"], "began": began, "ended": now(),
-                             "rounds": rounds}, indent=1, ensure_ascii=False) + "\n")
+    kept["ended"] = now()
+    keep()
     return f
 
 
 # ------------------------------------------------------------------ answer
 
-def _pairs(rounds: list[dict], a: str, b: str) -> list[tuple[float, float]]:
+def _pairs(rounds: list[dict], a: str, b: str, what: str = "cases") -> list[tuple[float, float]]:
     """Each case's mean over the rounds, in both. With one case, each round is a pair."""
     seen: dict[str, tuple[list, list]] = {}
     for r in rounds:
-        ca, cb = r["arms"][a]["cases"], r["arms"][b]["cases"]
+        ca, cb = r["arms"][a][what], r["arms"][b][what]
         for k in ca:
             x, y = seen.setdefault(k, ([], []))
             x.append(ca[k])
@@ -304,13 +319,17 @@ def _load(f: Path, sha: str) -> list[dict]:
         raise QuestionError(f"{f}: a run of another registration")
     if not d.get("rounds"):
         raise QuestionError(f"{f}: no rounds")
+    if d.get("ended", True) is None:
+        raise QuestionError(f"{f}: not at its end; call `run` again")
     return d["rounds"]
 
 
 def answer(q: Questions, name: str, result: Path | None = None, at: str | None = None) -> dict:
     """By the rule that was registered: an answer `holds` when the whole interval of its gain is at least what was asked
     for, `fails` when all of it is below, and else is `undecided`. When two runs of the same thing differ by as much as was
-    asked for, or one of them fails, the trial says nothing about any. A question is answered once."""
+    asked for, or one of them fails, the trial says nothing about any. With `keeps`, an answer that loses more of that, in the mean, than was
+    allowed fails, whatever it gains; the interval of the loss is told, since few cases cannot show that nothing is lost. A question is
+    answered once."""
     s = _registered(q, name)
     if s.get("result"):
         raise QuestionError(f"{name}: answered at {s['result']['at']}")
@@ -331,7 +350,13 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
         keys = {frozenset(r["arms"][x]["cases"]) for r in rounds for x in (a, b)}
         if len(keys) != 1:
             return {"failed": "the runs do not have the same cases"}
-        return _gain(_pairs(rounds, a, b), t["better"], relative)
+        g = _gain(_pairs(rounds, a, b), t["better"], relative)
+        if k := t.get("keeps"):
+            if any("keeps" not in r["arms"][x] for r in rounds for x in (a, b)):
+                return {"failed": "a run does not say what it keeps"}
+            loss = _gain(_pairs(rounds, a, b, "keeps"), "lower" if k["better"] == "higher" else "higher", False)
+            g["loses"] = {n: loss["gain" if n == "mean" else n] for n in ("mean", "from", "to")}
+        return g
 
     same = out["same"] = compare("now", "again")
     sound = "failed" not in same and max(abs(same["from"]), abs(same["to"])) < least
@@ -350,6 +375,8 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
             g["why"] = f"{g['pairs']} pairs; {FEWEST} at least"
         else:
             v = "holds" if g["from"] >= least else "fails" if g["to"] < least else "undecided"
+            if "loses" in g and g["loses"]["mean"] > t["keeps"]["at_most_loss"]:
+                v, g["why"] = "fails", f"it loses {g['loses']['mean']:.3g} of {t['keeps']['measure']}"
         out["answers"][a] = {"result": v, **g}
     doc = q.read(name)
     doc["spec"]["result"] = out

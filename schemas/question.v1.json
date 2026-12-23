@@ -77,6 +77,13 @@
                 "at_least_share": {"type": "number", "exclusiveMinimum": 0, "description": "The least gain, as a share of what is measured now."}
               }
             },
+            "keeps": {
+              "type": "object",
+              "required": ["measure", "better", "at_most_loss"],
+              "additionalProperties": false,
+              "description": "What must not get worse while the measure gets better, such as right answers. The commands then print it as \"keeps\", for the same cases.",
+              "properties": {"measure": {"type": "string"}, "better": {"enum": ["lower", "higher"]}, "at_most_loss": {"type": "number", "minimum": 0, "description": "In its own unit, the mean over the cases."}}
+            },
             "rounds": {"type": "integer", "minimum": 1},
             "timeout_s": {"type": "integer", "minimum": 1},
             "cost_hours": {"type": "number", "exclusiveMinimum": 0},

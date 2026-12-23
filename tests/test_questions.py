@@ -175,7 +175,53 @@ class Answers(Base):
         for out in ("nothing", '{"cases": {}}', '{"cases": {"a": "1"}}', '{"cases": {"a": NaN}}', '{"cases": {"a": true}}', "[1]"):
             with self.assertRaises(qs.QuestionError):
                 qs._cases(out)
-        self.assertEqual(qs._cases('{"cases": {"a": 9}}\nx\n{"cases": {"a": 1}}\nbye'), {"a": 1.0})
+        self.assertEqual(qs._cases('{"cases": {"a": 9}}\nx\n{"cases": {"a": 1}}\nbye'), {"cases": {"a": 1.0}})
+        for out in ('{"cases": {"a": 1}}', '{"cases": {"a": 1}, "keeps": {"b": 1}}'):
+            with self.assertRaises(qs.QuestionError):
+                qs._cases(out, True)
+
+    def test_what_is_faster_and_loses_right_answers_fails(self):
+        def both(ms, right):
+            return ("python3 -c \"import json; print(json.dumps({'cases': {str(i): %s for i in range(12)}, "
+                    "'keeps': {str(i): %s for i in range(12)}}))\"" % (ms, right))
+        self.put(tries={"good": "0", "wrong": "0", "silent": "5 + i"}, rounds=1,
+                 keeps={"measure": "right answers", "better": "higher", "at_most_loss": 0.1})
+        doc = self.q.read("slow")
+        doc["spec"]["trial"]["now"] = both("10 + i", "1")
+        doc["spec"]["trial"]["tries"].update(good=both("5 + i", "int(i > 0)"), wrong=both("1", "int(i > 2)"))
+        self.q.write(doc)
+        got = self.settle("slow")["answers"]
+        self.assertEqual({k: v["result"] for k, v in got.items()}, {"good": "holds", "wrong": "fails", "silent": "fails"})
+        self.assertAlmostEqual(got["good"]["loses"]["mean"], 1 / 12, places=5)
+        self.assertIn("loses 0.25 of right answers", got["wrong"]["why"])
+
+    def test_a_run_that_was_cut_off_goes_on(self):
+        self.put(rounds=2)
+        qs.register(self.q, "slow")
+        once, done = qs._once, []
+
+        def cut(*a):
+            if len(done) == 4:
+                raise KeyboardInterrupt
+            done.append(a[0])
+            return once(*a)
+        qs._once = cut
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                qs.run(self.q, "slow")
+        finally:
+            qs._once = once
+        before = json.loads(self.q.runs("slow")[0].read_text())
+        self.assertEqual([len(r["arms"]) for r in before["rounds"]], [3, 1])
+        with self.assertRaisesRegex(qs.QuestionError, "not at its end"):
+            qs.answer(self.q, "slow")
+        qs.run(self.q, "slow")
+        after = json.loads(self.q.runs("slow")[0].read_text())
+        self.assertEqual(after["rounds"][0], before["rounds"][0])
+        self.assertEqual([len(r["arms"]) for r in after["rounds"]], [3, 3])
+        self.assertEqual(len(self.q.runs("slow")), 1)
+        with self.assertRaisesRegex(qs.QuestionError, "had its run"):
+            qs.run(self.q, "slow")
 
     def test_other_cases_cannot_be_compared(self):
         self.put()
