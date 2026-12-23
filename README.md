@@ -101,7 +101,7 @@ the clone itself, so the judge would be the candidate you are changing. To move 
 `/plugin marketplace update morphogen`, then `/plugin update morphogen@morphogen`, and restart
 Claude Code. The plugin brings the MCP server, five skills (`map`: take a system apart into Backstage entity files with
 evidence and draft its cells; `catalog`: find options for a role; `research`: choose one from the catalogs;
-`research-loop`: one session of the research agent, papers to checked evidence claims
+`research-loop`: from what is broken or unclear to a question, a trial and its answer, papers included
 ([docs/research-loop.md](docs/research-loop.md)); `morphogen`: improve a cell honestly), and the `worker` and
 `reviewer` agents. It needs
 [uv](https://docs.astral.sh/uv/) on the path.

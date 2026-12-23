@@ -4,6 +4,29 @@ A concept note, 2026-11-25. A proposal, not a plan step. It was written after a 
 (MetaSoar `docs/decision-backends.md`), and it is meant to become a research project of its own, worth founding and
 funding.
 
+## Questions first (2026-12-23)
+
+The loop as first built started from papers: it found claims, predicted whether each would carry over, and ranked them. After a month it had 40
+claims, 17 predictions waiting for an outcome and not one that had been scored, since nothing ran a trial. It ranked by how uncertain a
+prediction was over its cost, so a cheap trial of something useless could come before a dear one of something that mattered.
+
+Now it starts from what is broken or unclear in the system itself (Pete: "generate questions & test the answers"):
+
+    something fails or is unclear -> a question -> answers that could be right, each with its chance -> a trial with its rule -> what came out, kept
+
+- **A question** is a file, `questions/NAME.yaml` ([schemas/question.v1.json](../schemas/question.v1.json)), kept by `morphogen/questions.py`. A KPI's
+  breach, which Morphogen's system layer writes as a work item, becomes one by a command.
+- **Order**: a trial that is under way, then fixes, then what is not understood, then improvements; within these by worth (hours a month), times the
+  chance that an answer tried is right, over the trial's hours.
+- **The trial is fixed before it runs** (`register` keeps a hash of the question, the answers, their chances and the rule), it runs once, and what is there now is
+  measured twice, so that the noise is known. An answer holds only when the whole 95 % interval of its gain is at least what was asked for. In a
+  simulation of 300 trials for each case, with a real gain of nothing it never held, and with a real gain exactly at the limit in 3 to 7 of 100.
+- **Predictions are scored** (`scores`), by who made them.
+- **Papers are one place answers come from.** All below is that part, unchanged. Funding and steering through issues stay in the code, unused.
+
+Not built: anything that runs sessions by itself; questions from a graph, a ledger's bad marks or an agent's gaps (a person or an agent writes those); an answer's
+outcome written back to the claim it came from.
+
 ## The problem
 
 A good engineer keeps their systems current by reading their field: a new method, a better default, a model that
