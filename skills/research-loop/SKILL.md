@@ -68,6 +68,12 @@ trial:
   cost_hours: 0.5
 ```
 
+`keeps` says what must not get worse meanwhile, such as right answers: `{measure: right answers, better: higher, at_most_loss: 0.06}`; the
+commands then print it too, as `"keeps"`, for the same cases.
+
+**See first how much two runs of the same thing differ**, from runs that are there already. If that is as much as the gain you hope for, the trial cannot
+tell: take more cases, more rounds, or for times their logarithm. A long trial is one for the night, and goes on where it was cut off when `run` is called again.
+
 Five cases at least, or with one case five rounds. Without `now` it is done by hand, and its result is given to `answer --result` in the
 shape that `run` keeps. Then:
 
