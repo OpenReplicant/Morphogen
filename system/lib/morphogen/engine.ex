@@ -124,11 +124,15 @@ defmodule Morphogen.Engine do
     end
   end
 
+  # Only when it is not so already: while Morphogen stops, and its containers with it, the first two calls would fail
   defp profile(socket) do
-    :inets.start(:httpc, profile: @profile)
-    # no request waits behind another on one connection: a stop can take as long as the container likes
-    options = [ipfamily: :local, unix_socket: String.to_charlist(socket), max_keep_alive_length: 0]
-    :ok = :httpc.set_options(options, @profile)
+    socket = String.to_charlist(socket)
+
+    if :httpc.get_options([:unix_socket], @profile) != {:ok, [unix_socket: socket]} do
+      :inets.start(:httpc, profile: @profile)
+      # no request waits behind another on one connection: a stop can take as long as the container likes
+      :ok = :httpc.set_options([ipfamily: :local, unix_socket: socket, max_keep_alive_length: 0], @profile)
+    end
   end
 
   defp escape(name), do: URI.encode(name, &URI.char_unreserved?/1)
