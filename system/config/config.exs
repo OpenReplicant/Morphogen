@@ -12,10 +12,19 @@ config :morphogen,
   work_dir: nil,
   # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
   otlp: nil,
-  # what to start (Morphogen.Application): loop cells, conversations, proxies, and child specs of anything else
+  # the container engine's socket (Morphogen.Engine), and where requests for its containers come in (Morphogen.Door)
+  engine: nil,
+  door: nil,
+  # what to start (Morphogen.Application): resources and containers, loop cells, conversations, proxies, and child
+  # specs of anything else
+  resources: [],
+  containers: [],
   cells: [],
   sessions: [],
   proxies: [],
   children: []
+
+# what the pages in this node are sent is not for a log: Phoenix prints it at the level `debug`, less what has these in its name
+config :phoenix, :filter_parameters, ["password", "token", "key", "text", "query", "note"]
 
 import_config "#{config_env()}.exs"

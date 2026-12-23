@@ -7,8 +7,8 @@ defmodule Morphogen.Application do
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
-      ├── Morphogen.Otlp.Receiver, where configured
-      └── the parts given by `:children`, such as a web page
+      ├── Morphogen.Otlp.Receiver and Morphogen.Door, where configured
+      └── the parts given by `:children`, such as a web page, each kept apart (`Morphogen.Child`)
 
   `Morphogen.LiveMap` reads this tree as the map of the running system.
 
@@ -25,6 +25,10 @@ defmodule Morphogen.Application do
   (`Morphogen.Cell.Session.start/3`) and `:proxies` are named `{:proxy, name}` (`Morphogen.Proxy.start/3`). `:children`
   are child specs of anything else that is to run with them. One that cannot start stops the application, with the
   reason.
+
+  `:containers` are `{name, spec}` (`Morphogen.Cell.Container`) and `:resources`, which some of them need, too
+  (`Morphogen.Lease`); `:engine` is the container engine's socket (`Morphogen.Engine`) and `:door` where requests for
+  them come in (`Morphogen.Door`).
   """
   use Application
 
@@ -34,11 +38,14 @@ defmodule Morphogen.Application do
     {max_restarts, max_seconds} = Application.fetch_env!(:morphogen, :restart_intensity)
     backend = Morphogen.Placement.backend()
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
+    Morphogen.Lease.create_book()
+    Morphogen.Cell.Container.create_book()
 
     children =
       [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe] ++
         Morphogen.Placement.child_specs() ++
-        configured(:otlp, Morphogen.Otlp.Receiver) ++ env(:children)
+        configured(:otlp, Morphogen.Otlp.Receiver) ++
+        configured(:door, Morphogen.Door) ++ Enum.map(env(:children), &{Morphogen.Child, &1})
 
     options = [
       strategy: :one_for_one,
@@ -77,7 +84,13 @@ defmodule Morphogen.Application do
       for {name, template, spec} <- env(:proxies),
           do: {name, fn -> Morphogen.Proxy.start({:proxy, name}, template, spec) end}
 
-    Enum.reduce_while(cells ++ sessions ++ proxies, :ok, fn {name, start}, :ok ->
+    resources = for {name, spec} <- env(:resources), do: {name, fn -> Morphogen.Lease.start(name, spec) end}
+
+    containers =
+      for {name, spec} <- env(:containers), do: {name, fn -> Morphogen.Cell.Container.start(name, spec) end}
+
+    # a container tells the resource it needs how it is, so the resource is there first
+    Enum.reduce_while(resources ++ containers ++ cells ++ sessions ++ proxies, :ok, fn {name, start}, :ok ->
       case start.() do
         {:ok, _} -> {:cont, :ok}
         {:error, {:already_started, _}} -> {:cont, :ok}

@@ -1,0 +1,32 @@
+# The least of a container engine that a Morphogen in a container needs: for the containers named in CONTAINERS (their names
+# with a | between them), how each is, start and stop. Caddy has the engine's socket, Morphogen only the one made here.
+#
+#   CONTAINERS=substrate-local-llm-1|substrate-decider-1
+#   podman.sock at /engine.sock, and a folder both share at /run/engine; Morphogen has `engine: "/run/engine/engine.sock"`
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http:// {
+	bind unix//run/engine/engine.sock|0600
+	@look {
+		method GET
+		path_regexp c ^/containers/({$CONTAINERS})/(json)$
+	}
+	@act {
+		method POST
+		path_regexp c ^/containers/({$CONTAINERS})/(start|stop)$
+	}
+	# only what matched goes on, spelled anew: nothing else of the path, no query but the seconds
+	handle @look {
+		rewrite * /containers/{re.c.1}/{re.c.2}?
+		reverse_proxy unix//engine.sock
+	}
+	handle @act {
+		rewrite * /containers/{re.c.1}/{re.c.2}?t={query.t}
+		reverse_proxy unix//engine.sock
+	}
+	respond 403
+}
