@@ -47,6 +47,14 @@ proxies: [{"graph-db", Morphogen.Proxy.Templates.Postgres,
 
 What belongs in one release, and in one node, is in [docs/one-release.md](../docs/one-release.md).
 
+## Containers, and the GPU by turns
+
+`containers:` are run as cells: started, watched, and started again when they end. Those that need a share of a
+`resources:` entry, such as the memory of a GPU, run only while somebody uses them, and wait or make room for each other. Programs ask over HTTP
+(`door:`), and a person can have the resource released, or take it until they say so. [docs/actors.md](docs/actors.md) has an example, what
+the container engine's socket gives away, and how this compares to other kinds of parts; `Morphogen.Cell.Container`, `Morphogen.Lease` and
+`Morphogen.Door` have the rules.
+
 ## Watching
 
 To watch something, name a KPI file (`Morphogen.Kpi` has the format, `test/fixtures/kpis.json` an example) and a port:
@@ -115,4 +123,5 @@ Phoenix), pinned by one commit in `mix.exs`.
 
 ```sh
 cd system && mix deps.get && mix test     # the tests are offline; Elixir 1.18 / OTP 27
+ENGINE_SOCKET=$XDG_RUNTIME_DIR/podman/podman.sock mix test --only podman     # two containers by turns, in Podman
 ```

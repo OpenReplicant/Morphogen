@@ -107,5 +107,3 @@ if somebody without containers ever needs it.
 2. When that is merged, in `system/mix.exs`: `{:graphboard, git: "https://github.com/OpenReplicant/Graphboard.git", ref: "THE COMMIT"}`, and
    `mix deps.get`, which adds `postgrex`, `db_connection` and `decimal`. Morphogen then has two dependencies.
 3. In Substrate: one image, two services with a file each.
-
-`Morphogen.Now.Graphboard`, the call inside the node, is needed only if both ever share one.
