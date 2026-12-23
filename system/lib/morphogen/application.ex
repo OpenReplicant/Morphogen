@@ -39,6 +39,7 @@ defmodule Morphogen.Application do
     backend = Morphogen.Placement.backend()
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
     Morphogen.Lease.create_book()
+    Morphogen.Cell.Container.create_book()
 
     children =
       [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe] ++

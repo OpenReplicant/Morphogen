@@ -152,7 +152,8 @@ defmodule Morphogen.Door do
     end
   end
 
-  # :httpc gives a 200 piece by piece, and any other answer whole
+  # :httpc gives a 200 piece by piece, and any other answer whole. A first piece that comes together with the headers it
+  # keeps until the second, so a first word can be one word late
   defp answer(conn, {ref, :stream_start, headers}), do: conn |> headers(headers) |> send_chunked(200) |> pieces(ref)
   defp answer(conn, {_, {{_, code, _}, headers, body}}), do: conn |> headers(headers) |> send_resp(code, body)
   defp answer(conn, {_, {:error, _}}), do: error(conn, 502, "failed", "it did not answer: it stopped, or was stopped")
@@ -188,7 +189,8 @@ defmodule Morphogen.Door do
 
   defp refused(conn, why) do
     {type, message} = say(why)
-    conn |> put_resp_header("retry-after", "10") |> error(503, type, message)
+    # no Retry-After: a client that heeds it (Erlang's own does) would wait and ask again, and tell nobody why
+    error(conn, 503, type, message)
   end
 
   defp say({:held, held}),

@@ -27,13 +27,14 @@ defmodule Morphogen.Lease do
   shows as a container that cannot start.
 
   With `file:` what a person has taken is kept there, and holds after Morphogen starts again. Who is using a container is
-  kept in a table that outlives this process, so its restart interrupts nobody.
+  kept in a table that outlives this process, and so is what has a share, so its restart interrupts nobody.
   """
   use GenServer
   alias Morphogen.{Cell, LiveMap, Observe, Placement}
   alias Morphogen.Cell.Container
 
   @book :morphogen_lease_book
+  @restarted {:failed, "it was restarted just now; ask again"}
 
   @doc false
   # called once by the application, whose process outlives every restart within it
@@ -55,28 +56,35 @@ defmodule Morphogen.Lease do
   - `{:failed, why}`: it could not start; `:released`: a person had it released meanwhile
   """
   def run(name, fun, opts \\ []) do
-    with {:ok, resource, ref, url} <- take(name, opts) do
+    with {:ok, resource, url} <- needs(name) do
+      ref = make_ref()
+
       try do
-        {:ok, fun.(url)}
+        with :ok <- GenServer.call(via(resource), {:take, ref, name, wait(opts)}, :infinity), do: {:ok, fun.(url)}
+      catch
+        :exit, {_, {GenServer, :call, [_, {:take, ^ref, _, _}, _]}} -> {:error, @restarted}
       after
-        GenServer.cast(via(resource), {:give_back, ref})
+        give_back(resource, ref)
       end
     end
   end
 
-  defp take(name, opts) do
+  defp needs(name) do
     case Container.status(name) do
-      %{needs: {resource, _}, url: url} ->
-        wait = round(Keyword.get(opts, :wait_s, 120) * 1000)
-
-        with {:ok, ref} <- GenServer.call(via(resource), {:take, name, wait}, :infinity), do: {:ok, resource, ref, url}
-
-      _ ->
-        {:error, {:unknown, name}}
+      %{needs: {resource, _}, url: url} -> {:ok, resource, url}
+      _ -> {:error, {:unknown, name}}
     end
   catch
     :exit, {:noproc, _} -> {:error, {:unknown, name}}
-    :exit, _ -> {:error, {:failed, "it was restarted just now"}}
+    :exit, _ -> {:error, @restarted}
+  end
+
+  defp wait(opts), do: round(Keyword.get(opts, :wait_s, 120) * 1000)
+
+  # out of the table by the user itself, and then said: a resource that is being restarted hears nothing, but reads that
+  defp give_back(resource, ref) do
+    :ets.delete(@book, {resource, ref})
+    GenServer.cast(via(resource), {:give_back, ref})
   end
 
   @doc "How the resource is: its size, what is free, who holds it, how many wait, and its containers."
@@ -93,7 +101,7 @@ defmodule Morphogen.Lease do
     do: person(resource, {:mine, Keyword.get(opts, :by, "owner"), Keyword.get(opts, :size), grace(opts)})
 
   @doc "Gives back what `by:` took."
-  def open(resource, opts \\ []), do: GenServer.call(via(resource), {:open, Keyword.get(opts, :by, "owner")})
+  def open(resource, opts \\ []), do: person(resource, {:open, Keyword.get(opts, :by, "owner")})
 
   defp grace(opts), do: round(Keyword.get(opts, :grace_s, 10) * 1000)
 
@@ -101,6 +109,7 @@ defmodule Morphogen.Lease do
     GenServer.call(via(resource), request, 60_000)
   catch
     :exit, {:timeout, _} -> {:error, :still_stopping}
+    :exit, _ -> {:error, @restarted}
   end
 
   @doc false
@@ -122,9 +131,15 @@ defmodule Morphogen.Lease do
     end
   end
 
-  # after a restart: the containers there are, and who was using them. A container never waits for this process
+  # after a restart: the containers there are, and who was using them. One whose cell is just being restarted too can't be
+  # asked, so those that had a share are in the table. A container never waits for this process
   @impl true
   def handle_continue(:look, s) do
+    s =
+      for {{name, {:share, c}}, size, idle_s} <- :ets.tab2list(@book), name == s.name, reduce: s do
+        s -> news(s, nil, %{name: c, needs: {name, size}, idle_s: idle_s, status: :unknown, error: nil, heard: nil})
+      end
+
     s =
       for {:container, c} <- Placement.names(), reduce: s do
         s ->
@@ -139,7 +154,7 @@ defmodule Morphogen.Lease do
       end
 
     s =
-      for {{name, ref}, member, pid} <- :ets.tab2list(@book), name == s.name, reduce: s do
+      for {{name, ref}, member, pid} when is_reference(ref) <- :ets.tab2list(@book), name == s.name, reduce: s do
         s -> put_in(s.users[ref], %{member: member, pid: pid, monitor: Process.monitor(pid)})
       end
 
@@ -147,8 +162,7 @@ defmodule Morphogen.Lease do
   end
 
   @impl true
-  def handle_call({:take, member, wait}, {pid, _} = from, s) do
-    ref = make_ref()
+  def handle_call({:take, ref, member, wait}, {pid, _} = from, s) do
     Process.send_after(self(), {:waited, ref}, wait)
     entry = %{ref: ref, member: member, pid: pid, monitor: Process.monitor(pid), from: from, since: now()}
     {:noreply, serve(%{s | queue: s.queue ++ [entry]})}
@@ -190,7 +204,9 @@ defmodule Morphogen.Lease do
 
   @impl true
   def handle_cast({:tell, pid, status}, s), do: {:noreply, s |> told(pid, status) |> serve()}
-  def handle_cast({:give_back, ref}, s), do: {:noreply, s |> gone(ref) |> serve()}
+  def handle_cast({:give_back, ref}, s) when is_map_key(s.users, ref), do: {:noreply, s |> gone(ref) |> serve()}
+  # one that never got it
+  def handle_cast({:give_back, _}, s), do: {:noreply, s}
 
   @impl true
   def handle_info({:waited, ref}, s) do
@@ -199,10 +215,9 @@ defmodule Morphogen.Lease do
   end
 
   def handle_info({:idle, name, since}, s) do
-    case s.members[name] do
-      %{status: :up, idle_since: ^since} -> {:noreply, s |> off(name) |> serve()}
-      _ -> {:noreply, s}
-    end
+    if match?(%{status: :up, idle_since: ^since}, s.members[name]) and users(s, name) == [],
+      do: {:noreply, s |> off(name) |> serve()},
+      else: {:noreply, s}
   end
 
   # the time to finish is over
@@ -223,14 +238,29 @@ defmodule Morphogen.Lease do
   defp lost(%{status: :off} = m), do: %{m | pid: nil}
   defp lost(m), do: %{m | status: :unknown, pid: nil}
 
-  defp told(s, pid, %{name: name, needs: {_, size}} = status) do
+  # what a container said before it heard the last word is no news
+  defp told(s, pid, %{name: name, heard: heard} = status) do
+    if heard < (s.members[name][:asked] || heard), do: s, else: news(s, pid, status)
+  end
+
+  defp news(s, pid, %{name: name, needs: {_, size}} = status) do
     old = s.members[name] || %{pid: nil, idle_since: nil, mark: nil, status: nil}
-    if old.pid != pid, do: Process.monitor(pid)
-    # one that is to stop is not up again because it said so just before it heard
-    late = old.pid == pid and old.status in [:leaving, :stopping] and status.status in [:up, :starting]
-    now = if late, do: old.status, else: status.status
-    m = Map.merge(old, %{pid: pid, size: size, idle_s: status.idle_s, status: now, error: status.error})
+    if pid && old.pid != pid, do: Process.monitor(pid)
+    # one that is to finish its requests is up until it is stopped
+    now = if old.status == :leaving and status.status == :up, do: :leaving, else: status.status
+
+    m =
+      Map.merge(old, %{
+        pid: pid,
+        size: size,
+        idle_s: status.idle_s,
+        status: now,
+        error: status.error,
+        asked: status.heard
+      })
+
     s = put_in(s.members[name], m)
+    if now == :off, do: :ets.delete(@book, {s.name, {:share, name}}), else: book_share(s, name)
 
     s =
       if status.error && now in [:off, :stopping], do: refuse(s, &(&1.member == name), {:failed, status.error}), else: s
@@ -240,20 +270,14 @@ defmodule Morphogen.Lease do
 
   # one user less, and with the last one the idle time begins
   defp gone(s, ref) do
+    {%{member: name, monitor: monitor}, s} = pop_in(s.users[ref])
+    Process.demonitor(monitor, [:flush])
     :ets.delete(@book, {s.name, ref})
 
-    case pop_in(s.users[ref]) do
-      {nil, s} ->
-        s
-
-      {%{member: name, monitor: monitor}, s} ->
-        Process.demonitor(monitor, [:flush])
-
-        case {users(s, name), s.members[name]} do
-          {[], %{status: :leaving}} -> off(s, name)
-          {[], %{status: :up}} -> idle(s, name)
-          _ -> s
-        end
+    case {users(s, name), s.members[name]} do
+      {[], %{status: :leaving}} -> off(s, name)
+      {[], %{status: :up}} -> idle(s, name)
+      _ -> s
     end
   end
 
@@ -268,8 +292,8 @@ defmodule Morphogen.Lease do
   end
 
   defp off(s, name) do
-    Container.want(name, :off)
-    put_in(s.members[name].status, :stopping)
+    asked = Container.want(name, :off)
+    update_in(s.members[name], &%{&1 | status: :stopping, asked: asked})
   end
 
   # Everyone who waits, in the order they came, until one has to wait for room: those after it wait too.
@@ -292,8 +316,9 @@ defmodule Morphogen.Lease do
         {:cont, refuse(s, &(&1.ref == entry.ref), {:held, s.held})}
 
       m.status == :off and m.size <= free(s) ->
-        Container.want(entry.member, :up)
-        {:cont, put_in(s.members[entry.member].status, :starting)}
+        book_share(s, entry.member)
+        asked = Container.want(entry.member, :up)
+        {:cont, update_in(s.members[entry.member], &%{&1 | status: :starting, asked: asked})}
 
       # it has to stop first, by a person's word or to make room; or others have to
       true ->
@@ -302,9 +327,12 @@ defmodule Morphogen.Lease do
     end
   end
 
+  defp book_share(s, name),
+    do: :ets.insert(@book, {{s.name, {:share, name}}, s.members[name].size, s.members[name].idle_s})
+
   defp grant(s, %{ref: ref, member: member, pid: pid} = entry) do
     :ets.insert(@book, {{s.name, ref}, member, pid})
-    GenServer.reply(entry.from, {:ok, ref})
+    GenServer.reply(entry.from, :ok)
     emit(s, "resource.used", %{"container" => member, "waited_ms" => now() - entry.since})
     s = %{s | queue: Enum.reject(s.queue, &(&1.ref == ref))}
     put_in(s.users[ref], Map.take(entry, [:member, :pid, :monitor]))

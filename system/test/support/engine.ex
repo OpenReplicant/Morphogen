@@ -7,6 +7,8 @@ defmodule Morphogen.TestEngine do
 
   def start(containers \\ []) do
     socket = Path.join(System.tmp_dir!(), "morphogen-engine-#{System.unique_integer([:positive])}.sock")
+    File.rm(socket)
+    ExUnit.Callbacks.on_exit(fn -> File.rm(socket) end)
     port = Morphogen.TestHelpers.free_port()
     known = for {name, c} <- containers, into: %{}, do: {name, new(c)}
     state = %{containers: known, sizes: %{}, peak: 0, waiting: %{}, down: false}
@@ -77,8 +79,11 @@ defmodule Morphogen.TestEngine do
         send_resp(conn, 201, "#{conn.method} #{conn.query_string} #{body}")
 
       ["hold", key] ->
-        Agent.update(agent, &put_in(&1.waiting[key], self()))
+        pid = self()
+        Agent.update(agent, &put_in(&1.waiting[key], pid))
         conn = send_chunked(conn, 200)
+        # :httpc keeps a piece that comes together with the headers until the next one
+        Process.sleep(50)
         {:ok, conn} = chunk(conn, "first ")
         receive(do: (:go -> :ok), after: (10_000 -> raise("nobody let it go")))
         {:ok, conn} = chunk(conn, "last")

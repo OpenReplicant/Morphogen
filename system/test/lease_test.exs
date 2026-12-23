@@ -18,17 +18,19 @@ defmodule Morphogen.LeaseTest do
     on_exit(fn ->
       for {name, _} <- sizes, do: Placement.stop({:container, name})
       Placement.stop({:resource, "gpu"})
+      # what was left running is not there for the next test
+      :ets.delete_all_objects(:morphogen_lease_book)
     end)
 
     e
   end
 
-  # uses the container in a process of its own until told `:done`
+  # uses the container in a process of its own until told `:done`, or the test ends
   defp use_(name, opts \\ []) do
     test = self()
 
     pid =
-      spawn(fn ->
+      spawn_link(fn ->
         result = Lease.run(name, fn url -> send(test, {:using, name, url}) && receive(do: (:done -> :used)) end, opts)
         send(test, {:result, name, result})
       end)
@@ -120,6 +122,7 @@ defmodule Morphogen.LeaseTest do
     user = use_("a")
     assert_receive {:using, "a", _}, 1_000
     use_("b")
+    Process.unlink(user)
     Process.exit(user, :kill)
     assert_receive {:using, "b", _}, 1_000
   end
@@ -244,7 +247,12 @@ defmodule Morphogen.LeaseTest do
     {:ok, _} = Lease.start("gpu", %{intent: "memory", kpis: %{}, size: 7.5})
     spec = %{intent: "a", kpis: %{}, existing: true, url: e.url <> "a", needs: {"gpu", 5}, every_ms: 10, idle_s: 0.2}
     {:ok, _} = Container.start("a", spec)
-    on_exit(fn -> for n <- [{:container, "a"}, {:resource, "gpu"}], do: Placement.stop(n) end)
+
+    on_exit(fn ->
+      for n <- [{:container, "a"}, {:resource, "gpu"}], do: Placement.stop(n)
+      :ets.delete_all_objects(:morphogen_lease_book)
+    end)
+
     is("a", :up)
     assert Lease.status("gpu").free == 2.5
     is("a", :off)
@@ -284,6 +292,6 @@ defmodule Morphogen.LeaseTest do
     assert TestEngine.peak(e) <= 7.5
     assert TestEngine.peak(e) > 5
     # and it all still works
-    for name <- Map.keys(names), do: assert({:ok, :ok} = Lease.run(name, fn _ -> :ok end))
+    for name <- Map.keys(names), do: eventually(fn -> Lease.run(name, fn _ -> :ok end) == {:ok, :ok} end)
   end
 end

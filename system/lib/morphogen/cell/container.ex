@@ -49,6 +49,13 @@ defmodule Morphogen.Cell.Container do
     fail_after: 6
   }
 
+  # the task that asks the engine something for a cell just now
+  @asking :morphogen_container_asking
+
+  @doc false
+  # called once by the application, whose process outlives every restart within it
+  def create_book, do: :ets.new(@asking, [:named_table, :public, :set])
+
   @doc "Starts the cell `name`; see the module for `spec`."
   def start(name, spec), do: Placement.start({:container, name}, __MODULE__, {name, spec})
 
@@ -62,8 +69,16 @@ defmodule Morphogen.Cell.Container do
   def restart(name), do: GenServer.call(via(name), :restart)
 
   @doc false
-  # `Morphogen.Lease` says whether it is to run; it answers with `Morphogen.Lease.tell/2` each time its status changes
-  def want(name, want) when want in [:up, :off], do: GenServer.cast(via(name), {:want, want})
+  # `Morphogen.Lease` says whether it is to run; it answers with `Morphogen.Lease.tell/2` each time its status changes.
+  # Each word has a number, greater than those before, and an answer has that of the last word heard, so that one sent
+  # before the word came is not taken for an answer to it
+  def want(name, want) when want in [:up, :off] do
+    number = number()
+    GenServer.cast(via(name), {:want, want, number})
+    number
+  end
+
+  defp number, do: System.unique_integer([:monotonic])
 
   defp via(name), do: Placement.via({:container, name})
 
@@ -81,7 +96,10 @@ defmodule Morphogen.Cell.Container do
         create: create,
         want: if(spec.needs, do: :off, else: :up),
         status: :unknown,
+        # it is `:starting`, and the engine has not been asked yet
+        start: false,
         error: nil,
+        heard: number(),
         since: now(),
         fails: 0,
         pause: 0,
@@ -118,24 +136,40 @@ defmodule Morphogen.Cell.Container do
   def handle_call(:restart, _from, s), do: {:reply, :ok, next(become(%{s | not_before: now()}, :stopping), 0)}
 
   @impl true
-  def handle_cast({:want, want}, s) do
-    s = %{s | want: want}
-    s = if want == :off and s.status != :off, do: become(s, :stopping), else: s
+  def handle_cast({:want, want, number}, s) do
+    s = %{s | want: want, heard: max(s.heard, number)}
+
+    s =
+      cond do
+        # it is so already: that needs an answer too
+        s.status == want -> say(s)
+        want == :off -> become(%{s | start: false}, :stopping)
+        # said at once, so that its share is taken before the engine hears of it
+        s.status == :off -> become(%{s | start: true}, :starting)
+        true -> s
+      end
+
     {:noreply, next(s, 0)}
   end
 
   # one thing at a time is asked of the engine, in a task, so that the cell itself always answers
   @impl true
   def handle_info(:next, %{task: nil} = s) do
-    todo =
-      cond do
-        s.status == :stopping -> :stop
-        s.status == :off and s.want == :up and now() >= s.not_before -> :start
-        true -> :look
-      end
+    due = s.status == :off and s.want == :up and now() >= s.not_before
+    s = if due, do: become(%{s | start: true}, :starting), else: s
+    todo = if s.status == :stopping, do: :stop, else: if(s.start, do: :start, else: :look)
+    s = %{s | start: false}
+    cell = self()
 
-    s = if todo == :start, do: become(s, :starting), else: s
-    task = Task.async(fn -> {todo, work(todo, s)} end)
+    task =
+      Task.async(fn ->
+        # what is asked is carried out even if the cell dies meanwhile, and the next cell waits for it before it looks
+        former(s.name, :infinity)
+        :ets.insert(@asking, {s.name, self()})
+        Process.unlink(cell)
+        {todo, work(todo, s)}
+      end)
+
     {:noreply, %{s | task: {task.ref, s.want}}}
   end
 
@@ -154,6 +188,13 @@ defmodule Morphogen.Cell.Container do
   def handle_info(_, s), do: {:noreply, s}
 
   # in the task
+
+  defp former(name, ms) do
+    for {_, pid} <- :ets.lookup(@asking, name) do
+      ref = Process.monitor(pid)
+      receive(do: ({:DOWN, ^ref, _, _, _} -> :ok), after: (ms -> Process.demonitor(ref, [:flush])))
+    end
+  end
 
   defp work(:look, %{spec: spec, status: status}) do
     case Engine.look(spec.container) do
@@ -206,6 +247,9 @@ defmodule Morphogen.Cell.Container do
   defp after_(:look, {:ok, %{ours: ours}}, %{create: %{}, name: name, status: status} = s)
        when ours != name and status in [:unknown, :off],
        do: become(s, :off)
+
+  # it was asked for while this look was on its way
+  defp after_(:look, _, %{start: true} = s), do: s
 
   defp after_(:look, {:ok, seen}, s) do
     running = seen != :absent and seen.running
@@ -287,6 +331,7 @@ defmodule Morphogen.Cell.Container do
     say(s)
   end
 
+  defp wait(%{start: true}, _), do: 0
   defp wait(%{status: :starting} = s, _), do: min(250, s.spec.every_ms)
   # one that can't be stopped just now is tried again later
   defp wait(%{status: :stopping}, todo) when todo != :stop, do: 0
@@ -312,7 +357,10 @@ defmodule Morphogen.Cell.Container do
   end
 
   defp public(s),
-    do: s.spec |> Map.take([:container, :url, :needs, :idle_s]) |> Map.merge(Map.take(s, [:name, :status, :error]))
+    do:
+      s.spec
+      |> Map.take([:container, :url, :needs, :idle_s])
+      |> Map.merge(Map.take(s, [:name, :status, :error, :heard]))
 
   defp emit(s, kind, fields), do: Observe.emit(Map.merge(fields, %{"kind" => kind, "container" => s.name}))
   defp now, do: System.monotonic_time(:millisecond)
@@ -321,6 +369,8 @@ defmodule Morphogen.Cell.Container do
   @impl true
   def terminate(reason, %{create: %{}, status: status} = s) when status in [:starting, :up, :stopping] do
     if reason == :shutdown or match?({:shutdown, _}, reason) do
+      former(s.name, 1_000)
+
       if Engine.stop(s.spec.container, 2) == :ok and s.spec.needs,
         do: Morphogen.Lease.tell(self(), public(%{s | status: :off}))
     end
