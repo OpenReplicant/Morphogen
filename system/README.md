@@ -6,7 +6,8 @@ with templates for components off the BEAM (observer, health check and gateway r
 and never restarts the remote), a cell that decides through a Cascode loop, the live map read from the supervision
 tree, and the watching: OpenTelemetry traces and the cells' own reports come in through Observe, an evaluator for each
 KPI pattern says when its KPI is breached (in the log too), and the breach goes to a Cascode loop cell for a plan. The plan is reported,
-not carried out. Where a folder is named for it, the breach is also written there as a work item for a coding agent or a person.
+not carried out. Where a folder is named for it, the breach is also written there as a work item for a coding agent or a person, and
+`morphogen maintain` can be run on a timer to turn it into a pull request.
 
 ## Running a system
 
@@ -113,7 +114,37 @@ no message. Paths are as Morphogen sees them, so in a container they are the con
 - A write that fails is in the log (`kpi.unfiled`) and tried again every 30 seconds, as is a disk that
   does not answer reported; the watching goes on, and the file is right once the disk works again.
 
-Nothing acts on an item by itself.
+Nothing acts on an item by itself, unless you say so in the next setting.
+
+## From a piece of work to a pull request
+
+`morphogen maintain`, of the kit in this repository, turns work items into pull requests. With `maintain:` it is run here, on a timer
+(`Morphogen.Maintain`); without it, not at all:
+
+```elixir
+config :morphogen, work_dir: "/state/work", maintain: [root: "/system", every_min: 30, env: ["GH_TOKEN"]]
+```
+
+| Setting | Default | |
+| --- | --- | --- |
+| `root:` | | the checkout of the system that is maintained |
+| `every_min:` | 30 | from the end of a step to the next |
+| `limit_min:` | 360 | a step that takes longer is ended, with all that it started. Set it above your longest trial: one that is cut off starts anew |
+| `env:` | `[]` | variables that it gets, beside `PATH`, `HOME`, `LANG`, `TZ`, `TMPDIR` and `MORPHOGEN_LOCAL`. It gets no others |
+| `command:` | `["morphogen", "maintain"]` | the program, if it is somewhere else |
+
+What it says is in the log, and it is the cell `maintain` on the live map. A step that fails is tried again at the next turn. Each is an event
+that a KPI can select, here for three that did not go well in four hours:
+
+```json
+{"patterns": [{
+  "name": "maintain-fails", "about": "maintain",
+  "select": {"all": [{"field": "kind", "eq": "maintain.step"}, {"not": {"field": "status", "eq": "done"}}]},
+  "aggregate": {"op": "count"}, "window_s": 14400, "threshold": {"gt": 2}, "hold_s": 1}]}
+```
+
+When Morphogen ends, however it ends, the program and its children do, too. It merges nothing. [docs/run.md](../docs/run.md) has the whole, in one container
+or on the host.
 
 ## Where it came from, and its tests
 

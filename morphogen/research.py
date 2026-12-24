@@ -45,6 +45,7 @@ from pathlib import Path
 import yaml
 
 from . import backstage
+from .files import shipped
 from .quotes import find_quote, normalize
 
 USER_AGENT = "morphogen-research/0.1 (+https://github.com/OpenReplicant/Morphogen)"
@@ -52,7 +53,7 @@ ARXIV_API = "https://export.arxiv.org/api/query"
 ARXIV = "https://arxiv.org"
 INTERVAL = 3.1          # arXiv's API terms: no more than one request every three seconds, one connection at a time
 EXTRACTOR = "morphogen.research html_to_text v1"
-SCHEMA = Path(__file__).resolve().parents[1] / "schemas/evidence-claim.v1.json"
+SCHEMA = shipped("schemas/evidence-claim.v1.json")
 NAME = re.compile(r"^[a-z0-9]+([-_.][a-z0-9]+)*$")
 ARXIV_ID = re.compile(r"(?:arxiv:)?(\d{4}\.\d{4,5})(v\d+)?", re.I)
 STATUSES = ("new", "read", "skipped", "cataloged", "rejected", "no-text")
@@ -383,7 +384,7 @@ class Project:
 
 
 def validator():
-    from jsonschema import Draft202012Validator   # mcp's dependency, pinned in uv.lock
+    from jsonschema import Draft202012Validator
     schema = json.loads(SCHEMA.read_text())
     return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
 

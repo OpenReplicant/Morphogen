@@ -2,6 +2,10 @@
 
 A proposal to steer by. Where it would change what BRIEF.md records, section 6 says so.
 
+*2026-12-24:* parts of section 4 have moved on. `morphogen maintain` takes a breach's work item to a pull request
+(its changes are measured by the part's own trial, not by the judge). Deploying and rolling back are not built. What
+is built now: [README.md](../README.md).
+
 **Morphogen gives a coding agent the structure to engineer a whole system: to map it, build it, run it, and keep
 improving it, with proof.** The coding harness brings the hands. Morphogen brings the map, the method, the runtime
 that watches, and a judge the agent cannot edit.

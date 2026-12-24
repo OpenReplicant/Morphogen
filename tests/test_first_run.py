@@ -146,7 +146,7 @@ class Installed(unittest.TestCase):
         for f in (ROOT / "morphogen").glob("*.py"):
             for rel in re.findall(r'shipped\("([^"]+)"\)', f.read_text()):
                 self.assertTrue((ROOT / rel).is_file(), rel)
-                self.assertTrue(any(rel.startswith(f"{a}/") and b == f"morphogen/{a}" for a, b in put.items()), rel)
+                self.assertTrue(any((rel == a or rel.startswith(f"{a}/")) and b == f"morphogen/{a}" for a, b in put.items()), rel)
         self.assertEqual(json.loads(qs.SCHEMA.read_text())["title"], "Question (v1, draft)")
         self.assertRegex(files.version(), r"^morphogen \S")
 
