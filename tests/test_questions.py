@@ -29,14 +29,14 @@ class Base(unittest.TestCase):
         self.q = qs.Questions(Path(self.tmp.name))
 
     def put(self, name="slow", kind="fix", p=0.7, now="10 + i + r() / 10", tries=None, worth=2.0, cost=1.0,
-            holds_if=None, better="lower", rounds=2, by="a person", **trial):
+            holds_if={"at_least": 2}, better="lower", rounds=2, by="a person", **trial):
         tries = {"warm": "5 + i + r() / 10"} if tries is None else tries
         self.q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": name}, "spec": {
             "question": "Why?", "kind": kind, "asked": {"at": "2026-12-23", "because": "seen"},
             "worth": {"hours_a_month": worth, "because": "a guess"},
             "answers": [{"name": a, "says": "so", "p": p, "because": "of this", "by": by} for a in tries],
             "trial": {"measure": "s", "better": better, "now": emit(now), "tries": {a: emit(c) for a, c in tries.items()},
-                      "holds_if": holds_if or {"at_least": 2}, "rounds": rounds, "cost_hours": cost, **trial}}})
+                      **({} if holds_if is None else {"holds_if": holds_if}), "rounds": rounds, "cost_hours": cost, **trial}}})
         return name
 
     def settle(self, name):
@@ -139,6 +139,26 @@ class Answers(Base):
         self.assertAlmostEqual(got["half"]["gain"], 5, delta=0.2)
         self.assertEqual(self.q.read("slow")["spec"]["result"]["answers"], got)
         self.assertEqual(qs.rank(self.q), [])
+
+    def test_any_gain_that_is_surely_one_holds_when_no_least_is_asked_for(self):
+        self.put(holds_if=None, now="10 + i", tries={"a-little": "9.9 + i", "worse": "10.1 + i", "either": "10 + i + (1 if i % 2 else -1)"})
+        got = self.settle("slow")["answers"]
+        self.assertEqual({k: v["result"] for k, v in got.items()}, {"a-little": "holds", "worse": "fails", "either": "undecided"})
+
+    def test_a_gain_no_larger_than_two_runs_of_one_thing_differ_by_is_undecided(self):
+        self.put(holds_if=None)
+        doc = self.q.read("slow")
+        del doc["spec"]["trial"]["now"]
+        self.q.write(doc)
+        sha = qs.register(self.q, "slow")
+        arm = lambda x: {"cases": {str(i): x + i for i in range(6)}}
+        for warm, want in ((8.5, "undecided"), (7.5, "holds")):      # against the mean of the two, 9.5
+            f = self.q.root / "r.json"
+            f.write_text(json.dumps({"registered": sha, "rounds": [{"arms": {"now": arm(10.5), "again": arm(8.5), "warm": arm(warm - 0.5)}}]}))
+            doc = self.q.read("slow")
+            doc["spec"].pop("result", None)
+            self.q.write(doc)
+            self.assertEqual(qs.answer(self.q, "slow", f)["answers"]["warm"]["result"], want)
 
     def test_higher_is_better_and_a_share(self):
         self.put(now="0.5", tries={"up": "0.7", "down": "0.3"}, better="higher", holds_if={"at_least_share": 0.2})
