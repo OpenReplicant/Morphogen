@@ -205,7 +205,7 @@ class Maintain:
                 except (qs.QuestionError, ProjectError, yaml.YAMLError) as e:       # it stays so until somebody mends it: the others go on
                     broken.append(f"{name}: {e}")
             said = said or (waits[0] if waits else f"nothing is asked on origin/{self.base}. `morphogen ask` writes a question; commit and push it")
-            return "\n  passed over: ".join([said, *broken])
+            return "\n".join([*(f"passed over: {b}" for b in broken), said])
 
     def _state(self, **new) -> dict:
         """What only this clone knows: the question under way (`question`), the day of the last look at it in use (`looked`), when its

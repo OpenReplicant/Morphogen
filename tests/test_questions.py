@@ -4,7 +4,9 @@ scored. Nothing here touches the network or a model."""
 
 import difflib
 import json
+import os
 import random
+import signal
 import tempfile
 import time
 import unittest
@@ -438,6 +440,24 @@ class Answers(Base):
         self.assertEqual({k: v["result"] for k, v in got.items()}, {"good": "holds", "wrong": "fails", "silent": "fails"})
         self.assertAlmostEqual(got["good"]["loses"]["mean"], 1 / 12, places=5)
         self.assertIn("loses 0.25 of right answers", got["wrong"]["why"])
+
+    def test_a_command_does_not_outlive_the_program_that_is_told_to_end(self):
+        f = self.q.root / "pid"
+        me = os.fork()
+        if not me:
+            try:
+                qs._once(f"sleep 30 & echo $! > {f}; wait", self.q.root, 30)
+            except SystemExit:
+                os._exit(143)
+            os._exit(0)
+        until = time.monotonic() + 10
+        while not (f.exists() and f.read_text().strip()) and time.monotonic() < until:
+            time.sleep(0.02)
+        os.kill(me, signal.SIGTERM)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(me, 0)[1]), 143)
+        stat = Path("/proc", f.read_text().strip(), "stat")
+        time.sleep(0.2)
+        self.assertTrue(not stat.exists() or stat.read_text().split()[2] == "Z")
 
     def test_a_run_that_was_cut_off_goes_on(self):
         self.put(rounds=2)

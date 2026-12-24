@@ -37,6 +37,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -430,13 +431,26 @@ def _cases(out: str, keeps: bool = False) -> dict[str, dict[str, float]]:
 
 
 def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False) -> dict:
-    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it."""
+    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. When it is over its
+    time, or this program is told to end, all that it started is ended too."""
+    def told(*_):
+        raise SystemExit(143)
+    main = threading.current_thread() is threading.main_thread()
+    before = signal.signal(signal.SIGTERM, told) if main else None
+    try:
+        return _measured(cmd, cwd, timeout, keeps)
+    finally:
+        if main:
+            signal.signal(signal.SIGTERM, before if before is not None else signal.SIG_DFL)
+
+
+def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool) -> dict:
     t0 = time.monotonic()
     p = subprocess.Popen(["sh", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          errors="replace", start_new_session=True)
     try:
         out, err = p.communicate(timeout=timeout)
-    except BaseException as e:      # what it started too, or a command that hangs would go on
+    except BaseException as e:
         os.killpg(p.pid, signal.SIGKILL)
         p.communicate()
         if not isinstance(e, subprocess.TimeoutExpired):

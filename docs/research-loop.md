@@ -31,7 +31,9 @@ Now it starts from what is broken or unclear in the system itself (Pete: "genera
   and is not asked again. It merges nothing, and takes up nothing on GitHub that it did not put there. A step that is cut off is taken up by the next.
 - **What held is tried once more, alone,** before it is offered (`QUESTION-again`), and the second gain is the one to go by. The table says why.
 - **After the merge it looks whether the change helps in use**, when the settings name a command for that (`live`): once a day, for a week at most. It helped, it is worse,
-  or it is not known; the question's file keeps which, with the numbers. When it is worse, a pull request takes the change out again. The next question waits meanwhile.
+  or it is not known; the question's file keeps which, with the numbers. In 100
+  changes that did nothing, simulated with 2 to 20 cases a day, at most 4 were called either; at five cases a day with a usual spread, a time that halves is found nearly always, one
+  that grows by half in 68 of 100, one that falls by a fifth in 30. When it is worse, a pull request takes the change out again. The next question waits meanwhile.
 
 What two changes that do nothing, and one that does something, come to, in 100 questions (`answer` on simulated trials of ten cases, with noise in each case and in each run as
 a share of what is measured; 500 questions for each number on the left, 300 on the right):
