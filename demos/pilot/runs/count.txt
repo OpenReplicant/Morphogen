@@ -1,0 +1,3 @@
+b-gron-1           +26 -0 in 1 files; 4 calls, 39 turns, 11k tokens out, 263k in, $0.47, 13 min
+                   buffer-stdout-writes: Make gron FILE faster on JSON files like those in cases/, counted as the total time over
+                   allocation-free-line-output: What else, beyond what is there now? Make gron FILE faster on JSON files like tho

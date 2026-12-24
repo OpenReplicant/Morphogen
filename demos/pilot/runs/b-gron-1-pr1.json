@@ -1,0 +1,12 @@
+{
+ "url": "https://forge/pr/1",
+ "state": "MERGED",
+ "mergedAt": "2026-12-24T21:15:51.396286+00:00",
+ "mergeCommit": {
+  "oid": "bb7f8e2ece7c3a86ceada4af9df928408ec9fb37"
+ },
+ "isCrossRepository": false,
+ "head": "maintain/make-gron-file-faster-on-json-files-like-those-in",
+ "title": "buffer-stdout-writes: Make gron FILE faster on JSON files like those in cases/, counted as the total time over all of them. Its output, its options and its exit codes stay exactly as they are, and so ",
+ "body": "**`buffer-stdout-writes` held in the trial, and once more when it was tried by itself**, so this puts it in. What it says: `Buffering gron's output instead of making one write syscall per statement makes 'gron FILE' measurably faster on the cases, with identical output and exit codes.`\n\nIts gain is 0.017142 (0.006268 to 0.030679), from the second trial. The first one's is flattered, since it was chosen by it.\n\nThe question: `Make 'gron FILE' faster on JSON files like those in cases/, counted as the total time over all of them. Its output, its options and its exit codes stay exactly as they are, and so does 'gron --ungron'.`\nAsked because: `a person asked`\nMeasured: `seconds of 'gron FILE' for a case`; lower is better. 5 rounds, and what is there now twice in each.\n\n| Trial | Tried | Result | Gain (95 % interval) | |\n| --- | --- | --- | --- | --- |\n| first | buffer-stdout-writes | holds | 0.015007 (0.005985 to 0.026379) |  |\n| first | raise-gc-percent | undecided | 5e-05 (-0.001877 to 0.001977) |  |\n| once more | buffer-stdout-writes | holds | 0.017142 (0.006268 to 0.030679) |  |\n\nIts predictions, its rule and its runs are in `questions/`, under `make-gron-file-faster-on-json-files-like-those-in`. Made by `morphogen maintain`; nothing merges it but you, and closing it is a no.\n"
+}

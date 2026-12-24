@@ -20,7 +20,7 @@ P
     < "$d/prompt$n" > "$d/session$n.jsonl" || echo "session $n: exit $?"
   date +%s > "$d/ended$n"
   git add -A; git diff --cached --quiet || git commit -q -m "session $n"
-  left=$(python3 -I -c 'import json,sys; print(round(float(sys.argv[2]) - json.loads(open(sys.argv[1]).readlines()[-1])["total_cost_usd"], 2))' "$d/session$n.jsonl" "$left")
+  left=$(python3 -I -c 'import json,sys; print(round(float(sys.argv[2]) - [d for d in map(json.loads, open(sys.argv[1])) if d["type"] == "result"][-1]["total_cost_usd"], 2))' "$d/session$n.jsonl" "$left")
   echo "session $n is over, $left dollars left"
   [ "$(python3 -c "print($left > 0.1)")" = True ] || break
 done

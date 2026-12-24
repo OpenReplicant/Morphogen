@@ -1,0 +1,12 @@
+{
+ "url": "https://forge/pr/2",
+ "state": "MERGED",
+ "mergedAt": "2026-12-24T21:21:13.411042+00:00",
+ "mergeCommit": {
+  "oid": "205b06764d6c8940ce99da6ed1bc2ff72c6e4e02"
+ },
+ "isCrossRepository": false,
+ "head": "maintain/what-else-beyond-what-is-there-now-make-gron-file",
+ "title": "allocation-free-line-output: What else, beyond what is there now? Make gron FILE faster on JSON files like those in cases/, counted as the total time over all of them. Its output, its options and its ",
+ "body": "**`allocation-free-line-output` held in the trial, and once more when it was tried by itself**, so this puts it in. What it says: `Writing monochrome statements from a reused byte buffer, instead of building a string slice and joined string per statement and calling Fprintln, makes 'gron FILE' measurably faster on the cases, with identical output and exit codes.`\n\nIts gain is 0.006431 (0.002553 to 0.010913), from the second trial. The first one's is flattered, since it was chosen by it.\n\nThe question: `What else, beyond what is there now? Make 'gron FILE' faster on JSON files like those in cases/, counted as the total time over all of them. Its output, its options and its exit codes stay exactly as they are, and so does 'gron --ungron'.`\nAsked because: `a person asked`\nMeasured: `seconds of 'gron FILE' for a case`; lower is better. 5 rounds, and what is there now twice in each.\n\n| Trial | Tried | Result | Gain (95 % interval) | |\n| --- | --- | --- | --- | --- |\n| first | presorted-object-keys | holds | 0.00684 (0.001868 to 0.012313) |  |\n| first | allocation-free-line-output | holds | 0.006946 (0.002679 to 0.011867) |  |\n| once more | allocation-free-line-output | holds | 0.006431 (0.002553 to 0.010913) |  |\n\nIts predictions, its rule and its runs are in `questions/`, under `what-else-beyond-what-is-there-now-make-gron-file`. Made by `morphogen maintain`; nothing merges it but you, and closing it is a no.\n"
+}
