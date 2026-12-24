@@ -50,7 +50,7 @@ class Base(unittest.TestCase):
         if there := os.environ.get("MORPHOGEN_BIN"):
             mine = f'#!/bin/sh\nexec "{there}/morphogen" "$@"\n'
         for name, text in (("gh", GH), ("claude", CLAUDE), ("morphogen", mine)):
-            (bin / name).write_text(text)
+            (bin / name).write_text(text.replace("$SEEN", str(self.seen)))      # an author is given few variables
             (bin / name).chmod(0o755)
         (self.t / "gitconfig").write_text("[user]\nname = a\nemail = a@localhost\n")
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "MORPHOGEN"))}, "PATH": f"{bin}:{os.environ['PATH']}",

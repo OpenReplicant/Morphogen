@@ -32,10 +32,12 @@ import math
 import os
 import random
 import re
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -51,6 +53,9 @@ KINDS = ("fix", "explain", "improve")      # the order they are tried in: what i
 FIXED = ("question", "kind", "worth", "answers", "trial")          # what `register` fixes
 FEWEST = 5                                 # with fewer pairs than this an interval means nothing
 DRAWS = 4000
+MANY = 30                                  # with as many pairs, what is lost is judged by the end of its interval, not by its mean
+LOG = 2000                                 # characters of what a command that fails wrote, told to whoever runs it, and never kept
+T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)      # Student's t for 95 %, by degrees of freedom from 1
 
 
 class QuestionError(ValueError):
@@ -81,7 +86,7 @@ class Questions:
             raise QuestionError(f"{self.root}: no such folder")
 
     def path(self, name: str) -> Path:
-        if not NAME.match(name):
+        if not NAME.fullmatch(name):
             raise QuestionError(f"{name}: a name has lowercase letters, digits and - _ . between them")
         return self.dir / f"{name}.yaml"
 
@@ -113,9 +118,18 @@ class Questions:
 
 # ------------------------------------------------------------------ ask
 
-def named(item: dict) -> str:
-    """The question a breach asks: the KPI's name and the day it began."""
-    return re.sub(r"[^a-z0-9]+", "-", f"{item['kpi']['name']}-{str(item['began'])[:10]}".lower()).strip("-")
+def named(item: dict, q: Questions | None = None) -> str:
+    """The question a breach asks: the KPI's name and the minute it began. Until 2026-12-24 it was the day; a question in `q` that this
+    breach asked then keeps that name."""
+    def slug(text):
+        return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    kpi, began = slug(str(item["kpi"]["name"])), str(item["began"])
+    if q and (old := f"{kpi}-{slug(began[:10])}") and q.path(old).exists():
+        if f"kpi.breach since {began}: " in q.read(old)["spec"]["asked"]["because"]:
+            return old
+    if len(kpi) > 40:       # a name has 63 characters at most, and `again` adds to it
+        kpi = f"{kpi[:33].rstrip('-')}-{hashlib.sha256(kpi.encode()).hexdigest()[:6]}"
+    return f"{kpi}-{slug(began[:10])}-{re.sub('[^0-9]', '', began[10:16]) or '0'}"
 
 
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
@@ -125,7 +139,7 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
         raise QuestionError(f"a work item of kind {item.get('kind')!r} is not one this reads (kpi.breach)")
     kpi, seen = item["kpi"], item["observed"]
     began = str(item["began"])
-    name = named(item)
+    name = named(item, q)
     if q.path(name).exists():
         return None
     limit = kpi["threshold"]
@@ -134,8 +148,8 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
              "metadata": {"name": name},
              "spec": {"question": f"Why is {kpi['name']} beyond its limit, and what puts it right?", "kind": "fix",
                       "asked": {"at": at or now(), "because": f"kpi.breach since {began}: {over}",
-                                "evidence": {k: item["evidence"][k] for k in ("ledger", "from", "to")
-                                             if item["evidence"].get(k)}}}})
+                                "evidence": {k: Path(str(v)).name if k == "ledger" else str(v)      # not where it is on this machine
+                                             for k in ("ledger", "from", "to") if (v := item["evidence"].get(k))}}}})
     return name
 
 
@@ -170,13 +184,20 @@ def tried(spec: dict) -> list[dict]:
     return [a for a in spec.get("answers") or [] if a["name"] in names]
 
 
-def rank(q: Questions) -> list[dict]:
+def rank(q: Questions, broken: list[str] | None = None) -> list[dict]:
     """What to try, in order. A trial that is under way first; then what is broken, what is not understood, what could be
     better; within these by what an answer is worth, times the chance that one of those tried is right, over the trial's
-    hours. What has no trial or no worth comes after, since that is the next thing to find out."""
+    hours. What has no trial or no worth comes after, since that is the next thing to find out. A file that cannot be read stops it,
+    or is told in `broken` and passed over."""
     rows = []
     for name in q.names():
-        s = q.read(name)["spec"]
+        try:
+            s = q.read(name)["spec"]
+        except (QuestionError, OSError, ValueError, yaml.YAMLError) as e:
+            if broken is None:
+                raise
+            broken.append(str(e))
+            continue
         st = state(s)
         if st == "answered":
             continue
@@ -200,14 +221,17 @@ def show(q: Questions, name: str) -> dict:
     return {"name": name, "state": state(s), "runs": [str(f.relative_to(q.root)) for f in q.runs(name)], **s}
 
 
-def _patched(q: Questions, project: Project, part: str, patch: str) -> list[str]:
-    """The files a patch changes, when it does so within what the map lets change in `part`. It may only edit files that are there."""
+def _patched(q: Questions, project: Project, part: str, patch: str, reverse: bool = False) -> list[str]:
+    """The files a patch changes (or `reverse`, taken out again), when it does so within what the map lets change in `part`, its ranges and
+    choices too, and changes none of what it `keep`s. It may only edit files that are there. It is read as bytes, as git will: a carriage return in it is
+    no new line."""
     if re.search(r"^(new file|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
         raise QuestionError("a change only edits the text of files that are there")
-    r = subprocess.run(["git", "apply", "--numstat", "-z", "-"], input=patch, capture_output=True, text=True, cwd=q.root)
-    files = sorted({x.split("\t", 2)[2] for x in r.stdout.split("\0") if x.count("\t") >= 2})
+    data, back = patch.encode(), ["-R"] if reverse else []
+    r = subprocess.run(["git", "apply", *back, "--numstat", "-z", "-"], input=data, capture_output=True, cwd=q.root)
+    files = sorted({os.fsdecode(x.split(b"\t", 2)[2]) for x in r.stdout.split(b"\0") if x.count(b"\t") >= 2})
     if r.returncode or not files:
-        raise QuestionError(f"not a patch: {r.stderr.strip()[-300:]}")
+        raise QuestionError(f"not a patch: {r.stderr.decode(errors='replace').strip()[-300:]}")
     with tempfile.TemporaryDirectory() as tmp:      # a patch is tried on copies, away from any repository
         trees = [Path(tmp) / x for x in ("base", "with")]
         for rel in files:
@@ -217,13 +241,41 @@ def _patched(q: Questions, project: Project, part: str, patch: str) -> list[str]
             for t in trees:
                 (t / rel).parent.mkdir(parents=True, exist_ok=True)
                 (t / rel).write_bytes(f.read_bytes())
-        r = subprocess.run(["git", "apply", "-"], input=patch, capture_output=True, text=True, cwd=trees[1],
+        r = subprocess.run(["git", "apply", *back, "-"], input=data, capture_output=True, cwd=trees[1],
                            env={"PATH": os.environ.get("PATH", ""), "GIT_CEILING_DIRECTORIES": tmp})
         if r.returncode:
-            raise QuestionError(f"the patch does not apply: {r.stderr.strip()[-300:]}")
-        if wrong := project.check_changes([part], files, *trees):
+            raise QuestionError(f"the patch does not apply: {r.stderr.decode(errors='replace').strip()[-300:]}")
+        if gone := [rel for rel in files if not (trees[1] / rel).is_file()]:
+            raise QuestionError(f"{', '.join(gone)}: a change only edits files, and deletes none")
+        if wrong := project.check_changes([part], files, *trees) or _beyond(project, part, files, *trees):
             raise QuestionError("; ".join(wrong))
     return files
+
+
+def _beyond(project: Project, part: str, files: list[str], base: Path, new: Path) -> list[str]:
+    """The settings in these files that were set beyond the range or choices the map gives them, or that it says to keep."""
+    from .judge import _read_parameter      # so that a setting is read here as the judge reads it
+    bad = []
+    for e, keep in [(e, False) for e in project.changes[part]] + [(e, True) for e in project.keeps[part]]:
+        if e["path"] not in files or not (keep or "range" in e or "choices" in e):
+            continue
+        what = f"{e['path']}: {e.get('name') or e.get('key')}"
+        got = []
+        for tree in (base, new):
+            try:
+                got.append(_read_parameter(tree, {**e, "file": e["path"]}))
+            except (LookupError, SyntaxError, ValueError, yaml.YAMLError):
+                got.append(LookupError)
+        was, v = got
+        if v == was and type(v) is type(was):
+            continue
+        if keep:
+            bad.append(f"{what} is to be kept")
+        elif "range" in e and (type(v) not in (int, float) or not e["range"][0] <= v <= e["range"][1]):
+            bad.append(f"{what} is outside {e['range'][0]:g} to {e['range'][1]:g}")
+        elif "choices" in e and v not in e["choices"]:
+            bad.append(f"{what} is not one of {e['choices']}")
+    return bad
 
 
 def propose(q: Questions, name: str, offer: dict) -> list[str]:
@@ -244,7 +296,7 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
         raise QuestionError(f"{offer.get('part')!r} is not a part that the map lets change")
     short = part.rsplit("/", 1)[-1]
     f = q.dir / "trials" / f"{short}.yaml"
-    if not NAME.match(short) or not f.is_file():
+    if not NAME.fullmatch(short) or not f.is_file():
         raise QuestionError(f"{f}: no trial for this part")
     trial = yaml.load(f.read_text(), Loader)
     cmd = trial.pop("run")
@@ -253,7 +305,7 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
         raise QuestionError("no answers, or two of one name")
     patches = {}
     for a in answers:
-        if not NAME.match(str(a.get("name"))) or a["name"] in ("now", "again"):
+        if not NAME.fullmatch(str(a.get("name"))) or a["name"] in ("now", "again"):
             raise QuestionError(f"{a.get('name')!r}: not a name for an answer")
         patch = a.pop("patch", None)
         if not isinstance(patch, str):
@@ -279,10 +331,34 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     return list(patches)
 
 
+def again_name(name: str) -> str:
+    return f"{name[:57].rstrip('-_.')}-again"
+
+
+def again(q: Questions, name: str, answer: str) -> str:
+    """A question that tries what held in `name` once more, by itself, with the same trial. What was chosen for its gain is flattered by it, and of many changes that do
+    nothing some hold once; of those few hold twice."""
+    s = q.read(name)["spec"]
+    new = again_name(name)
+    a = next(a for a in s["answers"] if a["name"] == answer)
+    trial = {**s["trial"], "tries": {answer: s["trial"]["tries"][answer]}}
+    if q.path(new).exists():
+        if q.read(new)["spec"].get("trial") != trial:
+            raise QuestionError(f"{new}: there is another question of that name")
+        return new
+    q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": new},
+             "spec": {"question": f"Does {answer} hold once more, tried by itself?", "kind": s["kind"], **({"of": s["of"]} if "of" in s else {}),
+                      "asked": {"at": now(), "because": f"It held in {name}, and was chosen for the gain it had there."},
+                      "answers": [{**a, "p": 0.7, "because": "It held once. How often that comes back is not known yet, so this is a guess.",
+                                   "by": "morphogen"}],
+                      "trial": trial}})
+    return new
+
+
 def try_trial(q: Questions, part: str) -> dict:
     """Runs a part's trial once on what is there now, before a question or an author is spent on it: its cases, and what the numbers are."""
     f = q.dir / "trials" / f"{part}.yaml"
-    if not NAME.match(part) or not f.is_file():
+    if not NAME.fullmatch(part) or not f.is_file():
         raise QuestionError(f"{f}: no trial for this part")
     t = yaml.load(f.read_text(), Loader)
     if not isinstance(t, dict) or not isinstance(t.get("run"), str):
@@ -294,7 +370,7 @@ def try_trial(q: Questions, part: str) -> dict:
         raise QuestionError(f"{f}: " + "; ".join(errs))
     got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t)
     if "failed" in got:
-        raise QuestionError(f"{cmd} now: {got['failed']}")
+        raise QuestionError(f"{cmd} now: {got['failed']}" + (f"\n{got['said']}" if got.get("said") else ""))
     return {**got, "measure": t["measure"], "better": t["better"]}
 
 
@@ -355,19 +431,38 @@ def _cases(out: str, keeps: bool = False) -> dict[str, dict[str, float]]:
 
 
 def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False) -> dict:
-    t0 = time.monotonic()
+    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. When it is over its
+    time, or this program is told to end, all that it started is ended too."""
+    def told(*_):
+        raise SystemExit(143)
+    main = threading.current_thread() is threading.main_thread()
+    before = signal.signal(signal.SIGTERM, told) if main else None
     try:
-        r = subprocess.run(["sh", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=timeout)
-        out = {"seconds": round(time.monotonic() - t0, 3)}
-        if r.returncode:
-            return {**out, "failed": f"exit {r.returncode}: {r.stderr.strip()[-400:]}"}
-        try:
-            return {**out, **_cases(r.stdout, keeps)}
-        except QuestionError as e:
-            return {**out, "failed": str(e)}
-    except subprocess.TimeoutExpired:
+        return _measured(cmd, cwd, timeout, keeps)
+    finally:
+        if main:
+            signal.signal(signal.SIGTERM, before if before is not None else signal.SIG_DFL)
+
+
+def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool) -> dict:
+    t0 = time.monotonic()
+    p = subprocess.Popen(["sh", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         errors="replace", start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except BaseException as e:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        if not isinstance(e, subprocess.TimeoutExpired):
+            raise
         return {"seconds": round(time.monotonic() - t0, 3), "failed": f"no end in {timeout} s"}
+    r = {"seconds": round(time.monotonic() - t0, 3)}
+    if p.returncode:
+        return {**r, "failed": f"exit {p.returncode}", "said": err.strip()[-LOG:]}
+    try:
+        return {**r, **_cases(out, keeps)}
+    except QuestionError as e:
+        return {**r, "failed": str(e)}
 
 
 def run(q: Questions, name: str, say=lambda *_: None) -> Path:
@@ -404,9 +499,10 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
             if arm in got:
                 continue
             got[arm] = _once(arms[arm], q.root, t.get("timeout_s", 600), "keeps" in t)
+            said = got[arm].pop("said", "")
             keep()
             say(f"round {i + 1} {arm}: {got[arm].get('failed') or str(len(got[arm]['cases'])) + ' cases'}, "
-                f"{got[arm]['seconds']} s")
+                f"{got[arm]['seconds']} s" + (f"\n{said}" if said else ""))
     kept["ended"] = now()
     keep()
     return f
@@ -429,9 +525,22 @@ def _pairs(rounds: list[dict], a: tuple[str, ...], b: str, what: str = "cases") 
     return [(statistics.fmean(x), statistics.fmean(y)) for x, y in seen.values()]
 
 
-def _gain(pairs: list[tuple[float, float]], better: str, relative: bool) -> dict:
+def _shared(rounds: list[dict], a: tuple[str, ...], b: str, what: str = "cases") -> float:
+    """How far off the mean gain of `b` can be, at 95 %, through what a whole run shares: a warm machine, a busy hour. More cases do not
+    show that, only more runs do: what is there now differs from itself in each round, and the gain differs from round to round. Both
+    measure one spread (as in a table of runs by rounds, with 2 * rounds - 1 degrees of freedom), taken as the same for each command."""
+    def mean(r, x):
+        return statistics.fmean(r["arms"][x][what].values())
+    gains = [mean(r, b) - (mean(r, "now") + mean(r, "again")) / 2 for r in rounds]
+    middle, free = statistics.fmean(gains), 2 * len(rounds) - 1
+    spread = (sum((mean(r, "now") - mean(r, "again")) ** 2 / 2 for r in rounds) + sum((g - middle) ** 2 / 1.5 for g in gains)) / free
+    t = T95[free - 1] if free <= len(T95) else 1.96 + 2.372 / free + 2.82 / free ** 2
+    return t * math.sqrt(spread * (1 + 1 / len(a)) / len(rounds))
+
+
+def _gain(pairs: list[tuple[float, float]], better: str, relative: bool, shared: float = 0) -> dict:
     """How much better the second is than the first: the mean, or as a share of the first's mean, with a bootstrap 95 %
-    interval over the pairs."""
+    interval over the pairs, or the one that is `shared` to either side, wherever that is wider."""
     sign = -1 if better == "lower" else 1
 
     def of(ps):
@@ -447,8 +556,11 @@ def _gain(pairs: list[tuple[float, float]], better: str, relative: bool) -> dict
         if not relative or statistics.fmean(x for x, _ in ps) != 0:
             draws.append(of(ps))
     draws.sort()
-    return {"gain": round(of(pairs), 6), "from": round(draws[int(0.025 * len(draws))], 6),
-            "to": round(draws[int(0.975 * len(draws)) - 1], 6), "pairs": len(pairs)}
+    gain = of(pairs)
+    if relative:
+        shared /= abs(statistics.fmean(x for x, _ in pairs))
+    return {"gain": round(gain, 6), "from": round(min(draws[int(0.025 * len(draws))], gain - shared), 6),
+            "to": round(max(draws[int(0.975 * len(draws)) - 1], gain + shared), 6), "pairs": len(pairs)}
 
 
 def _load(f: Path, sha: str) -> list[dict]:
@@ -466,9 +578,12 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
     """By the rule that was registered: an answer `holds` when the whole interval of its gain is at least what was asked
     for, `fails` when all of it is below, and else is `undecided`. When two runs of the same thing differ by as much as was
     asked for, or one of them fails, the trial says nothing about any. When no least gain was asked for, an answer is compared with both runs of
-    what is there now, and `holds` when the whole interval is above nothing and the gain is more than those two differ by. With `keeps`, an answer that loses more of that, in the mean, than was
-    allowed fails, whatever it gains; the interval of the loss is told, since few cases cannot show that nothing is lost. A question is
-    answered once."""
+    what is there now, and `holds` when the whole interval is above nothing and the gain is more than those two differ by. The interval is the wider
+    of two: over the cases, and over the runs (`_shared`). One round is enough only for a gain many times the noise, three are the
+    fewest that find an ordinary one. With `keeps`, an answer fails, whatever it gains, when it loses more of that in the mean than was allowed, or ends below the
+    floor (`at_least`), which many small losses one after another cannot pass. With MANY cases it holds only when the end of the
+    loss's interval is within both too; with fewer that end is told and does not decide, since few cases cannot show that nothing is lost. A
+    question is answered once."""
     s = _registered(q, name)
     if s.get("result"):
         raise QuestionError(f"{name}: answered at {s['result']['at']}")
@@ -482,7 +597,7 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
     least = next(iter(asked.values()), None)
     out: dict = {"at": at or now(), "run": Path(f).name, "rounds": len(rounds), "answers": {}}
 
-    def compare(a, b):
+    def compare(a, b, shared=True):
         both = (*a, b)
         bad = [r["arms"].get(x, {}).get("failed") or "not run" for r in rounds for x in both
                if "cases" not in r["arms"].get(x, {})]
@@ -491,22 +606,24 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
         keys = {frozenset(r["arms"][x]["cases"]) for r in rounds for x in both}
         if len(keys) != 1:
             return {"failed": "the runs do not have the same cases"}
-        g = _gain(_pairs(rounds, a, b), t["better"], relative)
+        g = _gain(_pairs(rounds, a, b), t["better"], relative, _shared(rounds, a, b) if shared else 0)
         if k := t.get("keeps"):
             if any("keeps" not in r["arms"][x] for r in rounds for x in both):
                 return {"failed": "a run does not say what it keeps"}
-            loss = _gain(_pairs(rounds, a, b, "keeps"), "lower" if k["better"] == "higher" else "higher", False)
-            g["loses"] = {n: loss["gain" if n == "mean" else n] for n in ("mean", "from", "to")}
+            pairs = _pairs(rounds, a, b, "keeps")
+            loss = _gain(pairs, "lower" if k["better"] == "higher" else "higher", False, _shared(rounds, a, b, "keeps") if shared else 0)
+            g["loses"] = {**{n: loss["gain" if n == "mean" else n] for n in ("mean", "from", "to")},
+                          "leaves": round(statistics.fmean(y for _, y in pairs), 6)}
         return g
 
-    same = out["same"] = compare(("now",), "again")
+    same = out["same"] = compare(("now",), "again", False)
     sound = "failed" not in same and (least is None or max(abs(same["from"]), abs(same["to"])) < least)
     if "failed" in same:
         out["unsound"] = f"what is there now could not be measured twice: {same['failed']}"
     elif not sound:
         out["unsound"] = "two runs of the same thing differ by as much as an answer had to gain"
     for a in t["tries"]:
-        g = compare(("now", "again") if least is None else ("now",), a)
+        g = compare(("now", "again") if least is None else ("now",), a, "failed" not in same)
         if not sound:
             v = "undecided"
         elif "failed" in g:
@@ -521,8 +638,18 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
                     v, g["why"] = "undecided", "two runs of the same thing differ by as much"
             else:
                 v = "holds" if g["from"] >= least else "fails" if g["to"] < least else "undecided"
-            if "loses" in g and g["loses"]["mean"] > t["keeps"]["at_most_loss"]:
-                v, g["why"] = "fails", f"it loses {g['loses']['mean']:.3g} of {t['keeps']['measure']}"
+            if "loses" in g:
+                k, loss = t["keeps"], g["loses"]
+                up = 1 if k["better"] == "higher" else -1
+
+                def under(lost):        # whether the floor is passed when so much is lost
+                    return "at_least" in k and up * (loss["leaves"] + up * (loss["mean"] - lost)) < up * k["at_least"]
+                if loss["mean"] > k["at_most_loss"]:
+                    v, g["why"] = "fails", f"it loses {loss['mean']:.3g} of {k['measure']}"
+                elif under(loss["mean"]):
+                    v, g["why"] = "fails", f"it leaves {loss['leaves']:.3g} of {k['measure']}, and {k['at_least']:g} is the least"
+                elif v == "holds" and g["pairs"] >= MANY and (loss["to"] > k["at_most_loss"] or under(loss["to"])):
+                    v, g["why"] = "undecided", f"it may lose {loss['to']:.3g} of {k['measure']}, which is too much"
         out["answers"][a] = {"result": v, **g}
     doc = q.read(name)
     doc["spec"]["result"] = out
