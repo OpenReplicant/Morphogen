@@ -77,5 +77,9 @@ signed in, no `GH_TOKEN` is needed; what else git needs there, such as `SSH_AUTH
 The log has a line for each step, such as `maintain: ... nothing is asked` or `... waits for your yes: URL`. A step that fails says why, and the
 next turn tries again. [system/README.md](../system/README.md) says how a KPI can watch that.
 
-**Not built:** a published image, a page that shows where the questions stand, signing in to a forge other than github.com, and following a system whose
+**Not built:** a published image, signing in to a forge other than github.com, and following a system whose
 checkout nobody updates (`maintain` fetches its own clone, but what Morphogen runs is what `/config` says).
+
+**A page of the questions.** To see where they stand without reading the log, add `page: [port: 4322, dir: "/state/maintain"]` to the
+configuration ([system/README.md](../system/README.md)). On the host that is `http://127.0.0.1:4322`, with your `maintain` folder as `dir:`. In the container
+it also needs `bind: {0, 0, 0, 0}`, a `password:` and `-p 127.0.0.1:4322:4322`.
