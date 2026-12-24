@@ -13,6 +13,10 @@
 - **The system layer alone** is a target of the Containerfile (`--target system`, 45 MB), for a system that runs `maintain` elsewhere or not at all.
 - **A page shows where the questions stand** (`page:`, system/README.md): what waits for your yes, trials and gains, use, and how good the predictions were. It
   reads `status.json`, which `morphogen maintain` writes in its folder.
+- **From a spec to a map with goals** (docs/from-a-spec.md, demos/intake). The map skill takes a spec, or a system without documents, to a map in which each part has a
+  purpose, a measurable goal, what may change and a trial, or what one would need; what is open is a short, ordered list of questions. `spec.morphogen` takes `goal`
+  and `no_trial`; assumptions go in `morphogen.dev/assumptions`. `structure check` and `status` say what each part lacks, and report a goal's number that no quote
+  or assumption has. `morphogen structure kpis FILE` writes the system layer's KPI file from the goals. `status` no longer asks for a `run` where a trial exists.
 - **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
   docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds
   for Morphogen as a whole; it still holds for the judge.
