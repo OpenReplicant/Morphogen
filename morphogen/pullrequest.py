@@ -165,10 +165,6 @@ def judge_pr(repo: Path, base: str, head: str, *, sandbox: str, local_file: Path
     repo = judge_mod.repo_root(Path(repo))
     base_sha, head_sha = judge_mod.resolve(repo, base), judge_mod.resolve(repo, head)
     target = target or target_from(body)
-    local = local_from(local_file, sandbox)
-    local["trunk"] = base_sha     # the pull request's base is the trunk: the caller takes it from GitHub, not the author
-    if sandbox == "none":
-        local["unhidden_answers"] = True   # --unsandboxed: the caller accepted that runs can read the answers
     cand_sha, merged = candidate_of(repo, base_sha, head_sha)
     doc = {"morphogen": VERSION, "base": base_sha, "head": head_sha, "candidate": cand_sha, "merged": merged,
            "target": target, "kind": None, "judged": False, "labels": dict(labels or {})}
@@ -202,6 +198,11 @@ def judge_pr(repo: Path, base: str, head: str, *, sandbox: str, local_file: Path
                    if changed else ["changes nothing"])
         return {**doc, "summary": _summary(doc)}
 
+    # Read only now: a pull request with nothing to judge does not need the operator's file, or fail for want of it.
+    local = local_from(local_file, sandbox)
+    local["trunk"] = base_sha     # the pull request's base is the trunk: the caller takes it from GitHub, not the author
+    if sandbox == "none":
+        local["unhidden_answers"] = True   # --unsandboxed: the caller accepted that runs can read the answers
     kind = "judge" if target else "change"
     request = {"morphogen": "request/v1", "kind": kind, "project": str(repo), "base": base_sha,
                "candidate": cand_sha, "labels": doc["labels"], "local": local,

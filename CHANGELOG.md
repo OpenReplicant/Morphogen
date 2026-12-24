@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`morphogen/verdict` says who has to act.** Failure is worse, or broke the rules; pending is a person's decision; error is a broken judge. None of them lets
+  a required check through. The GitHub judge names private cases that it cannot read as the cause and never judges without them, and a pull request with
+  nothing to judge no longer fails for want of them.
+
 - **The research loop starts from questions** (`morphogen/questions.py`, `schemas/question.v1.json`, the `research-loop` skill). What is broken or
   unclear becomes a question, from a KPI's work item or by hand; each answer that could be right gets a chance beforehand; the trial and its rule are
   fixed before it runs, once, with what is there now measured twice; what failed is kept, and the predictions are scored. Fixes come first. Reading papers
