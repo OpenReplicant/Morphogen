@@ -56,6 +56,18 @@ class Asking(Base):
         with self.assertRaises(qs.QuestionError):
             qs.ask(self.q, {"kind": "something"})
 
+    def test_a_person_asks_in_their_own_words(self):
+        name = qs.ask_person(self.q, "Why is  the start slow?", kind="explain")
+        self.assertEqual(name, "why-is-the-start-slow")
+        spec = self.q.read(name)["spec"]
+        self.assertEqual((spec["question"], spec["asked"]["because"]), ("Why is the start slow?", "a person asked"))
+        self.assertIsNone(qs.ask_person(self.q, "why is the start slow"))
+        long = qs.ask_person(self.q, "why " * 40)
+        self.assertLessEqual(len(long), 50)
+        self.assertEqual(qs.show(self.q, long)["state"], "open")
+        with self.assertRaises(qs.QuestionError):
+            qs.ask_person(self.q, "???")
+
     def test_what_is_broken_comes_first_then_what_an_answer_is_worth(self):
         self.put("better", kind="improve", worth=100)
         self.put("cheap-and-useless", worth=0.1, cost=0.1, p=0.5)
@@ -118,6 +130,17 @@ class Proposing(Base):
                 qs.propose(self.q, self.name, bad)
         self.assertFalse((self.q.dir / "changes").exists())
         self.assertEqual(qs.show(self.q, self.name)["state"], "open")
+
+    def test_a_trial_is_tried_before_it_is_needed(self):
+        self.assertEqual(len(qs.try_trial(self.q, "reader")["cases"]), 5)
+        f = self.q.root / "questions/trials/reader.yaml"
+        whole = f.read_text()
+        for text, why in ((whole + "keeps: {measure: a, better: higher, at_most_loss: 0}\n", '"keeps"'), (whole + "round: 1\n", "round"),
+                          (whole.replace("sh t.sh", "sh none.sh"), "exit"), ("better: lower\n", "no command")):
+            f.write_text(text)
+            with self.assertRaisesRegex(qs.QuestionError, why):
+                qs.try_trial(self.q, "reader")
+        self.assertFalse((self.q.dir / "runs").exists())
 
     def test_the_change_is_fixed_with_the_question(self):
         rel, = qs.propose(self.q, self.name, self.offer())

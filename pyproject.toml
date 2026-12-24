@@ -30,6 +30,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["morphogen"]
 
+# What the code reads beside itself (morphogen/files.py), so that an installed Morphogen needs no checkout. Not `site/`: `morphogen site` says so.
+[tool.hatch.build.targets.wheel.force-include]
+"schemas" = "morphogen/schemas"
+
 [tool.uv]
 # Keep the dependency tree at the versions rebuild 6 locked and tested (checked 2026-11-03).
 constraint-dependencies = [

@@ -1,5 +1,9 @@
-"""Command line.
+"""Improve a system one measured change at a time. Start with `morphogen init` (docs/start.md).
 
+    morphogen init FILE --run CMD --cases GLOB     # what `maintain` needs, written into this repository; again: what is missing
+    morphogen ask "WHY IS IT SLOW?"                # a question of yours
+    morphogen maintain                             # from a question to a pull request
+    morphogen questions next|show|check|... ROOT   # the questions, one step at a time (morphogen/questions.py)
     morphogen status
     morphogen structure check|scope|render FILE [CELL] [--observed FILE]
     morphogen measure TARGET [--ref main]
@@ -27,6 +31,7 @@ from . import judge as judge_mod
 from . import quotes
 from .documents import DocumentError, load_config
 from .evidence import Evidence
+from .files import version
 from .optimize import CATALOG, catalog, make, prior_from_evidence, tune
 from .render import mermaid
 from .project import ProjectError
@@ -193,8 +198,28 @@ def cmd_improve(a) -> int:
     return 0 if r.get("verdict") == "pass" else 1
 
 
+def cmd_init(a) -> int:
+    from . import start
+    print(start.init(_root(), a.change, a.run, a.cases, a.part))
+    return 0
+
+
+def cmd_ask(a) -> int:
+    from . import start
+    print(start.ask(_root(), a.question, a.because, a.kind))
+    return 0
+
+
+def cmd_questions(a) -> int:
+    from . import questions
+    return questions.main(a.args)
+
+
 def cmd_maintain(a) -> int:
-    from . import maintain
+    from . import maintain, start
+    if need := start.missing(_root()):
+        print("morphogen: maintain needs\n" + "\n".join(f"  - {x}" for x in need), file=sys.stderr)
+        return 2
     return maintain.loop(_root(), a.every, lambda s: print(s, flush=True))
 
 
@@ -238,7 +263,25 @@ def cmd_site(a) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="morphogen", description=__doc__.split("\n\n")[0])
-    sub = ap.add_subparsers(dest="command", required=True)
+    ap.add_argument("--version", action="version", version=version())
+    sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    ini = sub.add_parser("init", help="start here: write the least that maintain needs, with comments, and say what is missing; overwrites nothing")
+    ini.add_argument("change", nargs="?", metavar="FILE", help="what a change may touch: a file, a pattern, or a setting (settings.yaml:model.temperature)")
+    ini.add_argument("--run", metavar="CMD", help="the command to time, with {case} where the case's file goes; left out: a trial for you to fill in")
+    ini.add_argument("--cases", metavar="GLOB", help="the case files, five at least, as 'cases/*.txt'")
+    ini.add_argument("--part", metavar="NAME", help="what the map calls it (default: the file's name)")
+    ini.set_defaults(fn=cmd_init)
+
+    ak = sub.add_parser("ask", help="ask a question of your own, for maintain to carry on")
+    ak.add_argument("question")
+    ak.add_argument("--because", metavar="TEXT", help="what you saw")
+    ak.add_argument("--kind", choices=["fix", "explain", "improve"], default="improve", help="what is broken goes first (default: improve)")
+    ak.set_defaults(fn=cmd_ask)
+
+    qu = sub.add_parser("questions", add_help=False, help="the questions, one step at a time: next, show, propose, register, run, answer, scores, check")
+    qu.add_argument("args", nargs=argparse.REMAINDER)
+    qu.set_defaults(fn=cmd_questions)
 
     sa = sub.add_parser("status", help="where the project stands: sources, cells on the trunk, what is missing, the next step")
     sa.set_defaults(fn=cmd_status)
