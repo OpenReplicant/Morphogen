@@ -13,6 +13,14 @@ starts it for `author: model`, with
     MORPHOGEN_BENCH    the settings of the workbench (bench.py), where there is a sandbox; without it, or without a `practice`, nothing is run, and the
                        first edit that fits is the answer
 
+    MORPHOGEN_ASKED    a file to add to, one line of JSON for each question that was asked and each change that was tried
+
+**What was asked is kept**, since most of these questions are a choice of a few, and what came of the choice is known later. So they are examples, out
+of real use, from which something cheaper can learn to answer one: a decision model, a small classifier, a rule. A line of kind `asked` has the `step` (part,
+file, piece, idea or edit), the whole question, its `options` where it is a choice, what was said and whether it could be used; one of kind `tried` names the
+questions that led to a change, by their numbers, and says what it did in practice; `maintain` adds one of kind `trial` with what the trial said. The file
+holds what the questions hold, pieces of the system's files too: it stays on this machine, in maintain's own folder.
+
 The server speaks OpenAI's chat completions, with `response_format` for the questions whose answer is a choice. An edit is asked for as text, since code
 inside JSON is what small models get wrong most.
 """
@@ -34,6 +42,7 @@ from . import bench
 from .project import Project, _glob_re
 
 SHOWN = 24_000          # characters of a file in one question: some 7,000 tokens
+LONGEST = 3000          # tokens of an answer with its thinking. A small model that needs more is mostly going round in circles
 IDEAS = 6               # at most, one after the other, on top of the best so far
 TRIES = 3               # for an answer that does not fit
 BLOCK = re.compile(r"^<{5,}[ \w]*\n(.*?)^={5,}[ ]*\n(.*?)^>{5,}", re.S | re.M)
@@ -44,16 +53,44 @@ class Lost(RuntimeError):
 
 
 class Model:
-    def __init__(self, c: dict, until: float):
-        self.url, self.c, self.until = c["url"].rstrip("/") + "/chat/completions", c, until
+    def __init__(self, c: dict, until: float, kept: Path | None = None):
+        self.url, self.c, self.until, self.kept, self.n = c["url"].rstrip("/") + "/chat/completions", c, until, kept, 0
+        self.run = f"{time.time():.0f}-{os.getpid()}"
         self.headers = {"content-type": "application/json"}
         if name := c.get("key"):
             if not os.environ.get(name):
                 raise Lost(f"the variable {name}, which holds the model's key, is empty")
             self.headers["authorization"] = f"Bearer {os.environ[name]}"
 
-    def say(self, system: str, text: str, schema: dict | None = None) -> str:
-        body = {"model": self.c["model"], "max_tokens": 8000, "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
+    def keep(self, **line) -> None:
+        if self.kept:
+            with self.kept.open("a") as f:
+                print(json.dumps({"run": self.run, "at": round(time.time(), 1), **line}, ensure_ascii=False), file=f)
+
+    def say(self, step: str, system: str, text: str, schema: dict | None = None, check=lambda said: said):
+        """What `check` makes of the answer; it raises ValueError for one that cannot be used. Kept either way."""
+        self.n += 1
+        began, got, no = time.time(), {}, ""
+        try:
+            got = self._send(system, text, schema)
+            said = re.sub(r"\A\s*<think>.*?</think>", "", got["message"].get("content") or "", flags=re.S)
+            if got.get("finish_reason") == "length":
+                raise ValueError("it was too long, and was cut off. Answer at once, and briefly")
+            if not said.strip():
+                raise ValueError("there was no answer")
+            return check(said)
+        except (ValueError, Lost) as e:
+            no = str(e) or type(e).__name__
+            raise
+        finally:
+            m = got.get("message", {})
+            options = next((f["enum"] for f in (schema or {}).get("properties", {}).values() if "enum" in f), None)
+            self.keep(kind="asked", n=self.n, step=step, model=self.c["model"], system=system, text=text, **({"options": options} if options else {}),
+                      said=m.get("content"), thought=m.get("reasoning_content") or m.get("reasoning"), used=not no, **({"why": no} if no else {}),
+                      s=round(time.time() - began, 1), tokens=got.get("usage", {}).get("completion_tokens"))
+
+    def _send(self, system: str, text: str, schema: dict | None) -> dict:
+        body = {"model": self.c["model"], "max_tokens": LONGEST, "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
                 **self.c.get("request", {})}
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}}
@@ -63,28 +100,27 @@ class Model:
         req = urllib.request.Request(self.url, json.dumps(body).encode(), self.headers)
         try:
             with urllib.request.urlopen(req, timeout=left) as r:
-                got = json.load(r)["choices"][0]
+                got = json.load(r)
+                return {**got["choices"][0], "usage": got.get("usage") or {}}
         except urllib.error.HTTPError as e:
             raise Lost(f"the model's server: {e.code}: {e.read(300).decode(errors='replace')}") from None
         except (OSError, ValueError, LookupError, TypeError) as e:
             raise Lost(f"the model's server: {type(e).__name__}: {e}") from None
-        text = re.sub(r"\A\s*<think>.*?</think>", "", got["message"].get("content") or "", flags=re.S)
-        if not text.strip():
-            raise ValueError("there was no answer" + (", for it thought too long" if got.get("finish_reason") == "length" else ""))
-        return text
 
-    def ask(self, system: str, text: str, **fields: dict) -> dict:
+    def ask(self, step: str, system: str, text: str, **fields: dict) -> dict:
         """An answer with just these fields, asked again when it is not one."""
         schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
         why = ""
+
+        def check(said: str) -> dict:
+            got = json.JSONDecoder().raw_decode(said[said.index("{"):])[0]
+            for k, f in fields.items():
+                if k not in got or "enum" in f and got[k] not in f["enum"] or f.get("type") == "string" and not str(got[k]).strip():
+                    raise ValueError(f"`{k}` is not one of what was asked for")
+            return got
         for _ in range(TRIES):
             try:
-                said = self.say(system, text + (f"\n\nYour last answer could not be used: {why}" if why else ""), schema)
-                got = json.JSONDecoder().raw_decode(said[said.index("{"):])[0]
-                for k, f in fields.items():
-                    if k not in got or "enum" in f and got[k] not in f["enum"] or f.get("type") == "string" and not str(got[k]).strip():
-                        raise ValueError(f"`{k}` is not one of what was asked for")
-                return got
+                return self.say(step, system, text + (f"\n\nYour last answer could not be used: {why}" if why else ""), schema, check)
             except ValueError as e:
                 why = str(e)
         raise Lost(f"no answer that fits: {why}")
@@ -217,7 +253,7 @@ class Author:
         if len(files) > 1:
             sizes = "\n".join(f"- {f} ({(self.root / f).stat().st_size} bytes)" for f in files[:200])
             tried = "\n".join(self.tried)
-            rel = self.model.ask(self.system(), f"These files may change:\n{sizes}\n{tried}\nIn which one is the change that most likely helps?",
+            rel = self.model.ask("file", self.system(), f"These files may change:\n{sizes}\n{tried}\nIn which one is the change that most likely helps?",
                                  file={"enum": files[:200]})["file"]
         text = (self.root / rel).read_text()
         pieces = windows(text)
@@ -226,13 +262,13 @@ class Author:
         lines = text.splitlines()
         heads = "\n".join(f"{i + 1}: lines {a + 1} to {b}: " + " | ".join([x.strip()[:80] for x in lines[a:b] if re.match(r"\w", x)][:40])
                           for i, (a, b) in enumerate(pieces))
-        n = self.model.ask(self.system(), f"{rel} is long. Its pieces, with what begins in each:\n{heads}\n\nWhich piece holds what should change?",
+        n = self.model.ask("piece", self.system(), f"{rel} is long. Its pieces, with what begins in each:\n{heads}\n\nWhich piece holds what should change?",
                            piece={"enum": list(range(1, len(pieces) + 1))})["piece"]
         return rel, n - 1
 
     def idea(self, system: str) -> dict:
         tried = "\n\nTried just now:\n" + "\n".join(self.tried) if self.tried else ""
-        return self.model.ask(system, f"What makes it as it is, and which one small change to this file most likely helps?{tried}\n\nAnswer with `cause`, `change` "
+        return self.model.ask("idea", system, f"What makes it as it is, and which one small change to this file most likely helps?{tried}\n\nAnswer with `cause`, `change` "
                               "(what to change, in a sentence or two), `name` (two or three words for it), `against` (what speaks against it) and `chance` "
                               "(from 0 to 100, that it helps and breaks nothing).",
                               cause=TEXT, change=TEXT, name=TEXT, against=TEXT, chance={"type": "integer", "minimum": 0, "maximum": 100})
@@ -240,17 +276,19 @@ class Author:
     def edit(self, system: str, rel: str, idea: dict) -> str:
         """The file with the idea put in."""
         text, why = (self.root / rel).read_text(), ""
+
+        def check(said: str) -> str:
+            new = edited(text, said)
+            if new == text:
+                raise ValueError("nothing would change")
+            if no := self.refused(rel, new):
+                raise ValueError(no)
+            return new
         for _ in range(TRIES):
             try:
-                said = self.model.say(system, f"Make this change to {rel}, and no other: {idea['change']}\n\nWrite only the lines that differ, in one or more blocks like this. "
+                return self.model.say("edit", system, f"Make this change to {rel}, and no other: {idea['change']}\n\nWrite only the lines that differ, in one or more blocks like this. "
                                       "OLD holds lines of the file, copied exactly, enough of them to be found once; NEW holds what takes their place.\n\n"
-                                      "<<<<<<< OLD\nlines as they are\n=======\nlines as they shall be\n>>>>>>> NEW" + (f"\n\nYour last answer could not be used: {why}" if why else ""))
-                new = edited(text, said)
-                if new == text:
-                    raise ValueError("nothing would change")
-                if no := self.refused(rel, new):
-                    raise ValueError(no)
-                return new
+                                      "<<<<<<< OLD\nlines as they are\n=======\nlines as they shall be\n>>>>>>> NEW" + (f"\n\nYour last answer could not be used: {why}" if why else ""), check=check)
             except ValueError as e:
                 why = str(e)[:1500]
         raise ValueError(why)
@@ -261,7 +299,7 @@ class Author:
         if not self.part:
             self.part = "?"
             names = "\n".join(f"- {p}: {', '.join(c)}" for p, c in self.task["parts"].items())
-            self.part = self.model.ask("You help to improve a program.", f"What is wanted: {self.task['question']}\nIts parts, and what may change in each:\n{names}\n\n"
+            self.part = self.model.ask("part", "You help to improve a program.", f"What is wanted: {self.task['question']}\nIts parts, and what may change in each:\n{names}\n\n"
                                        "Which part should change?", part={"enum": list(self.task["parts"])})["part"]
         self.first = {f: (self.root / f).read_text(errors="surrogateescape") for f in self.files()}
         began = best = self.practice()
@@ -270,6 +308,7 @@ class Author:
             began = best = None
         held: list[dict] = []
         for _ in range(IDEAS):
+            first, said = self.model.n + 1, len(self.tried)
             try:
                 rel, n = self.place()
                 text = (self.root / rel).read_text()
@@ -299,13 +338,16 @@ class Author:
                     raise Lost("\n".join([str(e), *self.tried])) from None
                 break
             finally:
-                for line in self.tried[-1:]:
+                for line in self.tried[said:]:
                     print(line, file=sys.stderr)
+                    self.model.keep(kind="tried", asked=[first, self.model.n], what=line[2:], better=" -> better: " in line)
         if not held:
             raise Lost("no idea helped in practice:\n" + "\n".join(self.tried))
         name = re.sub(r"[^a-z0-9]+", "-", held[0]["name"].lower()).strip("-")[:40].strip("-") or "change"
         seen = f" In practice {began['cases']:.4g} became {best['cases']:.4g}." if began else ""
-        return {"part": self.part, "name": name if name not in ("now", "again") else f"{name}-1", "says": " ".join(x["change"] for x in held),
+        name = name if name not in ("now", "again") else f"{name}-1"
+        self.model.keep(kind="offered", answer=name, part=self.part)
+        return {"part": self.part, "name": name, "says": " ".join(x["change"] for x in held),
                 "p": max(0, min(100, held[0]["chance"])) / 100, "because": f"{held[0]['cause']} Against it: {held[0]['against']}{seen}"}
 
 
@@ -313,9 +355,9 @@ def main() -> int:
     task = sys.stdin.read()
     task = json.loads(task[task.rindex("The task:\n") + len("The task:\n"):])
     until = time.time() + 60 * float((task.get("you_have") or {}).get("minutes", 30)) - 30
-    b = os.environ.get("MORPHOGEN_BENCH")
+    b, kept = os.environ.get("MORPHOGEN_BENCH"), os.environ.get("MORPHOGEN_ASKED")
     try:
-        got = Author(task, Path.cwd(), Model(json.loads(os.environ["MORPHOGEN_MODEL"]), until), json.loads(Path(b).read_text()) if b else None).work()
+        got = Author(task, Path.cwd(), Model(json.loads(os.environ["MORPHOGEN_MODEL"]), until, Path(kept) if kept else None), json.loads(Path(b).read_text()) if b else None).work()
     except Lost as e:
         print(e, file=sys.stderr)
         return 1

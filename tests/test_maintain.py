@@ -472,6 +472,7 @@ class Maintaining(Base):
                 return real(cmd, cwd, timeout, what, **kw)
             seen.update(cmd=cmd, env=kw["env"], task=json.loads(kw["input"].split("The task:\n")[1]), minutes=timeout / 60)
             (Path(cwd) / "words.md").write_text("short\n")
+            Path(kw["env"]["MORPHOGEN_ASKED"]).write_text('{"kind": "asked"}\n')
             return says()
         with mock.patch.object(maintain, "_run", run), mock.patch.dict(os.environ, {"K": "secret", "OTHER": "x"}):
             self.assertIn("a change held", self.step(**self.BOX, **self.MODEL, ideas=1))
@@ -481,6 +482,8 @@ class Maintaining(Base):
         self.assertEqual(seen["task"]["measured"], {"reader": {"measure": "s", "better": "lower"}})
         s = yaml.safe_load(self.there(f"questions/{NAME}.yaml"))["spec"]
         self.assertEqual(s["answers"][0]["by"], "small")
+        asked = [json.loads(x) for x in (self.t / f"own/asked/{NAME}.jsonl").read_text().splitlines()]
+        self.assertEqual([(x["trial"], x["result"]) for x in asked[1:]], [(NAME, "holds"), (f"{NAME}-again", "holds")])
         self.assertNotIn("secret", json.dumps(self.prs()) + (self.t / "own/state.json").read_text())
 
     def test_a_small_model_and_trials_elsewhere(self):

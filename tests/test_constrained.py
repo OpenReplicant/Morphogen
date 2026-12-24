@@ -94,8 +94,10 @@ class Way(unittest.TestCase):
         self.server.said = list(said)
         task = {"question": "How can it be faster?", "parts": {"slow": ["slow.py"]}, "measured": {"slow": {"measure": "seconds", "better": "lower"}},
                 **({"practice": {"slow": "measure"}} if practice else {}), **task}
+        self.kept = self.t / "asked.jsonl"
+        self.kept.unlink(missing_ok=True)
         model = co.Model({"url": f"http://127.0.0.1:{self.server.server_port}/v1", "model": "small", "key": "K", "request": {"reasoning_effort": "low"}},
-                         time.time() + 60)
+                         time.time() + 60, self.kept)
         with mock.patch.object(bench, "run", side_effect=lambda c, cmd, t: practice((self.t / "slow.py").read_text())), redirect_stderr(io.StringIO()):
             return co.Author(task, self.t, model, {"a": 1} if practice else None).work()
 
@@ -131,6 +133,20 @@ class Way(unittest.TestCase):
         last = self.server.asked[8][0]["messages"][1]["content"]
         for said in ("longer -> not better: 9 became 12", "none -> it failed: Traceback: broken", "half -> better: 9 became 5"):
             self.assertIn(said, last)
+
+    def test_what_was_asked_is_kept_with_what_came_of_it(self):
+        self.put(["*.py"])
+        self.work({"file": "none.py"}, {"file": "slow.py"}, IDEA, block("wait = 9", "wait = 12"), {"file": "slow.py"}, {**IDEA, "change": "half"},
+                  block("wait = 9", "wait = 4"), 500, practice=lambda t: '{"cases": {"a": %s}}' % t.split()[2])
+        got = [json.loads(x) for x in self.kept.read_text().splitlines()]
+        asked = [x for x in got if x["kind"] == "asked"]
+        self.assertEqual([(x["n"], x["step"], x["used"]) for x in asked],
+                         [(1, "file", False), (2, "file", True), (3, "idea", True), (4, "edit", True), (5, "file", True), (6, "idea", True), (7, "edit", True), (8, "file", False)])
+        self.assertEqual((asked[0]["options"], json.loads(asked[1]["said"])), (["other.py", "slow.py"], {"file": "slow.py"}))
+        self.assertIn("How can it be faster?", asked[0]["system"])
+        self.assertEqual([(x["asked"], x["better"]) for x in got if x["kind"] == "tried"], [([1, 4], False), ([5, 7], True)])
+        self.assertEqual(got[-1]["answer"], "less-waiting")
+        self.assertNotIn("secret", self.kept.read_text())
 
     def test_what_must_not_get_worse(self):
         def practice(text):

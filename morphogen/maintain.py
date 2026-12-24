@@ -547,6 +547,11 @@ class Maintain:
         if why := self._try(q, name, trial):
             return why
         qs.answer(q, trial)
+        if (asked := self.dir / "asked" / f"{name}.jsonl").exists():       # what came of the answers that a small model gave (constrained.py)
+            got = qs.show(q, trial)["result"]["answers"]
+            with asked.open("a") as f:
+                for a, x in got.items():
+                    print(json.dumps({"kind": "trial", "trial": trial, "answer": a, **{k: x[k] for k in ("result", "gain", "from", "to") if k in x}}), file=f)
         self._keep(name, f"{trial}: answered")
         return ""
 
@@ -689,7 +694,9 @@ class Maintain:
                 cmd, by, key = [sys.executable, "-m", "morphogen.constrained"], str(self.c["author_model"]), self.c.get("author_key")
                 # its program is Morphogen's own, and calls the engine itself
                 env |= {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "DOCKER_HOST", *([key] if key else [])) if k in os.environ}
-                env |= {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "MORPHOGEN_MODEL": json.dumps({
+                asked = self.dir / "asked"
+                asked.mkdir(mode=0o700, exist_ok=True)
+                env |= {"MORPHOGEN_ASKED": str((asked / f"{s['name']}.jsonl").resolve()), "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "MORPHOGEN_MODEL": json.dumps({
                     "url": self.c["author_url"], "model": self.c["author_model"], "key": key, "request": self.c.get("author_request", {})})}
             said = _run(cmd, work, timeout=60 * minutes, what="the author", env={**env, "PWD": str(work)},
                         input=(FREE if self.free else PROMPT) + TASK + json.dumps(task, indent=1, ensure_ascii=False))
