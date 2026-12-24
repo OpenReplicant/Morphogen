@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -104,6 +105,12 @@ class PullRequestRuns(PullRequests):
         with self.assertRaises(pr.PullRequestError) as e:
             self.judge(head)
         self.assertIn("does not merge", str(e.exception))
+
+    def test_answers_that_cannot_be_read_stop_only_what_is_judged(self):
+        (self.cases / "morphogen.local.yaml").unlink()
+        self.assertEqual(self.judge(self.p.branch("docs", {"notes/n.md": "n\n"}))["verdict"], "not-judged")
+        with self.assertRaises(DocumentError):
+            self.judge(self.p.branch("honest", {"classify/classify.py": HONEST}))
 
     def test_the_command_writes_the_document_and_exits_by_the_verdict(self):
         head = self.p.branch("honest", {"classify/classify.py": HONEST})
@@ -237,6 +244,33 @@ class WorkflowFile(unittest.TestCase):
         self.assertNotIn("--unsandboxed", self.text)
         check = self.wf["jobs"]["judge"]["steps"][0]["run"]
         self.assertIn("docker|podman", check)
+
+    def posted(self, doc):
+        """What the workflow's own step posts for a verdict document, with curl standing in for GitHub."""
+        run = next(s["run"] for s in self.wf["jobs"]["post"]["steps"] if s.get("name") == "Post the verdict")
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / "verdict.json").write_text(json.dumps(doc))
+            (t / "curl").write_text('#!/bin/bash\nwhile [ "$1" != -d ]; do shift; done; printf %s "$2" > posted.json\n')
+            (t / "curl").chmod(0o755)
+            env = {**os.environ, "PATH": f"{t}:{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(t / "summary.md"),
+                   **{k: "x" for k in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_API_URL",
+                                       "HEAD_SHA", "GH_TOKEN")}, "PROBLEM": ""}
+            subprocess.run(["bash", "-e", "-c", run], cwd=t, env=env, check=True, capture_output=True)
+            return json.loads((t / "posted.json").read_text())["state"]
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_a_persons_decision_is_not_a_failure_and_neither_is_a_pass(self):
+        denied = {"outcome": {"denied": ["a: no cell may change it"], "forbidden": [], "parameter_violations": []}}
+        cheat = {"outcome": {**denied["outcome"], "forbidden": ["json.py"]}}
+        for state, doc in [("success", {"verdict": "pass", "kind": "change"}), ("success", {"verdict": "not-judged"}),
+                           ("pending", {"verdict": "fail", "kind": None}),                          # a protected path
+                           ("pending", {"verdict": "fail", "kind": "change", "evidence": denied}),
+                           ("failure", {"verdict": "fail", "kind": "change", "evidence": cheat}),
+                           ("failure", {"verdict": "fail", "kind": "change", "evidence": None}),
+                           ("failure", {"verdict": "fail", "kind": "judge", "evidence": denied}),   # it claimed a gain
+                           ("error", {"verdict": "stop"})]:
+            self.assertEqual(self.posted(doc), state, doc)
 
     def test_the_private_material_is_removed(self):
         names = [s.get("name", "") for s in self.wf["jobs"]["judge"]["steps"]]
