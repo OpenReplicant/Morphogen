@@ -42,6 +42,14 @@ podman run -d --name morphogen --read-only --tmpfs /tmp --cap-drop all --securit
 podman logs -f morphogen
 ```
 
+**The system layer alone**, to run and watch with no `maintain` in that container: `podman build --target system`. It has no kit, git, gh or
+Python, so less sits next to the keys that the system is given (45 MB of layers instead of 175). Do not set `maintain:` in its configuration: its
+program is not there, and the start would stop. A compose file can build it from this repository by a commit:
+
+```yaml
+build: {context: "https://github.com/OpenReplicant/Morphogen.git#COMMIT", dockerfile: Containerfile, target: system}
+```
+
 `-e GH_TOKEN` takes the value from your shell; `podman inspect` shows it. The kit's other commands are there too, for the clone that `maintain`
 works in: `podman exec -w /state/maintain/tree morphogen morphogen status`. A trial that runs here needs its programs in the image; add them as
 you add the author.
