@@ -442,6 +442,33 @@ class Maintaining(Base):
         self.assertRegex(self.step(), "zz-.*a change held")
         self.assertEqual(len(self.lines("asked")), 4)
 
+    def test_what_a_person_asks_does_not_wait_for_the_day(self):
+        self.put({"t.sh": TRIAL.replace("n=5", "n=20")})
+        self.commit()
+        self.assertIn(f"{NAME}: answered", self.step(ideas=1))
+        self.close()
+        self.step(ideas=1)
+
+        def asks(text):
+            name = qs.ask_person(qs.Questions(self.root), text)
+            self.commit()
+            return name
+        one = asks("Can it be shorter?")
+        self.author("echo short > words.md")
+        self.assertIn(f"{one}: answered", self.step(ideas=1))               # on the same day
+        self.close()
+        self.author("true")
+        two = asks("And shorter still?")
+        self.assertIn(f"{two}: no change to try", self.step(ideas=1))
+        self.assertIn(f"{two}: waits for answers: the author is asked again in 1.0 h, after 1 try", self.step(ideas=1))     # its own try gave nothing
+        three, n = asks("Or longer?"), len(self.lines("asked"))
+        self.step(ideas=1)
+        self.assertEqual(len(self.lines("asked")), n + 1)                   # which does not hold up another
+        self.assertEqual(self.maintain()._state()["empty"], {two: 1, three: 1})
+        self.item(began="2026-12-25T01:00:00Z")
+        self.step(ideas=1)
+        self.assertEqual(len(self.lines("asked")), n + 1)                   # but a missed goal waits
+
     def test_a_trial_that_does_not_work_costs_no_ideas(self):
         self.put({"t.sh": "echo cannot open the file >&2; exit 3\n"})
         self.commit()

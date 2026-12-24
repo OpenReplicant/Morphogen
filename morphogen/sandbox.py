@@ -11,11 +11,11 @@ What a command finds there: the committed files, read-only, in the folder it sta
 one patch it was given; the same files with that patch put in, in the folder that MORPHOGEN_WITH names; an empty /tmp to write to; and no
 variable of the operator's. MORPHOGEN_SANDBOX says which engine it is. Its time is the trial's `timeout_s`.
 
-It is root there, with the rights to become another user and to end what that one runs, and none else of root's. So the trial's script can run
+It is root there, with the rights to give files to another user, to become one and to end what that one runs, and none else of root's. So the trial's script can run
 the change as somebody who cannot read the files the script was given, nor write the script's answer for it (`questions/trials/PART.py`, as
 `morphogen init` writes it, does). A script that does not leaves the change free to do both: docs/start.md says what a trial has to do.
 
-A container shares the machine's kernel: this is no wall against a hole in that. `runner.py` is the judge's own, and stays as it is: it has no limit on
+A container shares the machine's kernel: this is no wall against a hole in that. `runner.py` is the judge's own, and not used for this: it has no limit on
 processes, and what it starts goes on when its time is over.
 """
 
@@ -51,15 +51,18 @@ class SandboxError(RuntimeError):
 def misplaced(engine: str) -> str:
     """Why Podman must not even be called here, or "". It keeps its images in HOME, and what is mounted in XDG_RUNTIME_DIR. With another HOME and the
     same runtime folder it opens a second store, and both write one mountpoints.json. On 2026-12-24 a test that set HOME did that (4.9.3), and at that
-    second Podman lost the file systems of all the containers that the user had running."""
+    second Podman lost the file systems of all the containers that the user had running. So both are the user's own, or neither."""
     uid = os.getuid()
     if engine != "podman" or not uid:
         return ""
     own, home = pwd.getpwuid(uid).pw_dir, os.environ.get("HOME", "")
-    if os.path.realpath(home) == os.path.realpath(own) or os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{uid}").rstrip("/") != f"/run/user/{uid}":
+    runs = f"/run/user/{uid}"
+    data = os.path.realpath(os.environ.get("XDG_DATA_HOME") or own)         # it may be set for good, but not to a folder that is there for a while
+    mine = os.path.realpath(home) == os.path.realpath(own) and not data.startswith(os.path.realpath(tempfile.gettempdir()) + "/")
+    if not os.path.isdir(runs) or mine == (os.environ.get("XDG_RUNTIME_DIR", runs).rstrip("/") == runs):
         return ""
-    return (f"HOME is {home or 'not set'} and not {own}, and XDG_RUNTIME_DIR is this user's own: Podman would disturb the containers that this user "
-            "has running. Set HOME right, or give it an XDG_RUNTIME_DIR of its own too")
+    return (f"HOME, XDG_DATA_HOME and XDG_RUNTIME_DIR have to be this user's own ({own}, {runs}), or all others: as they are, Podman would disturb the "
+            "containers that this user has running")
 
 
 def available(engine: str) -> bool:
@@ -178,7 +181,7 @@ class Box:
         args = [s.engine, "run", "--rm", "--name", name, "--label", s._of(self.root), "--pull", "never", "--log-driver", "none",
                 "--network", s.network, "--memory", s.memory, "--memory-swap", s.memory, "--pids-limit", str(s.processes),
                 "--read-only", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777", "--security-opt", "no-new-privileges", "--user", "0:0", "--cap-drop", "all"]
-        for cap in ("SETUID", "SETGID", "KILL", "DAC_OVERRIDE"):        # the last to read the operator's files, where root is not the operator (Docker)
+        for cap in ("CHOWN", "SETUID", "SETGID", "KILL", "DAC_OVERRIDE"):        # the last to read the operator's files, where root is not the operator (Docker)
             args += ["--cap-add", cap]
         if s.engine == "podman":        # it would pass on the operator's proxy, with its password; and it ends by itself if this program is killed
             args += ["--http-proxy=false", "--image-volume", "ignore", "--timeout", str(int(timeout) + 60)]

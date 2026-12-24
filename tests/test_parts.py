@@ -127,7 +127,7 @@ class Demos(Base):
         author = self.t / "bin/author"
         author.write_text(AUTHOR.replace("$SEEN", str(self.seen)))
         author.chmod(0o755)
-        (d / "morphogen.local.yaml").write_text("maintain: {author: author, ideas: 1, hide: [months]}\n")
+        (d / "morphogen.local.yaml").write_text("maintain: {author: author, ideas: 1, hide: [months], sandbox: podman, sandbox_image: x}\n")
         self.sh("printf 'morphogen.local.yaml\\n.morphogen/\\n' > .gitignore && gh repo create && morphogen ask 'How can more payments find their invoice?'"
                 " && git add . && git commit -q -m x && git push -q origin main", d)
         self.assertIn("carries the questions on", self.json("morphogen status", d)["next"])

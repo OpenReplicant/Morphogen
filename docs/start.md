@@ -77,8 +77,8 @@ Run `morphogen init` in the top folder of its repository, in the same way. What 
   `{"cases": {"a": 0.8, ...}, "keeps": {"a": 1, ...}}`. The script that `init` writes is one to begin with; any language will do.
 - **Only what is committed counts.** The trial runs in a fresh copy: a virtual environment or data that git does not hold is not there.
 - **The image has to hold what the trial needs**: `python3` for the script that `init` writes, and whatever runs your program. Name yours as
-  `sandbox_image` in `morphogen.local.yaml`, pinned (`NAME@sha256:...`); one that you built here is found by its name. The program finds its files
-  read-only and may write to `/tmp`.
+  `sandbox_image` in `morphogen.local.yaml`, pinned (`NAME@sha256:...`); one that you built here is found by its name. The program runs in a copy
+  that it may write to, beside `/tmp`. One that has to be built first is built by `BUILD` in the script.
 - **`morphogen init` again**, with nothing after it, says what is still missing. It never overwrites a file.
 - `catalog-info.yaml` was there already? `init` leaves it, and prints what to add.
 
@@ -101,9 +101,9 @@ Each command of a trial has a container of its own, so a change cannot touch how
 measurement**, since it runs beside the script that measures it. Each of these was tried:
 
 - *Write the script's answer for it*, or read what the script was given, such as the right answers. The script that `init` writes prevents both: it
-  runs the program as another user (`NOBODY`), and only the copies it makes can be read by that one. A script of yours has to do the same: in the
-  sandbox it is root, and may start a program as user 65534. Keep right answers out of the copies: they are complete, so take the answers out of
-  them, or compare with what the program says without the change, as the sample does.
+  runs each of its two copies as a user of its own, who can read nothing else. A script of yours has to do the same: in the sandbox it is root, and may
+  give a copy to user 65534 and start the program as that one. Take right answers out of the copy (`demos/intake/payments` does), or compare with what
+  the program says without the change, as the sample does.
 - *Work ahead*: answer all cases in the background while the first is measured. Nothing here prevents that. Give the program a copy that holds only the
   case at hand, or measure the whole and not each case.
 - *Know the answers by heart*, when they are in the repository. `hide` keeps the cases from the author, which is what prevents that.

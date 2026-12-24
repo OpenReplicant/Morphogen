@@ -3,6 +3,7 @@ MORPHOGEN_TEST_SANDBOX names one (podman or docker), as in the judge's tests; th
 
 import json
 import os
+import pwd
 import signal
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ from unittest import mock
 
 import yaml
 
-from morphogen import questions as qs, sandbox, start
+from morphogen import questions as qs, runner, sandbox, start
 
 ENGINE = os.environ.get("MORPHOGEN_TEST_SANDBOX", "none")
 CHANGED = "--- a/tool.sh\n+++ b/tool.sh\n@@ -1 +1 @@\n-echo old\n+echo new\n"
@@ -136,6 +137,25 @@ class Misplaced(unittest.TestCase):
                 self.assertFalse(Path(t, "called").exists())
                 os.environ["XDG_RUNTIME_DIR"] = t
                 self.assertEqual(place.ready(), "id")
+                os.environ["HOME"] = pwd.getpwuid(os.getuid()).pw_dir           # the user's own store beside another runtime folder
+                self.assertFalse(sandbox.available("podman"))
+                os.environ["XDG_RUNTIME_DIR"] = mine
+                self.assertEqual(sandbox.misplaced("podman"), "")
+                os.environ["XDG_DATA_HOME"] = f"{t}/data"
+                self.assertIn("have to be this user's own", sandbox.misplaced("podman"))
+
+    def test_a_command_that_calls_podman_itself_has_the_users_folders_or_none_of_them(self):
+        """A trial without a sandbox has them as they are; a private run of the judge's runner, which has another HOME, has none."""
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "podman").write_text('#!/bin/sh\necho "$HOME,$XDG_RUNTIME_DIR,$XDG_DATA_HOME,$XDG_CONFIG_HOME,$(stat -c %a "$XDG_RUNTIME_DIR")" >&2; exit 1\n')
+            Path(t, "podman").chmod(0o755)
+            mine = {"HOME": "/home/u", "XDG_RUNTIME_DIR": t, "XDG_DATA_HOME": "/home/u/data", "XDG_CONFIG_HOME": "/home/u/conf"}
+            with mock.patch.dict(os.environ, {**mine, "PATH": f"{t}:{os.environ['PATH']}"}):
+                self.assertEqual(qs._once("podman run x", Path(t), 30)["said"], f"/home/u,{t},/home/u/data,/home/u/conf,700")
+                home, runs, *rest = runner.run("podman run x", Path(t), {"sandbox": "none"}, private=True).err.strip().split(",")
+        self.assertEqual(rest, ["", "", "700"])
+        self.assertEqual((Path(home).parent, Path(home).name, Path(runs).name), (Path(runs).parent, "home", "run"))
+        self.assertTrue(Path(home).parent.name.startswith("morphogen-run-"))
 
 
 @unittest.skipUnless(ENGINE in ("podman", "docker"), "needs a container engine (MORPHOGEN_TEST_SANDBOX=podman)")
@@ -266,7 +286,7 @@ sys.exit(3)
         self.assertIn("exit 3", got["said"])
         self.assertNotIn("DID", got["said"])
         # and without the other user it does: so the test tries something
-        self.put({"questions/trials/tool.py": said.replace(", **NOBODY)", ")")})
+        self.put({"questions/trials/tool.py": said.replace("if owner != os.getuid() else", "if False else")})
         got = self.do("python3 questions/trials/tool.py x.patch", change="x.patch")
         self.assertIn("DID given", json.dumps(got) + got.get("said", ""))
 

@@ -16,7 +16,8 @@ operator's settings, in morphogen.local.yaml, which no commit can change:
       hide: [cases]              # files and folders the author is not given, beside earlier runs; needed with an author, [] for none
       author_env: [MY_KEY]       # variables that its command needs, beside HOME, PATH and the like
       ideas: 2                   # changes for a question
-      author_every_h: 24         # not asked again sooner; after a try that gave nothing sooner, an hour at first
+      author_every_h: 24         # for a missed goal it is not asked again sooner; after a try that gave nothing sooner, an hour at first. A question
+                                 # that a person asked goes ahead at once, and waits only after a try of its own that gave nothing
       trials: sh trials/away.sh  # where trials run, a command: `run NAME`, `status NAME` (none, running, done or failed), `get NAME`,
                                  # which puts the run into questions/runs/NAME/. Left out: here, one after the other
       sandbox: podman            # what a trial runs in here, or docker, or none; needed without `trials`
@@ -526,7 +527,9 @@ class Maintain:
                 raise Waits("waits for answers: no author is named in morphogen.local.yaml")
             every = float(self.c.get("author_every_h", 24))
             failed = state.get("failed", {"n": 0, "at": 0})
-            wait = max(self._left(state.get("author_at", 0), every), self._left(failed["at"], min(every, 2.0 ** min(failed["n"] - 1, 9))) if failed["n"] else 0)
+            raised = s["asked"]["because"].startswith("kpi.breach since ")          # by a missed goal, and not by a person
+            wait = self._left(failed["at"], min(every, 2.0 ** min(failed["n"] - 1, 9))) if failed["n"] and (raised or name in state.get("empty", {})) else 0
+            wait = max(wait, self._left(state.get("author_at", 0), every)) if raised else wait
             if wait > 0:
                 raise Waits(f"waits for answers: the author is asked again in {wait:.1f} h, " + (
                     f"after {failed['n']} tr{'y' if failed['n'] == 1 else 'ies'} that gave nothing" if failed["n"] else "at most once in `author_every_h`"))
@@ -547,7 +550,7 @@ class Maintain:
                         raise qs.QuestionError(f"{a['part']} is not one of the parts it was given")
                     qs._patched(q, Project.load(q.root), a["part"], a["patch"])
                     got.append(a)
-                    self._state(ideas={"question": name, "got": got}, author_at=time.time(), failed=None)
+                    self._state(ideas={"question": name, "got": got}, failed=None, **({"author_at": time.time()} if raised else {}))
                 except (MaintainError, qs.QuestionError, ProjectError, KeyError, TypeError, ValueError) as e:
                     why = str(e) or type(e).__name__
         if got:

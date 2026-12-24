@@ -63,11 +63,12 @@ The last line it prints is JSON, a number for each case, always for the same cas
     {{"cases": {{"a": 0.8, "b": 1.1}}, "keeps": {{"a": 1, "b": 1}}}}
 
 This one takes the seconds of a command, and "keeps" is 1 where the output is the same as without the change. Measure what you like instead,
-such as right answers: only that last line counts, and any language will do.
+such as right answers: only that last line counts, and any language will do. All that RUN starts is in the seconds: a program that has to be built first
+is built by BUILD, and the start of a container can be most of the time.
 
 In the sandbox (`sandbox` in morphogen.local.yaml) it is given the committed files and no .git, and MORPHOGEN_WITH names the folder where the change
-is put in already. There it runs the program as a user who can neither read what this script was given, beside the copies it makes, nor write its
-answer; it may write to /tmp. With `sandbox: none` the changed code runs on this machine, with your rights.
+is put in already. There each of the two copies is run by a user of its own, who can write to that copy and to /tmp, but not read the other one or what
+this script was given, nor write its answer. With `sandbox: none` the changed code runs on this machine, with your rights.
 """
 
 import json
@@ -82,26 +83,37 @@ import time
 
 RUN = {run}          # the command for one case; {{case}} is the case's file
 CASES = {cases}      # the case files, five at least; "" when the command needs none
-SANDBOX = "MORPHOGEN_SANDBOX" in os.environ
-NOBODY = {{"user": 65534, "group": 65534, "extra_groups": []}} if SANDBOX and os.getuid() == 0 else {{}}
+BUILD = ""          # a command to run first in each of the two folders, such as "make"; it is not timed
 
 
-def copy(patch=None):
-    """What is committed, in a folder of its own: what git does not hold is not there."""
+def copy(user, patch=None):
+    """What is committed, in a folder of its own: what git does not hold is not there. In the sandbox it is given to `user`."""
     folder = tempfile.TemporaryDirectory()
-    if SANDBOX:
+    if "MORPHOGEN_SANDBOX" in os.environ:
         shutil.copytree(os.environ["MORPHOGEN_WITH"] if patch else ".", folder.name, symlinks=True, dirs_exist_ok=True)
-        os.chmod(folder.name, 0o755)
-        return folder
-    subprocess.run(["git", "clone", "-q", "--shared", ".", folder.name], check=True)
-    if patch:
-        subprocess.run(["git", "apply", str(pathlib.Path(patch).resolve())], cwd=folder.name, check=True)
+        if os.getuid() == 0:
+            subprocess.run(["chown", "-R", f"{{user}}:{{user}}", folder.name], check=True)
+    else:
+        subprocess.run(["git", "clone", "-q", "--shared", ".", folder.name], check=True)
+        if patch:
+            subprocess.run(["git", "apply", str(pathlib.Path(patch).resolve())], cwd=folder.name, check=True)
+    if BUILD:
+        r = shell(BUILD, folder.name)
+        if r.returncode:
+            sys.exit(f"{{BUILD}}: exit {{r.returncode}}: {{(r.stdout + r.stderr).decode(errors='replace')[-300:]}}")
     return folder
+
+
+def shell(command, folder):
+    """Runs a command in the folder, as the user that the folder belongs to."""
+    owner = os.stat(folder).st_uid
+    other = {{"user": owner, "group": owner, "extra_groups": []}} if owner != os.getuid() else {{}}
+    return subprocess.run(command, shell=True, cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, **other)
 
 
 def run(folder, case):
     began = time.perf_counter()
-    r = subprocess.run(RUN.replace("{{case}}", shlex.quote(case)), shell=True, cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, **NOBODY)
+    r = shell(RUN.replace("{{case}}", shlex.quote(case)), folder)
     if r.returncode:
         sys.exit(f"{{case or RUN}}: exit {{r.returncode}}: {{r.stderr.decode(errors='replace')[-300:]}}")
     return time.perf_counter() - began, r.stdout
@@ -110,7 +122,7 @@ def run(folder, case):
 def main(what):
     if not RUN:
         sys.exit("say in questions/trials/{part}.py how one case is run (RUN, CASES)")
-    with copy() as before, copy(None if what == "now" else what) as after:
+    with copy(65533) as before, copy(65534, None if what == "now" else what) as after:
         cases = sorted(str(f.relative_to(before)) for f in pathlib.Path(before).glob(CASES)) if CASES else [""]
         if not cases:
             sys.exit(f"no committed file matches {{CASES}}")
@@ -133,7 +145,7 @@ maintain:
   # repository. Or a command of yours. Left out: nobody is asked.
   author: claude
   ideas: 2             # changes to try for a question
-  author_every_h: 24   # it is not asked again sooner; 0: at each step
+  author_every_h: 24   # for a goal that is missed it is not asked again sooner (0: at each step); a question of yours does not wait
   # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
   hide: {hide}
@@ -182,11 +194,11 @@ def init(root: Path, change: str | None = None, run: str | None = None, cases: s
         if not files:
             raise StartError(f"{change}: no file that git holds; commit it first" if (root / entry["path"]).exists() else
                              f"{change}: no such file here (from {root})")
-        part = _slug(part or PurePosixPath(entry["path"].rstrip("/*")).stem) or "part"
+        part = _slug(part or PurePosixPath(entry["path"].rstrip("/*")).stem) or _slug(root.resolve().name) or "part"
         found = _git(root, "ls-files", "--", f":(glob){cases}").splitlines() if cases else []
         if cases and not found:
             raise StartError(f"--cases {cases}: git holds no such file")
-        if cases and "{case}" not in (run or ""):
+        if cases and run and "{case}" not in run:
             raise StartError("--run says where the case goes: --run 'my-command {case}'")
         if run and "{case}" in run and not cases:
             raise StartError("--run has a {case}: say which files are the cases, as in --cases 'cases/*.txt'")

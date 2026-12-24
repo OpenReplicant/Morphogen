@@ -81,8 +81,8 @@ signed in, no `GH_TOKEN` is needed; what else git needs there, such as `SSH_AUTH
 Podman finds its place and its limits.
 
 **Never start Podman with another `HOME` beside your own running containers**, unless `XDG_RUNTIME_DIR` is another too: a second store in the same
-runtime folder can cost all of them their files. Morphogen calls the engine with your environment as it is, and refuses when `HOME` is not yours. With
-`sandbox: none` or `trials:` a command of yours that calls Podman itself is not checked: leave `HOME` alone in it.
+runtime folder can cost all of them their files. Morphogen calls the engine with your environment as it is, and refuses when only one of the two is yours. A
+trial of yours that calls Podman itself (`sandbox: none`, `trials:`) gets your environment unchanged too: leave `HOME` and `XDG_*` alone in it.
 
 ## Is it working?
 
