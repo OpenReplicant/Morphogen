@@ -80,6 +80,10 @@ signed in, no `GH_TOKEN` is needed; what else git needs there, such as `SSH_AUTH
 [sandbox](start.md#the-sandbox): `sandbox: podman` and a `sandbox_image`, with `"XDG_RUNTIME_DIR"` and `"DBUS_SESSION_BUS_ADDRESS"` in `env:`, by which rootless
 Podman finds its place and its limits.
 
+**Never start Podman with another `HOME` beside your own running containers**, unless `XDG_RUNTIME_DIR` is another too: a second store in the same
+runtime folder can cost all of them their files. Morphogen calls the engine with your environment as it is, and refuses when `HOME` is not yours. With
+`sandbox: none` or `trials:` a command of yours that calls Podman itself is not checked: leave `HOME` alone in it.
+
 ## Is it working?
 
 The log has a line for each step, such as `maintain: ... nothing is asked` or `... waits for your yes: URL`. A step that fails says why, and the

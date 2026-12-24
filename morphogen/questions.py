@@ -49,7 +49,7 @@ import yaml
 from .files import shipped
 from .project import Project, ProjectError, local_config
 from .research import Loader, dump_yaml
-from .sandbox import Box, Sandbox, SandboxError, named as sandbox_named
+from .sandbox import PATIENCE, Box, Sandbox, SandboxError, named as sandbox_named
 
 SCHEMA = shipped("schemas/question.v1.json")
 NAME = re.compile(r"^[a-z0-9]+([-_.][a-z0-9]+)*$")
@@ -60,7 +60,6 @@ DRAWS = 4000
 MANY = 30                                  # with as many pairs, what is lost is judged by the end of its interval, not by its mean
 LOG = 2000                                 # characters of what a command that fails wrote, told to whoever runs it, and never kept
 MOST = 4 << 20                             # bytes of what a command writes, the last ones, that are looked at
-START = 300                                # seconds that a container may take to be there
 T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)      # Student's t for 95 %, by degrees of freedom from 1
 
 
@@ -459,7 +458,7 @@ def _wrote(p: subprocess.Popen, timeout: float, boxed: bool) -> tuple[float, lis
     fills no memory here. A container says a first word when it is there; until then its time does not run, since an engine that is busy with
     something else can let it wait for longer than the command takes."""
     began = time.monotonic()
-    end, got = began + (START if boxed else timeout), {p.stdout: bytearray(), p.stderr: bytearray()}
+    end, got = began + (PATIENCE if boxed else timeout), {p.stdout: bytearray(), p.stderr: bytearray()}
     with selectors.DefaultSelector() as sel:
         for f in got:
             sel.register(f, selectors.EVENT_READ)
@@ -467,7 +466,7 @@ def _wrote(p: subprocess.Popen, timeout: float, boxed: bool) -> tuple[float, lis
             left = end - time.monotonic()
             if left <= 0:
                 if boxed:
-                    raise SandboxError(f"sandbox: no container was there after {START} s")
+                    raise SandboxError(f"sandbox: no container was there after {PATIENCE} s")
                 raise subprocess.TimeoutExpired(p.args, timeout)
             for key, _ in sel.select(left):
                 if not (more := os.read(key.fd, 65536)):
@@ -481,6 +480,20 @@ def _wrote(p: subprocess.Popen, timeout: float, boxed: bool) -> tuple[float, lis
     return began, [b.decode(errors="replace") for b in got.values()]
 
 
+def _stop(p: subprocess.Popen, box: Box, name: str) -> None:
+    """Ends the container, on which the engine's own program ends by itself: that one is not killed in the middle of its books, unless it does not end."""
+    box.sandbox.end(name)
+    for sign in (None, signal.SIGTERM, signal.SIGKILL):
+        if sign:
+            os.killpg(p.pid, sign)
+        try:
+            p.communicate(timeout=20)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    box.sandbox.end(name)       # it may have come only now
+
+
 def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, change: str | None) -> dict:
     name, args = box.command(cmd, timeout, change) if box else ("", ["sh", "-c", cmd])
     p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
@@ -488,10 +501,11 @@ def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, c
         try:
             t0, (out, err) = _wrote(p, timeout, bool(box))
         except BaseException as e:
-            os.killpg(p.pid, signal.SIGKILL)
-            p.wait()
-            if box:         # the engine's program is ended, and what it started is not its child
-                box.sandbox.end(name)
+            if box:
+                _stop(p, box, name)
+            else:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
             if not isinstance(e, subprocess.TimeoutExpired):
                 raise
             return {"seconds": timeout, "failed": f"no end in {timeout} s"}

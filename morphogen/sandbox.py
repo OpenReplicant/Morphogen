@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import pwd
 import re
 import secrets
 import shutil
@@ -33,17 +34,36 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from .runner import ENGINES
+from .runner import ENGINES, available as answers
 
 SETTINGS = ("sandbox", "sandbox_image", "sandbox_network", "sandbox_memory", "sandbox_processes")
 PREFIX = "morphogen-trial-"         # of the containers' names
 LABEL = "morphogen.trial"
+PATIENCE = 300                      # seconds for a call of the engine: while it builds or fetches something else, every other call waits
 UNSAID = ("maintain: say in `sandbox` where a trial runs, since it runs a change before you have seen it: `podman` or `docker`, with a `sandbox_image` "
           "that has what the trial needs, or `none`, with all your rights on this machine")
 
 
 class SandboxError(RuntimeError):
     """The sandbox itself does not work, which says nothing about what was to run in it."""
+
+
+def misplaced(engine: str) -> str:
+    """Why Podman must not even be called here, or "". It keeps its images in HOME, and what is mounted in XDG_RUNTIME_DIR. With another HOME and the
+    same runtime folder it opens a second store, and both write one mountpoints.json. On 2026-12-24 a test that set HOME did that (4.9.3), and at that
+    second Podman lost the file systems of all the containers that the user had running."""
+    uid = os.getuid()
+    if engine != "podman" or not uid:
+        return ""
+    own, home = pwd.getpwuid(uid).pw_dir, os.environ.get("HOME", "")
+    if os.path.realpath(home) == os.path.realpath(own) or os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{uid}").rstrip("/") != f"/run/user/{uid}":
+        return ""
+    return (f"HOME is {home or 'not set'} and not {own}, and XDG_RUNTIME_DIR is this user's own: Podman would disturb the containers that this user "
+            "has running. Set HOME right, or give it an XDG_RUNTIME_DIR of its own too")
+
+
+def available(engine: str) -> bool:
+    return not misplaced(engine) and answers(engine)
 
 
 @dataclass(frozen=True)
@@ -54,7 +74,7 @@ class Sandbox:
     memory: str = "2g"
     processes: int = 256
 
-    def _call(self, *args: str, timeout: int = 60) -> subprocess.CompletedProcess:
+    def _call(self, *args: str, timeout: int = PATIENCE) -> subprocess.CompletedProcess:
         try:
             return subprocess.run([self.engine, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=timeout)
         except FileNotFoundError:
@@ -65,6 +85,8 @@ class Sandbox:
 
     def ready(self) -> str:
         """The image's id. It is fetched when it is not there, so that this is not in what a trial measures."""
+        if why := misplaced(self.engine):
+            raise SandboxError(f"sandbox: {why}")
         look = ("image", "inspect", "--format", "{{.Id}}", self.image)
         r = self._call(*look)
         if r.returncode:
@@ -168,9 +190,9 @@ class Box:
 
     def works(self) -> None:
         """Whether a container starts at all, asked when one gave an exit code that is the engine's own too."""
-        name, args = self.command("true", 60)
+        name, args = self.command("true", PATIENCE)
         try:
-            r = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=60)
+            r = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=PATIENCE)
         except (OSError, subprocess.TimeoutExpired) as e:
             self.sandbox.end(name)
             raise SandboxError(f"sandbox: no container starts: {type(e).__name__}") from None

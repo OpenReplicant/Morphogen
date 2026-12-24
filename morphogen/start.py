@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import questions as qs, runner
+from . import questions as qs, sandbox
 from .project import FILE, LOCAL, Project, _glob_re, local_config, parse_change
 
 ENGINE_DOCS = {"podman": "https://podman.io/docs/installation", "docker": "https://docs.docker.com/engine/install/"}
@@ -204,7 +204,7 @@ def init(root: Path, change: str | None = None, run: str | None = None, cases: s
         shared = {f for f, d in shared.items() if str(d) == "." or any(PurePosixPath(x).is_relative_to(d) for x in files)}
         settings = {"hide": _flow(sorted({f if f in shared else str(PurePosixPath(f).parent) for f in found}))}
         # the one that is there; without either Podman, which is then asked for: that nothing protects them is for the operator to say
-        settings |= {"engine": next((e for e in runner.ENGINES if runner.available(e)), "podman"), "image": IMAGE}
+        settings |= {"engine": next((e for e in sandbox.ENGINES if sandbox.available(e)), "podman"), "image": IMAGE}
         base = _base(root)
         extra = "" if base == "main" else f"  base: {_flow(base)}   # the branch that changes are for\n"
         if (root / LOCAL).exists() and "maintain" not in (yaml.safe_load((root / LOCAL).read_text()) or {}):
@@ -267,7 +267,9 @@ def _next(root: Path, part: str) -> list[str]:
     if not c.get("trials"):
         if not (engine := c.get("sandbox")):
             need.append(f"where a trial runs: `sandbox` under `maintain:` in {LOCAL}: podman or docker, with a sandbox_image, or none, with all your rights")
-        elif engine in runner.ENGINES and not runner.available(engine):
+        elif why := sandbox.misplaced(engine):
+            need.append(why)
+        elif engine in sandbox.ENGINES and not sandbox.available(engine):
             need.append(f"{engine}, which runs the trials apart from your machine: {ENGINE_DOCS[engine]}. Or say `sandbox: none` in {LOCAL}: a change that "
                         "you have not seen then runs with all your rights")
     project = Project.load(root)

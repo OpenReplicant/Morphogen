@@ -79,6 +79,26 @@ class Given(Base):
         self.assertFalse(box.tmp.exists())
         self.assertEqual((self.root / "tool.sh").read_text(), "echo not committed\n")
 
+    def test_the_engine_has_the_users_environment_and_the_trial_its_own(self):
+        """Only this stand-in may see a HOME that is not the user's; it is given the user's all the same, at each call."""
+        self.put({"questions/trials/t.yaml": yaml.safe_dump({"measure": "s", "better": "lower", "run": "x", "cost_hours": 1})})
+        t = self.root.parent / "bin"
+        t.mkdir()
+        (t / "podman").write_text(f"""#!/bin/sh
+echo "$1 $HOME $XDG_RUNTIME_DIR" >> {t}/calls
+case $1 in image) echo id ;; run) echo "$*" > {t}/run; echo '{{"cases": {{"a": 1}}}}' ;; esac
+""")
+        (t / "podman").chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{t}:{os.environ['PATH']}"}):
+            place = sandbox.Sandbox("podman", "x")
+            self.assertEqual(qs.try_trial(qs.Questions(self.root), "t", place)["cases"], {"a": 1.0})
+            place.sweep(self.root)
+            place.end("x")
+        calls = (t / "calls").read_text().splitlines()
+        self.assertEqual([c.split()[0] for c in calls], ["image", "run", "ps", "rm"])
+        self.assertEqual({c.split(" ", 1)[1] for c in calls}, {f"{os.environ['HOME']} {os.environ.get('XDG_RUNTIME_DIR', '')}"})
+        self.assertIn(" -e HOME=/tmp ", (t / "run").read_text())
+
     def test_a_folder_within_a_repository(self):
         self.put({"sub/tool.sh": "echo old\n", "sub/questions/trials/t.sh": "x\n", "sub/questions/changes/q/a.patch": CHANGED})
         self.commit()
@@ -99,6 +119,23 @@ class Given(Base):
             qs.run(q, "q")
         with mock.patch.object(sandbox.Sandbox, "ready", return_value="id"), self.assertRaisesRegex(qs.QuestionError, "began without a sandbox"):
             qs.run(q, "q", sandbox=place)
+
+
+class Misplaced(unittest.TestCase):
+    def test_podman_is_not_called_with_another_home_and_the_users_runtime_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "podman").write_text(f"#!/bin/sh\ntouch {t}/called\necho id\n")
+            Path(t, "podman").chmod(0o755)
+            place, mine = sandbox.Sandbox("podman", "x"), f"/run/user/{os.getuid()}"
+            with mock.patch.dict(os.environ, {"PATH": f"{t}:{os.environ['PATH']}", "HOME": t, "XDG_RUNTIME_DIR": mine}), mock.patch.object(os, "getuid", return_value=os.getuid() or 1):
+                with self.assertRaisesRegex(sandbox.SandboxError, "would disturb the containers"):
+                    place.ready()
+                self.assertFalse(sandbox.available("podman"))
+                del os.environ["XDG_RUNTIME_DIR"]
+                self.assertFalse(sandbox.available("podman"))
+                self.assertFalse(Path(t, "called").exists())
+                os.environ["XDG_RUNTIME_DIR"] = t
+                self.assertEqual(place.ready(), "id")
 
 
 @unittest.skipUnless(ENGINE in ("podman", "docker"), "needs a container engine (MORPHOGEN_TEST_SANDBOX=podman)")

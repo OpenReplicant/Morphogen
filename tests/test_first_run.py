@@ -57,7 +57,9 @@ class Base(unittest.TestCase):
             (bin / name).chmod(0o755)
         (self.t / "gitconfig").write_text("[user]\nname = a\nemail = a@localhost\n")
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "MORPHOGEN"))}, "PATH": f"{bin}:{os.environ['PATH']}",
-                    "SEEN": str(self.seen), "GIT_CONFIG_GLOBAL": str(self.t / "gitconfig"), "HOME": os.environ["HOME"] if self.real else str(self.t)}       # an engine keeps its images there
+                    "SEEN": str(self.seen), "GIT_CONFIG_GLOBAL": str(self.t / "gitconfig"), "HOME": os.environ["HOME"] if self.real else str(self.t)}
+        if not self.real:       # never the user's own beside another HOME: a Podman that is called by mistake would harm what they have running
+            self.env["XDG_RUNTIME_DIR"] = str(self.t / "run")
 
     def sh(self, script, cwd, code=0):
         r = subprocess.run(["sh", "-e", "-c", script], cwd=cwd, env=self.env, capture_output=True, text=True)
