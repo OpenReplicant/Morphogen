@@ -13,7 +13,8 @@ defmodule Morphogen.LiveMap do
     (`Morphogen.Lease`) its `"size"`, what is `"free"`, by whom it is `"held"` and how many are `"waiting"`;
   - a KPI evaluator has its pattern's `"aggregate"`, `"window_s"`, `"threshold"`, `"hold_s"` and `"cell"`, and whether it
     is in `"breach"` or `"ok"` as its `"status"`;
-  - a child of the configuration (`Morphogen.Child`) is `"up"` or `"down"`, and its processes are beside it.
+  - a child of the configuration (`Morphogen.Child`) is `"up"` or `"down"`, and its processes are beside it;
+  - the cell that runs `morphogen maintain` (`Morphogen.Maintain`) has the `"status"` of its latest step and what it `"says"`.
 
   A cell, proxy or evaluator describes itself in its process label, which is read without asking it, so one that is busy or stuck
   still shows up. A process that dies while the map is read is left out.

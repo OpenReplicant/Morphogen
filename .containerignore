@@ -1,0 +1,12 @@
+*
+!morphogen
+!schemas
+!pyproject.toml
+!uv.lock
+!LICENSE
+!NOTICE
+!system
+system/_build
+system/deps
+system/test
+**/__pycache__
