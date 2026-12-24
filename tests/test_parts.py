@@ -54,6 +54,10 @@ class Lacks(unittest.TestCase):
         [p] = r["parts"]
         self.assertEqual((p["trial"], p["goal"]["now"], p["missing"]), ("questions/trials/reader.yaml", 57.5, []))
 
+    def test_a_trial_that_leaves_its_measure_to_the_goal(self):
+        self.assertEqual(self.kinds({"run": "sh x"}, self.SAID, goal=self.GOAL, change="reader.md"), [])
+        self.assertIn("part-no-trial", self.kinds({"run": "sh x"}, self.SAID, change="reader.md"))
+
     def test_each_of_the_four(self):
         self.assertEqual(self.kinds(description=None, change="reader.md"), ["part-no-goal", "part-no-purpose", "part-no-trial"])
         self.assertEqual(self.kinds(self.TRIAL, self.SAID, goal=self.GOAL), ["part-no-change"])

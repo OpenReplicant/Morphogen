@@ -85,6 +85,7 @@ import yaml
 
 from . import files, questions as qs
 from .improve import DEFAULT_WORKER
+from .parts import goals as part_goals
 from .project import Project, ProjectError, local_config
 from .sandbox import SETTINGS as SANDBOX, SandboxError, named as sandbox_named
 
@@ -593,6 +594,11 @@ class Maintain:
             out[f.stem] = [c] if isinstance(c, str) else list(c)
         return out, why
 
+    def _goals(self, parts: dict) -> dict[str, dict]:
+        """What each part is to get better at, where the map says so."""
+        project, goals = Project.load(self.tree), part_goals(self.tree)
+        return {p: {k: v for k, v in g.items() if k != "kpi"} for p in parts if project and (g := goals.get(project.resolve(p)))}
+
     def _idea(self, s: dict, parts: dict, got: list[dict]) -> dict:
         """One change from the author, made in a copy of the system without its history, what is hidden and earlier runs."""
         cmd = shlex.split(DEFAULT_WORKER + " --restricted" if self.c["author"] == "claude" else self.c["author"])
@@ -607,7 +613,8 @@ class Maintain:
                 if x := ((e.get("result") or {}).get("answers") or {}).get(a["name"]):
                     tried.append({"question": r, "says": a["says"], "result": x["result"], **{k: x[k] for k in ("gain", "from", "to", "why") if k in x},
                                   **({"in_use": e["live"]["result"]} if "live" in e and e["result"].get("put_in") == a["name"] else {})})
-        task = {"question": s["question"], "seen": s["asked"], "parts": parts, "tried_before": tried,
+        task = {"question": s["question"], "seen": s["asked"], "parts": parts, "goals": self._goals(parts), "tried_before": tried,
+                **({"about": s["of"]} if "of" in s else {}),
                 "tried_beside_yours": [{k: a[k] for k in ("part", "name", "says")} for a in got]}
         env = {k: os.environ[k] for k in (*AUTHOR_ENV, *self.c.get("author_env", [])) if k in os.environ}
         tar = subprocess.run(["git", "archive", "HEAD"], cwd=self.tree, capture_output=True, check=True).stdout
