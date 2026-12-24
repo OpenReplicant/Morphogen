@@ -158,7 +158,33 @@ class OptionRules(_Strict):
     evaluation: dict[str, Any] | None = None
 
 
-class MorphogenSpec(CellRules, InterfaceDoc, SystemRules, OptionRules):
+class Kpi(_Strict):
+    """The rest of a pattern of the system layer's KPI file (system/lib/morphogen/kpi.ex), when the goal can be watched in use. Its threshold is the
+    goal's target. `about` is the part's name on the live map, where that is another one."""
+    select: dict[str, Any]
+    aggregate: dict[str, Any]
+    window_s: int = Field(gt=0)
+    hold_s: int = Field(ge=0)
+    late_s: int | None = Field(None, ge=0)
+    about: str | None = None
+
+
+class Goal(_Strict):
+    """What a part should reach (parts.py checks it). Without a `target` it is a question to a person; without `now` it is not measured yet."""
+    measure: str = Field(min_length=1)      # what is counted, over what, and its unit
+    better: Literal["higher", "lower"]
+    target: float | None = Field(None, allow_inf_nan=False)
+    now: float | None = Field(None, allow_inf_nan=False)
+    kpi: Kpi | None = None
+
+
+class PartRules(_Strict):
+    """What a part is to get better at. The judge does not read it: it is for whoever proposes and tries changes, and for the KPIs."""
+    goal: Goal | None = None
+    no_trial: str | None = Field(None, min_length=1)      # there is no questions/trials/PART.yaml: why, and what one would need
+
+
+class MorphogenSpec(CellRules, InterfaceDoc, SystemRules, OptionRules, PartRules):
     """Everything `spec.morphogen` may hold, flat: one entity may carry the fields of more than one."""
 
 

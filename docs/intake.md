@@ -1,5 +1,7 @@
 # Setting up the intake: a judge the author cannot reach
 
+*This is about how the judge takes in a candidate. How a spec or a system becomes a map with goals is in [from-a-spec.md](from-a-spec.md).*
+
 On one machine, an agent that writes candidates runs as the person it works for and can read whatever that
 person can: the held-out answers, `morphogen.local.yaml`, the evidence log. A container does not change that,
 because the same user starts it. So verdicts that admit a change need the judge to run as another Unix user,

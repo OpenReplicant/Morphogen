@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/OpenReplicant/Morphogen/schemas/morphogen-spec.v1.json",
   "title": "spec.morphogen (v1)",
-  "description": "Morphogen's own fields on a Backstage catalog entity, under the one key `spec.morphogen`; the project's catalog (`catalog-info.yaml` at the repository root, and the files a `Location` in it names) is where the judge reads them, from the base commit only. The cell fields are those of CellRules in morphogen/project.py. What Backstage already holds is not repeated: a cell's `in` is the entity's subcomponentOf (a Component nested in a Component) or system, `provides` and `consumes` are providesApis and consumesApis (and dependsOn), `owner` and `lifecycle` are the entity's own. Use the Option fields on a Component with spec.lifecycle: candidate (never a cell; nor is an entity with spec.type: role), the Cell fields on the entity a cell judges (an entity with no `run` is structure), the ApiTests fields on an API entity and the SystemSettings fields on the System entity (at most one System carries them). The fields are flat under `spec.morphogen`: the schema is the four definitions together, so one entity may carry the fields of more than one (a System that is also a judged cell, say), and a field none of them defines is refused.",
+  "description": "Morphogen's own fields on a Backstage catalog entity, under the one key `spec.morphogen`; the project's catalog (`catalog-info.yaml` at the repository root, and the files a `Location` in it names) is where the judge reads them, from the base commit only. The cell fields are those of CellRules in morphogen/project.py. What Backstage already holds is not repeated: a cell's `in` is the entity's subcomponentOf (a Component nested in a Component) or system, `provides` and `consumes` are providesApis and consumesApis (and dependsOn), `owner` and `lifecycle` are the entity's own. Use the Option fields on a Component with spec.lifecycle: candidate (never a cell; nor is an entity with spec.type: role), the Cell fields on the entity a cell judges (an entity with no `run` is structure), the Part fields on a part that is to get better, or on the whole, the ApiTests fields on an API entity and the SystemSettings fields on the System entity (at most one System carries them). The fields are flat under `spec.morphogen`: the schema is the five definitions together, so one entity may carry the fields of more than one (a System that is also a judged cell, say), and a field none of them defines is refused.",
   "type": "object",
   "$defs": {
     "StringOrList": {
@@ -206,6 +206,82 @@
         }
       }
     },
+    "Part": {
+      "description": "What a part is to get better at (PartRules in morphogen/project.py; morphogen/parts.py checks it). The judge does not read it.",
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "object",
+          "description": "A goal that can be measured. Its numbers are in the entity's evidence or assumptions.",
+          "required": [
+            "measure",
+            "better"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "measure": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What is counted, over what, and its unit."
+            },
+            "better": {
+              "enum": [
+                "higher",
+                "lower"
+              ]
+            },
+            "target": {
+              "type": "number",
+              "description": "What is good enough, as a person said. Without it, it is an open question."
+            },
+            "now": {
+              "type": "number",
+              "description": "What was measured, or what a person said it is. Without it: not measured yet."
+            },
+            "kpi": {
+              "type": "object",
+              "description": "How the goal is watched in use: the rest of a pattern of the system layer's KPI file (system/lib/morphogen/kpi.ex). Its threshold is the goal's target, so the target is in the unit of what is aggregated. `morphogen structure kpis` writes the file.",
+              "required": [
+                "select",
+                "aggregate",
+                "window_s",
+                "hold_s"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "select": {
+                  "type": "object"
+                },
+                "aggregate": {
+                  "type": "object"
+                },
+                "window_s": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hold_s": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "late_s": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "about": {
+                  "type": "string",
+                  "description": "The part's name on the live map, where that is another one."
+                }
+              }
+            }
+          }
+        },
+        "no_trial": {
+          "type": "string",
+          "minLength": 1,
+          "description": "There is no questions/trials/PART.yaml: why, and what one would need."
+        }
+      }
+    },
     "ApiTests": {
       "description": "On an API entity: the tests of the interface it names, run from the project root (InterfaceDoc in morphogen/project.py).",
       "type": "object",
@@ -274,6 +350,9 @@
     },
     {
       "$ref": "#/$defs/Cell"
+    },
+    {
+      "$ref": "#/$defs/Part"
     },
     {
       "$ref": "#/$defs/ApiTests"

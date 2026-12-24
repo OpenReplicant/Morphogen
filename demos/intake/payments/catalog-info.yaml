@@ -1,0 +1,59 @@
+# The map of a program that had no documents, drafted with the `map` skill. Nobody could be asked yet.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: payments
+  description: Once a month, puts the payments on the bank statement to the open invoices, and mails the office how many are left to do by hand.
+  annotations:
+    morphogen.dev/evidence: |
+      inferred | month.sh:L3-L5 | "m=$(date -d "last month" +%Y-%m)" "mail -s "payments $m: by hand" office"
+spec: {owner: group:default/office, lifecycle: production}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: matcher
+  description: Finds the invoice that a payment is for, so that nobody has to look it up, and leaves it to a person when it finds none.
+  annotations:
+    morphogen.dev/evidence: |
+      inferred | match.py:L18-L20 | "def by_number(line, invoices):" "if inv["number"] in line["text"]:"
+      inferred | match.py:L49 | "out.writerow([line["id"], "", "by hand"])"
+      measured | morphogen questions try . matcher | "9 cases, 0.7302 in the mean"
+    morphogen.dev/assumptions: |
+      months/*/posted.csv is what the office posted in the end, so the right answer: no program reads it, it has an invoice for each payment, and where the program went by the invoice's number it always agrees.
+      The goal counts right ones, not those left by hand, which is the number that the office is mailed: 8 of 189 payments went to a wrong invoice, and that mail does not show them.
+      A wrong invoice is worse than one left to a person, so the trial lets no change put more of them wrong.
+      The threshold and the words to drop in settings.json are nobody's rule, so they may change with match.py.
+    morphogen.dev/questions: |
+      1. Is posted.csv what you booked in the end, checked by a person? The goal and the trial rest on it. Until you say otherwise we take it as right.
+      2. Of about 21 payments a month, 15 go to the right invoice, 5 are left to you and 1 goes to a wrong one. How many right would be good enough to stop working on it? Until then any sure gain is offered to you.
+      3. When a payment names no number and two open invoices fit equally well (same customer, same amount), may it take the first, as now, or do you want to choose? All 8 wrong ones were between two such invoices, though some did name the number, written another way.
+spec:
+  type: library
+  lifecycle: production
+  owner: group:default/office
+  system: payments
+  providesApis: [matched]
+  morphogen:
+    goal:
+      measure: share of a month's payments put to the right invoice
+      better: higher
+      now: 0.7302
+    change: [match.py, settings.json]
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: matched
+  description: "matched.csv: a line for each payment, with its invoice, or `by hand`"
+  annotations:
+    morphogen.dev/evidence: |
+      inferred | match.py:L40 | "out.writerow(["line", "invoice", "how"])"
+      inferred | month.sh:L5 | "grep -c "by hand" "months/$m/matched.csv""
+spec:
+  type: csv
+  lifecycle: production
+  owner: group:default/office
+  system: payments
+  definition: "line,invoice,how"
+  morphogen: {external: consumes}
