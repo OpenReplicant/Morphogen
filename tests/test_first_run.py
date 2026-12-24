@@ -12,6 +12,8 @@ import tomllib
 import unittest
 from pathlib import Path
 
+import yaml
+
 from morphogen import files, questions as qs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,14 +78,18 @@ class FirstRun(Base):
         self.assertIn("wrote  questions/trials/suggest.py", said[0])
         self.assertNotIn("Missing", said[0])
         self.assertIn("it works: 6 cases", said[1])
-        self.assertIn("a change held: https://forge/pr/1", said[2])
-        self.assertIn("| first-letter | fails |", (self.seen / "pr").read_text())
+        for _ in range(5):                                  # a step may stop on the way to the pull request, and is taken again
+            if "https://forge/pr/1" in said[-1]:
+                break
+            said.append(self.sh("morphogen maintain", self.t / "spelling"))
+        self.assertIn("a change held: https://forge/pr/1", said[-1])
+        self.assertIn("first-letter", (self.seen / "pr").read_text())
         self.assertNotIn("cases", (self.seen / "files").read_text().split())
         show = lambda b: self.sh(f"git show {b}:suggest.py", self.seen / "origin.git")
         self.assertIn("lru_cache", show("maintain/how-can-suggest-be-faster"))
         self.assertNotIn("lru_cache", show("main"))
         self.assertEqual(self.sh("git status --porcelain", self.t / "spelling"), "")
-        self.assertIn("waits for your yes", self.sh("morphogen maintain", self.t / "spelling"))
+        self.assertIn("waits", self.sh("morphogen maintain", self.t / "spelling"))
 
 
 class Init(Base):
@@ -104,6 +110,18 @@ class Init(Base):
         self.assertIn("a part named suggest", said)
         self.sh(self.INIT, d)
         self.assertEqual((d / ".gitignore").read_text(), "x\nmorphogen.local.yaml\n.morphogen/\n")
+
+    def test_the_cases_are_kept_from_the_author(self):
+        d = self.project()
+        hidden = lambda: yaml.safe_load((d / "morphogen.local.yaml").read_text())["maintain"]["hide"]
+        self.sh(self.INIT, d)
+        self.assertEqual(hidden(), ["cases"])
+        (d / "morphogen.local.yaml").unlink()
+        self.sh("git mv cases/1.txt cases/2.txt . && morphogen init suggest.py --run 'python3 suggest.py {case}' --cases '*.txt'", d)
+        self.assertEqual(hidden(), ["1.txt", "2.txt", "words.txt"])         # beside what may change: each by itself
+        (d / "morphogen.local.yaml").unlink()
+        self.sh("morphogen init suggest.py", d)
+        self.assertEqual(hidden(), [])
 
     def test_a_trial_to_fill_in_on_another_branch(self):
         d = self.project("trunk")

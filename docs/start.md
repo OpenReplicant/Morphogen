@@ -17,6 +17,8 @@ git clone --depth 1 https://github.com/OpenReplicant/Morphogen morphogen-source
 cp -r morphogen-source/demos/first-run spelling
 ```
 
+If the shell does not find `morphogen` afterwards: `uv tool update-shell`, and open a new one.
+
 Make it a repository of yours:
 
 ```sh
@@ -53,25 +55,29 @@ git commit -m "A question"
 git push origin main
 ```
 
-Then let it work. The author is asked twice, and each idea is measured in five rounds; the trial itself takes under a minute here:
+Then let it work. The author is asked twice, each idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
+here:
 
 ```sh
 morphogen maintain
 ```
 
 It ends with the address of a pull request: the change, a table of what was tried with its gain, and the runs. If nothing was surely better, the pull request
-only keeps what was found. Merge it, or not; until you do, `morphogen maintain` waits. After that, ask the next question, or leave
+only keeps what was found. Merge it, or close it; until you do one of them, `morphogen maintain` waits. After that, ask the next question, or leave
 `morphogen maintain --every 30` running.
 
 ## On your own program
 
 Run `morphogen init` in the top folder of its repository, in the same way. What to know:
 
-- **At least five cases**, in a folder of their own, which is then kept from the author. With two to four, nothing can be shown to be better.
+- **At least five cases.** With two to four, nothing can be shown to be better. `init` lists them under `hide` in `morphogen.local.yaml`: what is there is
+  kept from the author, so that no change is made to fit the cases. Add whatever else would give the answers away.
 - **Another measure**, such as right answers: leave out `--run`, and write the trial. It is a command that is given `now` or a patch, and ends with
   `{"cases": {"a": 0.8, ...}, "keeps": {"a": 1, ...}}`. The script that `init` writes is one to begin with; any language will do.
 - **Only what is committed counts.** The trial runs in a fresh copy: a virtual environment or data that git does not hold is not there.
-- **The trial runs the changed code on your machine, with your rights.** The author can only edit files that the map names, but what it writes there is run.
+- **Nothing puts the trial in a sandbox.** It runs on this machine as you, with the change put in, before you have seen that change. The author can only edit
+  the files that the map names, but what it writes there is run, and can do whatever you can. If that is too much, run all of this as a user of its
+  own, or in a container.
 - **`morphogen init` again**, with nothing after it, says what is still missing. It never overwrites a file.
 - `catalog-info.yaml` was there already? `init` leaves it, and prints what to add.
 

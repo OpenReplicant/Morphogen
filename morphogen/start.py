@@ -120,7 +120,8 @@ maintain:
   author: claude
   ideas: 2             # changes to try for a question
   author_every_h: 24   # it is not asked again sooner; 0: at each step
-  # Folders that are kept from the author, so that no change is made to fit the cases.
+  # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
+  # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
   hide: {hide}
 """
 
@@ -175,9 +176,10 @@ def init(root: Path, change: str | None = None, run: str | None = None, cases: s
             part=part, measure=_flow("seconds for a case" if cases else "seconds")), root, "how a change is judged"))
         lines.append(_write(root / f"questions/trials/{part}.py", SCRIPT.format(
             part=part, run=json.dumps(run or ""), cases=json.dumps(cases or "")), root, "the trial: a number for each case"))
-        folders = {str(PurePosixPath(f).parent) for f in found}
-        hide = sorted(d for d in folders if d != "." and not any(PurePosixPath(f).is_relative_to(d) for f in files))
-        settings = {"hide": _flow(hide)}
+        # a folder of cases as a whole, unless it is the top one or holds what may change: then each case
+        shared = {f: PurePosixPath(f).parent for f in found}
+        shared = {f for f, d in shared.items() if str(d) == "." or any(PurePosixPath(x).is_relative_to(d) for x in files)}
+        settings = {"hide": _flow(sorted({f if f in shared else str(PurePosixPath(f).parent) for f in found}))}
         base = _base(root)
         extra = "" if base == "main" else f"  base: {_flow(base)}   # the branch that changes are for\n"
         if (root / LOCAL).exists() and "maintain" not in (yaml.safe_load((root / LOCAL).read_text()) or {}):
@@ -195,8 +197,6 @@ def init(root: Path, change: str | None = None, run: str | None = None, cases: s
         raise StartError("say which file it may change, how one case is run, and which files are the cases:\n"
                          "    morphogen init count.py --run 'python3 count.py {case}' --cases 'cases/*.txt'\n"
                          f"Without --run it writes a trial for you to fill in. The whole way: {DOC}")
-        if len(hide) < len(folders):
-            lines.append("note   the author can see the cases: they are not in a folder of their own")
     return "\n".join(lines + ["", *_next(root, part or trials[0])]).strip()
 
 
