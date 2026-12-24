@@ -29,15 +29,9 @@ case "$1 $2" in
 esac
 """
 CLAUDE = r"""#!/bin/sh
-cat > "$SEEN/task"; ls -A > "$SEEN/files"
-if [ -e "$SEEN/second" ]; then
-  sed 's/^typed = \(.*\)$/typed = \1[:1]/' suggest.py > new && mv new suggest.py
-  echo '{"part": "suggest", "name": "first-letter", "says": "One letter is enough", "p": 0.2, "because": "It is fast, and likely wrong."}'
-else
-  touch "$SEEN/second"
-  sed 's/^import pathlib$/import functools\nimport pathlib/; s/^def distance/@functools.lru_cache(None)\ndef distance/' suggest.py > new && mv new suggest.py
-  echo '{"part": "suggest", "name": "keep-distances", "says": "Distances are worked out again and again", "p": 0.8, "because": "It calls itself."}'
-fi
+cat > "$SEEN/task"; echo "$@" > "$SEEN/args"; ls -A > "$SEEN/files"
+sed 's/^import pathlib$/import functools\nimport pathlib/; s/^def distance/@functools.lru_cache(None)\ndef distance/' suggest.py > new && mv new suggest.py
+echo '{"part": "suggest", "name": "keep-distances", "says": "Distances are worked out again and again", "p": 0.8, "because": "It calls itself."}'
 """
 
 
@@ -89,7 +83,8 @@ class FirstRun(Base):
                 break
             said.append(self.sh("morphogen maintain", self.t / "spelling"))
         self.assertIn("a change held: https://forge/pr/1", said[-1])
-        self.assertIn("first-letter", (self.seen / "pr").read_text())
+        self.assertIn("mcp__bench__run", (self.seen / "args").read_text())      # it may run what it tries
+        self.assertIn("(2 lines more, 0 less, in 1 file)", (self.seen / "pr").read_text())
         self.assertNotIn("cases", (self.seen / "files").read_text().split())
         show = lambda b: self.sh(f"git show {b}:suggest.py", self.seen / "origin.git")
         self.assertNotIn("without a sandbox", said[-1])
