@@ -9,7 +9,7 @@ gives it a name, a place on the live map, a health and a way to be asked. Where 
 | Thing | Start, stop, health | A message and its answer | A crash, and what must survive it | Where it runs, what it reaches, who may stop it | Morphogen today, and what is missing |
 | --- | --- | --- | --- | --- | --- |
 | **A process on the BEAM** | at once; it lives or it does not. **One that is stuck looks alive** | a call, with a time limit | its supervisor starts it again in microseconds; its memory is gone, so what matters is in a file (a ledger) | this node, with all rights the node has; whoever has its name | Complete: `cell.ex:47`, `placement.ex:36`, `placement/local.ex`, `restart.ex`. Missing: a check for one that is stuck |
-| **An OS process** | a command; a signal, then a kill; a port or a file says that it is well | its input and output, or a socket | seen by its exit code. **Killed outright, the BEAM can leave it running with nobody in charge** | this machine, with its user's rights | Nothing. MuonTrap when there is one to run |
+| **An OS process** | a command; a signal, then a kill; a port or a file says that it is well | its input and output, or a socket | seen by its exit code. **Killed outright, the BEAM can leave it running with nobody in charge** | this machine, with its user's rights | `maintain.ex` for the one there is, with `priv/step.sh`: a session that ends with the BEAM. MuonTrap 2.1.0 ends grandchildren only with cgroups, which a rootless container cannot make |
 | **A container** | through the engine; its own health check, or a URL | HTTP | started again. **All its connections and what it held in memory are lost, and it needs seconds or minutes**; volumes survive | what its description lets it reach; its cell, a person | `cell/container.ex`. Missing: following its log |
 | **Another BEAM node** | not ours to start; the connection is its health | the same call as here | **"crashed" and "cannot be reached" look the same**, so two may do one job | another machine that is trusted fully: a node may do anything on another | Nothing, on purpose (`RELEASE_DISTRIBUTION=none`). Only `placement.ex` would change |
 | **A machine without the BEAM** | mostly by a person or its host's API; answers or not | SSH, or its container engine | its services start by its own systemd | another place; its owner | Nothing. Its engine's socket, forwarded by SSH, would do for containers |
@@ -58,7 +58,7 @@ While Pete has it, a request is answered at once with "taken by pete, since ..."
 - **compose, or systemd with Quadlet** (Podman 4.9): they make containers and keep those that always run. Not to be built again.
   systemd's `Conflicts=` can keep two apart, but stops the other also in the middle of an answer.
 - **Kubernetes and Nomad**: restarts that wait longer each time, and a task that says what it needs. Not their schedulers.
-- **MuonTrap 2.1.0** (smaller than erlexec 2.7.0) with the first OS process; **`:syn` 3.7.0**, with libcluster 3.6.1 to find nodes, behind `Placement` with a second machine (Horde
+- **`:syn` 3.7.0**, with libcluster 3.6.1 to find nodes, behind `Placement` with a second machine (Horde
   0.10.0 is a year old). Not FLAME 0.5.4: it starts machines for Elixir code, and our models are not Elixir.
 
 ## The order for the rest

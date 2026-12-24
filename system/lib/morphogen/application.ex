@@ -29,6 +29,8 @@ defmodule Morphogen.Application do
   `:containers` are `{name, spec}` (`Morphogen.Cell.Container`) and `:resources`, which some of them need, too
   (`Morphogen.Lease`); `:engine` is the container engine's socket (`Morphogen.Engine`) and `:door` where requests for
   them come in (`Morphogen.Door`).
+
+  `:maintain` runs `morphogen maintain` on a timer, which turns the work items into pull requests (`Morphogen.Maintain`).
   """
   use Application
 
@@ -89,8 +91,13 @@ defmodule Morphogen.Application do
     containers =
       for {name, spec} <- env(:containers), do: {name, fn -> Morphogen.Cell.Container.start(name, spec) end}
 
+    maintain =
+      if opts = Application.get_env(:morphogen, :maintain),
+        do: [{"maintain", fn -> Morphogen.Maintain.start(opts) end}],
+        else: []
+
     # a container tells the resource it needs how it is, so the resource is there first
-    Enum.reduce_while(resources ++ containers ++ cells ++ sessions ++ proxies, :ok, fn {name, start}, :ok ->
+    Enum.reduce_while(resources ++ containers ++ cells ++ sessions ++ proxies ++ maintain, :ok, fn {name, start}, :ok ->
       case start.() do
         {:ok, _} -> {:cont, :ok}
         {:error, {:already_started, _}} -> {:cont, :ok}
