@@ -41,6 +41,7 @@ class Base(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.enterContext(mock.patch.object(sandbox, "PREFIX", "mgtest-"))
+        self.enterContext(mock.patch.object(tempfile, "tempdir", tmp.name))         # what a killed process leaves goes with it
         self.root = Path(tmp.name) / "root"
         self.put({"catalog-info.yaml": yaml.safe_dump({"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "tool"}, "spec": {
             "type": "x", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": "tool.sh"}}}), "tool.sh": "echo old\n", "key": "the answers\n",
