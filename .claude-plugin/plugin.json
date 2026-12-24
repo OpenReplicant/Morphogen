@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "morphogen",
   "version": "0.10.0",
-  "description": "Improve a system at any scope, from one cell to the whole, behind a judge the agent cannot edit: structure, judge, evidence and optimizers over MCP.",
+  "description": "Looks after a system: map it, try changes to its parts fairly, and offer what is better as a pull request. Map, judge, evidence and optimizers over MCP.",
   "author": {
     "name": "OpenReplicant"
   },

@@ -1,7 +1,7 @@
 [project]
 name = "morphogen"
 version = "0.10.0"
-description = "The local morphological drive: improve a system at any scope, behind a judge the improver cannot edit."
+description = "Looks after a system: maps it, watches its goals, tries changes fairly and offers what is better as a pull request."
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
@@ -33,6 +33,7 @@ packages = ["morphogen"]
 # What the code reads beside itself (morphogen/files.py), so that an installed Morphogen needs no checkout. Not `site/`: `morphogen site` says so.
 [tool.hatch.build.targets.wheel.force-include]
 "schemas" = "morphogen/schemas"
+"skills/research-loop/research-site.yml" = "morphogen/skills/research-loop/research-site.yml"
 
 [tool.uv]
 # Keep the dependency tree at the versions rebuild 6 locked and tested (checked 2026-11-03).

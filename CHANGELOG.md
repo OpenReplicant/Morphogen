@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A first run for a system that is not ours** (docs/start.md, demos/first-run). `morphogen init` writes a map with one part, a trial and the settings, each
+  with comments, and says what is missing; it overwrites nothing. `morphogen ask` asks a question of your own; `morphogen questions` has the single steps, with
+  `try` to see that a trial works.
+- **An installed Morphogen needs no checkout** for `maintain`, `questions` and the research commands: the package carries `schemas/`. `morphogen --version`
+  says the commit. `maintain` says at once when `origin` or `gh` is missing.
+- **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
+  docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds
+  for Morphogen as a whole; it still holds for the judge.
+
 - **`morphogen maintain` looks after a whole system.** One at a time it carries a question from a missed target (a work item of the system layer) to a pull
   request: an author, such as Claude Code with file tools only, proposes changes to one part; the map says what may change, the part's own trial measures, and what
   held is put in. It works in a clone of its own, merges nothing, and starts the next once a person has decided. Settings: `maintain:` in

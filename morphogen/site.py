@@ -14,6 +14,8 @@ from pathlib import Path
 
 import yaml
 
+from .files import shipped
+
 SITE = Path(__file__).resolve().parent.parent / "site"
 LABELS = {"prioritise": ["research:prioritise"], "reject": ["research:reject"], "dispute": ["research:question"],
           "question": ["research:question"], "propose-role": ["research:question"],
@@ -164,5 +166,5 @@ def init(root: str | Path, *, repo: str | None = None, system: str | None = None
     about.parent.mkdir(parents=True, exist_ok=True)
     about.write_text(ABOUT.format(title_plain=title, owner_plain=owner, content_rel=content), encoding="utf-8")
     return {"config": str(cfg), "content": str(about.parent), "repo": repo, "system": system,
-            "workflow_template": str(Path(__file__).resolve().parent.parent / "skills" / "research-loop" / "research-site.yml"),
+            "workflow_template": str(shipped("skills/research-loop/research-site.yml")),
             "next": f"morphogen site build --config {cfg} --out _site"}
