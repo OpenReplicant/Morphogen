@@ -91,7 +91,7 @@ through **by hand**, before `maintain` existed. Sources:
 ## Not built yet
 
 - Taking a change back by itself: when one is worse in use, a pull request does it, and you merge that too.
-- `maintain` has been tested with stand-ins for the author, the trials and GitHub, not yet with a real author.
+- `maintain` has been run with a real author, Claude Code, on the sample alone, and with a stand-in for GitHub.
 - A trial's commands run as you, without a sandbox, with the proposed change applied. Read what a part allows to
   change. Hidden folders are left out of the author's copy, which is not a wall on one machine.
 - The map and the trials are written with you; nothing makes them by itself, or compares the map with what runs.
