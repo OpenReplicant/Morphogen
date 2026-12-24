@@ -8,6 +8,15 @@ what it taught. Issue numbers (#43, #45) refer to this repository's history.
 
 ## Morphogen in one page
 
+> **It looks after a whole system, up to a person's yes (the owner, 2026-12-24).** "Get Morphogen ready as a
+> stand-alone product and tie it together as Substrate"; "morphogen isn't just a tool it calls, its kind of the
+> top-level"; Substrate should "be the system morphogen maps and maintains/optimizes". This ends, for Morphogen as a
+> whole, "it proposes nothing and starts no work on its own" (2026-12-12, below), as the product brief of 2026-12-20
+> said it would ([docs/product-brief-2026-12-20.md](docs/product-brief-2026-12-20.md), section 6): `morphogen
+> maintain` has changes proposed, tries them and opens a pull request, and merges nothing. **The judge keeps that
+> rule**: it proposes nothing, and stays frozen. Mapping is Morphogen's too, not only graphboard's agents'
+> (2026-12-17), as that brief also said. The notes below are kept as written.
+
 > **Current direction, 2026-12-17 (the operator; Substrate S-308).** Morphogen widens again, from judging to keeping a
 > system's shape, in two halves with credentials of their own. **The judge** runs in a forge's CI as the required
 > `morphogen-judge` check, a frozen checkpoint that grows only through the escalation gate below (S-245), and scores a

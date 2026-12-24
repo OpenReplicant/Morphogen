@@ -3,7 +3,7 @@
 On one machine, an agent that writes candidates runs as the person it works for and can read whatever that
 person can: the held-out answers, `morphogen.local.yaml`, the evidence log. A container does not change that,
 because the same user starts it. So verdicts that admit a change need the judge to run as another Unix user,
-whose home the author's side cannot enter (README, "A judge the author cannot reach";
+whose home the author's side cannot enter ([judge.md](judge.md#a-judge-the-author-cannot-reach);
 `morphogen/intake.py`). This page sets that up. Every step that needs root is the owner's; an agent should
 not do them.
 

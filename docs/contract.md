@@ -1,7 +1,10 @@
 # The mapping contract: files between a mapper and Morphogen
 
 Morphogen works on cells: parts of a system marked as optimisable, with rules saying what may change and
-how the change is judged. It does not build the map those cells sit in. A mapper does: graphboard (formerly
+how the change is judged.
+
+*2026-12-24:* mapping is part of Morphogen too (its `map` skill writes these files; [BRIEF.md](../BRIEF.md)). What
+follows holds for any other mapper, and for the judge, which only reads the map. It does not build the map its cells sit in. A mapper does: graphboard (formerly
 mapkit) is the recommended one, and Substrate is the first system wired this way (graphboard, Cascode and
 Morphogen). A person writing one cell by hand is also a mapper.
 
