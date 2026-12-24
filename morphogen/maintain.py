@@ -19,6 +19,8 @@ operator's settings, in morphogen.local.yaml, which no commit can change:
       author_every_h: 24         # not asked again sooner; after a try that gave nothing sooner, an hour at first
       trials: sh trials/away.sh  # where trials run, a command: `run NAME`, `status NAME` (none, running, done or failed), `get NAME`,
                                  # which puts the run into questions/runs/NAME/. Left out: here, one after the other
+      sandbox: podman            # what a trial runs in here, or docker, or none; needed without `trials`
+      sandbox_image: IMAGE       # with what the trial needs; sandbox.py says what else can be set
       live: sh scripts/live.sh   # what is measured in use, a command (below). Left out: nobody looks after a merge
       live_days: 7               # for how long after a merge it is looked at, at most
       base: main                 # the branch that changes go to
@@ -54,7 +56,9 @@ nobody's yes, only whether it is taken back does.
 It cannot see what else changed in those days. A question is asked when a number was bad, so part of a gain in use may be that passing.
 
 The author never learns how a change is measured beyond the question, sees no trial's cases, and cannot change what the map does not
-let it (`questions.propose`). What it writes is data here: it is applied to files, and run only by the part's trial.
+let it (`questions.propose`). What it writes is data here: it is applied to files, and run only by the part's trial, in a container without
+network and with nothing of the operator's (`sandbox.py`). With `sandbox: none` it is run with all the operator's rights before anybody has seen it. That has
+to be said in the settings, and is told at each start; with neither that nor an engine nor `trials`, nothing is begun.
 """
 
 from __future__ import annotations
@@ -80,6 +84,7 @@ import yaml
 from . import files, questions as qs
 from .improve import DEFAULT_WORKER
 from .project import Project, ProjectError, local_config
+from .sandbox import SETTINGS as SANDBOX, SandboxError, named as sandbox_named
 
 DAY = 86400
 ENOUGH = 10             # cases in use, before and after each: with fewer, chance alone looks sure too often
@@ -151,10 +156,16 @@ class Maintain:
     def __init__(self, root: Path, cfg: dict | None = None):
         self.root = Path(root).resolve()
         c = (local_config(self.root) if cfg is None else cfg).get("maintain") or {}
-        known = {"work", "author", "author_env", "ideas", "author_every_h", "trials", "hide", "dir", "base", "live", "live_days"}
+        known = {"work", "author", "author_env", "ideas", "author_every_h", "trials", "hide", "dir", "base", "live", "live_days", *SANDBOX}
         if set(c) - known:
             raise MaintainError(f"maintain: unknown settings {sorted(set(c) - known)}")
         self.c = c
+        if c.get("trials") and any(k in c for k in SANDBOX):
+            raise MaintainError("maintain: `sandbox` is for trials that run here, and `trials` runs them elsewhere, where it has no say: leave one of them out")
+        try:
+            self.sandbox = None if c.get("trials") else sandbox_named(c)
+        except SandboxError as e:
+            raise MaintainError(str(e)) from None
         self.days = c.get("live_days", 7)
         if type(self.days) is not int or self.days < 1:
             raise MaintainError("maintain: live_days is a whole number of days, 1 at least")
@@ -190,6 +201,9 @@ class Maintain:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return "another step is under way"
+            if self.sandbox:                            # now, and not when an author was asked for nothing
+                self.sandbox.ready()
+                self.sandbox.sweep(self.tree)           # of a step that was killed: no other works here
             self._sync()
             seen, waits, broken, said = set(), [], [], ""
             for name in self._order(broken):
@@ -473,7 +487,7 @@ class Maintain:
             if not self.c.get("trials"):
                 its = q.path(name).read_bytes()
                 try:
-                    qs.try_trial(q, f.stem)
+                    qs.try_trial(q, f.stem, self.sandbox)
                 except qs.QuestionError as e:
                     why = f"the trial of {f.stem} does not work: {e}"
                     continue
@@ -558,7 +572,7 @@ class Maintain:
             return ""
         if not self.c.get("trials"):
             with (self.dir / "trials.log").open("a") as log:        # what its commands say may be private: it stays here
-                qs.run(q, trial, lambda line: print(f"{qs.now()} {trial}: {line}", file=log, flush=True))
+                qs.run(q, trial, lambda line: print(f"{qs.now()} {trial}: {line}", file=log, flush=True), self.sandbox)
             self._keep(name, f"{trial}: its run")
             return ""
         if not (commit := files.commit()):
@@ -790,11 +804,20 @@ The task:
 """
 
 
-def loop(root: Path, every_min: float | None, say=print) -> int:
+BARE = ("trials run here without a sandbox (`sandbox: none`): what the author writes is run with all the rights and secrets of this user, before "
+        "anybody has seen it")
+
+
+def loop(root: Path, every_min: float | None, say=lambda s: print(s, flush=True)) -> int:
+    told = False
     while True:
         at = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
         try:
-            say(f"{at} {Maintain(root).step()}")
+            m = Maintain(root)
+            if not (told or m.sandbox or m.c.get("trials")):
+                say(f"{at} {BARE}")
+                told = True
+            say(f"{at} {m.step()}")
             code = 0
         except Exception as e:      # whatever it is, the next step takes it up again
             say(f"{at} error: {type(e).__name__}: {e}")

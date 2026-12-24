@@ -17,8 +17,9 @@ A question is a file, ROOT/questions/NAME.yaml (schemas/question.v1.json); its r
 The judgement in between, which answers are worth a trial and what the trial is, is that of whoever asks: a person, or an
 agent with the `research-loop` skill.
 
-`run` executes the commands a question names, in ROOT, as the user who calls it. Read them first, as any script: they are
-for commands of this project, never for code or a command out of a paper. What `answer` says is evidence, not a verdict:
+`try` and `run` execute the commands that a trial or a question names, in the sandbox that ROOT's morphogen.local.yaml names (`maintain:`, as sandbox.py
+says). Where it names none they run in ROOT, as the user who calls this, and that is said. Read them first, as any script: they are for commands of
+this project, never for code or a command out of a paper. What `answer` says is evidence, not a verdict:
 nothing is merged on it, and the judge does not read it.
 """
 
@@ -32,6 +33,7 @@ import math
 import os
 import random
 import re
+import selectors
 import signal
 import statistics
 import subprocess
@@ -39,13 +41,15 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import yaml
 
 from .files import shipped
-from .project import Project, ProjectError
+from .project import Project, ProjectError, local_config
 from .research import Loader, dump_yaml
+from .sandbox import Box, Sandbox, SandboxError, named as sandbox_named
 
 SCHEMA = shipped("schemas/question.v1.json")
 NAME = re.compile(r"^[a-z0-9]+([-_.][a-z0-9]+)*$")
@@ -55,6 +59,7 @@ FEWEST = 5                                 # with fewer pairs than this an inter
 DRAWS = 4000
 MANY = 30                                  # with as many pairs, what is lost is judged by the end of its interval, not by its mean
 LOG = 2000                                 # characters of what a command that fails wrote, told to whoever runs it, and never kept
+MOST = 4 << 20                             # bytes of what a command writes, the last ones, that are looked at
 T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)      # Student's t for 95 %, by degrees of freedom from 1
 
 
@@ -355,7 +360,7 @@ def again(q: Questions, name: str, answer: str) -> str:
     return new
 
 
-def try_trial(q: Questions, part: str) -> dict:
+def try_trial(q: Questions, part: str, sandbox: Sandbox | None = None) -> dict:
     """Runs a part's trial once on what is there now, before a question or an author is spent on it: its cases, and what the numbers are."""
     f = q.dir / "trials" / f"{part}.yaml"
     if not NAME.fullmatch(part) or not f.is_file():
@@ -368,7 +373,8 @@ def try_trial(q: Questions, part: str) -> dict:
     if errs := schema_errors({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": "a"},
                               "spec": {"question": "a", "kind": "improve", "asked": {"at": "a", "because": "a"}, "trial": trial}}):
         raise QuestionError(f"{f}: " + "; ".join(errs))
-    got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t)
+    with sandbox.open(q.root) if sandbox else nullcontext() as box:
+        got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t, box)
     if "failed" in got:
         raise QuestionError(f"{cmd} now: {got['failed']}" + (f"\n{got['said']}" if got.get("said") else ""))
     return {**got, "measure": t["measure"], "better": t["better"]}
@@ -420,55 +426,83 @@ def _cases(out: str, keeps: bool = False) -> dict[str, dict[str, float]]:
     for line in reversed(out.strip().splitlines()):
         try:
             d = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         got = [d.get(k) for k in (("cases", "keeps") if keeps else ("cases",))] if isinstance(d, dict) else [None]
-        if all(map(numbers, got)) and all(set(c) == set(got[0]) for c in got):
-            return {k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)}
+        try:
+            if all(map(numbers, got)) and all(set(c) == set(got[0]) for c in got):
+                return {k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)}
+        except OverflowError:       # a whole number that is too large for one with a point
+            pass
         break
     raise QuestionError('the last line of JSON is not {"cases": {"ID": number, ...}'
                         + (', "keeps": the same}' if keeps else "}"))
 
 
-def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False) -> dict:
-    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. When it is over its
-    time, or this program is told to end, all that it started is ended too."""
+def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False, box: Box | None = None, change: str | None = None) -> dict:
+    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. It runs in `box`,
+    which is given the file `change` too, or else in `cwd`. When it is over its time, or this program is told to end, all that it started is ended too."""
     def told(*_):
         raise SystemExit(143)
     main = threading.current_thread() is threading.main_thread()
-    before = signal.signal(signal.SIGTERM, told) if main else None
+    before = {s: signal.signal(s, told) for s in (signal.SIGTERM, signal.SIGHUP) if main and signal.getsignal(s) is not signal.SIG_IGN}
     try:
-        return _measured(cmd, cwd, timeout, keeps)
+        return _measured(cmd, cwd, timeout, keeps, box, change)
     finally:
-        if main:
-            signal.signal(signal.SIGTERM, before if before is not None else signal.SIG_DFL)
+        for s, was in before.items():
+            signal.signal(s, was if was is not None else signal.SIG_DFL)
 
 
-def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool) -> dict:
+def _wrote(p: subprocess.Popen, timeout: float) -> list[str]:
+    """What it wrote until its end, to its output and to its errors: the last MOST bytes of each, so that one that writes without end fills no memory here."""
+    end, got = time.monotonic() + timeout, {p.stdout: bytearray(), p.stderr: bytearray()}
+    with selectors.DefaultSelector() as sel:
+        for f in got:
+            sel.register(f, selectors.EVENT_READ)
+        while sel.get_map():
+            left = end - time.monotonic()
+            if left <= 0:
+                raise subprocess.TimeoutExpired(p.args, timeout)
+            for key, _ in sel.select(left):
+                if not (more := os.read(key.fd, 65536)):
+                    sel.unregister(key.fileobj)
+                got[key.fileobj] += more
+                del got[key.fileobj][:-MOST]
+    p.wait(max(0.0, end - time.monotonic()))
+    return [b.decode(errors="replace") for b in got.values()]
+
+
+def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, change: str | None) -> dict:
+    name, args = box.command(cmd, timeout, change) if box else ("", ["sh", "-c", cmd])
     t0 = time.monotonic()
-    p = subprocess.Popen(["sh", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                         errors="replace", start_new_session=True)
-    try:
-        out, err = p.communicate(timeout=timeout)
-    except BaseException as e:
-        os.killpg(p.pid, signal.SIGKILL)
-        p.communicate()
-        if not isinstance(e, subprocess.TimeoutExpired):
-            raise
-        return {"seconds": round(time.monotonic() - t0, 3), "failed": f"no end in {timeout} s"}
+    p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    with p.stdout, p.stderr:
+        try:
+            out, err = _wrote(p, timeout)
+        except BaseException as e:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            if box:         # the engine's program is ended, and what it started is not its child
+                box.sandbox.end(name)
+            if not isinstance(e, subprocess.TimeoutExpired):
+                raise
+            return {"seconds": round(time.monotonic() - t0, 3), "failed": f"no end in {timeout} s"}
     r = {"seconds": round(time.monotonic() - t0, 3)}
     if p.returncode:
-        return {**r, "failed": f"exit {p.returncode}", "said": err.strip()[-LOG:]}
+        if box and p.returncode in (125, 126, 127):
+            box.works()     # or else it was the sandbox that failed, and not what was tried
+        said = "".join(c if c.isprintable() or c in "\n\t" else "?" for c in err.strip()[-LOG:])        # it may go to a terminal
+        return {**r, "failed": f"exit {p.returncode}", "said": said}
     try:
         return {**r, **_cases(out, keeps)}
     except QuestionError as e:
         return {**r, "failed": str(e)}
 
 
-def run(q: Questions, name: str, say=lambda *_: None) -> Path:
+def run(q: Questions, name: str, say=lambda *_: None, sandbox: Sandbox | None = None) -> Path:
     """Each round runs what is there now twice (`now`, `again`: how far two runs of one thing differ) and each answer once,
     in an order drawn anew each round, so that a machine that warms up or fills favours none. All of it is kept, after each
-    command; a run that was cut off goes on from there when it is called again."""
+    command; a run that was cut off goes on from there when it is called again, in the same sandbox."""
     s = _registered(q, name)
     d = q.dir / "runs" / name
     there = next(iter(q.runs(name)), None)
@@ -480,6 +514,7 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
     if not t.get("now"):
         raise QuestionError(f"{name}: the trial names no command (`now`); do it by hand and give its result to `answer`")
     arms = {"now": t["now"], "again": t["now"], **t["tries"]}
+    changes = {a["name"]: a["change"]["file"] for a in s.get("answers") or [] if "change" in a}
     order = random.Random(s["registered"]["sha256"])
     kept = kept or {"question": name, "registered": s["registered"]["sha256"], "began": now(), "ended": None, "rounds": []}
     d.mkdir(parents=True, exist_ok=True)
@@ -489,6 +524,20 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
         new = f.with_suffix(".new")
         new.write_text(json.dumps(kept, indent=1, ensure_ascii=False) + "\n")
         new.replace(f)
+    with sandbox.open(q.root) if sandbox else nullcontext() as box:
+        its = {"engine": sandbox.engine, "image": box.image} if box else None
+        if there and kept.get("sandbox") != its:
+            raise QuestionError(f"{name}: its run began {'in ' + str(kept['sandbox']) if kept.get('sandbox') else 'without a sandbox'}, and numbers from two places are "
+                                f"not compared: set that again, or remove {f} to begin anew")
+        if its:
+            kept["sandbox"] = its
+        _rounds(t, arms, changes, order, kept, box, q.root, keep, say)
+    kept["ended"] = now()
+    keep()
+    return f
+
+
+def _rounds(t: dict, arms: dict, changes: dict, order: random.Random, kept: dict, box: Box | None, root: Path, keep, say) -> None:
     for i in range(t.get("rounds", 1)):
         names = sorted(arms)
         order.shuffle(names)
@@ -498,14 +547,11 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
         for arm in names:
             if arm in got:
                 continue
-            got[arm] = _once(arms[arm], q.root, t.get("timeout_s", 600), "keeps" in t)
+            got[arm] = _once(arms[arm], root, t.get("timeout_s", 600), "keeps" in t, box, changes.get(arm))
             said = got[arm].pop("said", "")
             keep()
             say(f"round {i + 1} {arm}: {got[arm].get('failed') or str(len(got[arm]['cases'])) + ' cases'}, "
                 f"{got[arm]['seconds']} s" + (f"\n{said}" if said else ""))
-    kept["ended"] = now()
-    keep()
-    return f
 
 
 # ------------------------------------------------------------------ answer
@@ -699,6 +745,15 @@ def check(q: Questions) -> list[str]:
     return errs
 
 
+def _sandbox(root: Path) -> Sandbox | None:
+    """The one that the operator names for `maintain`. By hand it can be left out, as on a machine that is there for this one run."""
+    c = local_config(root).get("maintain") or {}
+    if c.get("sandbox") is None:
+        print("note: no sandbox is named (`sandbox`, under `maintain:` in morphogen.local.yaml), so this runs with all your rights", file=sys.stderr)
+        return None
+    return sandbox_named(c)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.questions", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -729,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "show":
             print(json.dumps(show(q, a.name), ensure_ascii=False))
         elif a.cmd == "try":
-            t = try_trial(q, a.part)
+            t = try_trial(q, a.part, _sandbox(a.root))
             n = len(t["cases"])
             print(f"it works: {n} case{'s' * (n != 1)}, {statistics.fmean(t['cases'].values()):.4g} in the mean ({t['measure']}; {t['better']} is better), "
                   f"in {t['seconds']} s" + (f"\nbut with fewer than {FEWEST} cases no change can be shown to be better" if 1 < n < FEWEST else ""))
@@ -742,7 +797,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "register":
             print(register(q, a.name))
         elif a.cmd == "run":
-            print(run(q, a.name, print))
+            print(run(q, a.name, lambda line: print(line, flush=True), _sandbox(a.root)))
         elif a.cmd == "answer":
             print(json.dumps(answer(q, a.name, a.result), indent=1, ensure_ascii=False))
         elif a.cmd == "scores":
@@ -753,7 +808,7 @@ def main(argv: list[str] | None = None) -> int:
                 print("ERROR", e)
             print("FAILED" if errs else f"{len(q.names())} questions, all checks pass")
             return 1 if errs else 0
-    except (QuestionError, OSError, ValueError, KeyError) as e:
+    except (QuestionError, SandboxError, ProjectError, OSError, ValueError, KeyError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     return 0

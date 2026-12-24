@@ -12,11 +12,13 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import questions as qs
+from . import questions as qs, runner
 from .project import FILE, LOCAL, Project, _glob_re, local_config, parse_change
 
+ENGINE_DOCS = {"podman": "https://podman.io/docs/installation", "docker": "https://docs.docker.com/engine/install/"}
 DOC = "https://github.com/OpenReplicant/Morphogen/blob/main/docs/start.md"
 IGNORED = (LOCAL, ".morphogen/")
+IMAGE = "docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e"
 
 ENTITY = """\
 apiVersion: backstage.io/v1alpha1
@@ -61,12 +63,18 @@ The last line it prints is JSON, a number for each case, always for the same cas
     {{"cases": {{"a": 0.8, "b": 1.1}}, "keeps": {{"a": 1, "b": 1}}}}
 
 This one takes the seconds of a command, and "keeps" is 1 where the output is the same as without the change. Measure what you like instead,
-such as right answers: only that last line counts, and any language will do. It runs the changed code on this machine, with your rights.
+such as right answers: only that last line counts, and any language will do.
+
+In the sandbox (`sandbox` in morphogen.local.yaml) it is given the committed files and no .git, and MORPHOGEN_WITH names the folder where the change
+is put in already. There it runs the program as a user who can neither read what this script was given, beside the copies it makes, nor write its
+answer. With `sandbox: none` the changed code runs on this machine, with your rights.
 """
 
 import json
+import os
 import pathlib
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,11 +82,17 @@ import time
 
 RUN = {run}          # the command for one case; {{case}} is the case's file
 CASES = {cases}      # the case files, five at least; "" when the command needs none
+SANDBOX = "MORPHOGEN_SANDBOX" in os.environ
+NOBODY = {{"user": 65534, "group": 65534, "extra_groups": []}} if SANDBOX and os.getuid() == 0 else {{}}
 
 
 def copy(patch=None):
     """What is committed, in a folder of its own: what git does not hold is not there."""
     folder = tempfile.TemporaryDirectory()
+    if SANDBOX:
+        shutil.copytree(os.environ["MORPHOGEN_WITH"] if patch else ".", folder.name, symlinks=True, dirs_exist_ok=True)
+        os.chmod(folder.name, 0o755)
+        return folder
     subprocess.run(["git", "clone", "-q", "--shared", ".", folder.name], check=True)
     if patch:
         subprocess.run(["git", "apply", str(pathlib.Path(patch).resolve())], cwd=folder.name, check=True)
@@ -87,7 +101,7 @@ def copy(patch=None):
 
 def run(folder, case):
     began = time.perf_counter()
-    r = subprocess.run(RUN.replace("{{case}}", shlex.quote(case)), shell=True, cwd=folder, capture_output=True, stdin=subprocess.DEVNULL)
+    r = subprocess.run(RUN.replace("{{case}}", shlex.quote(case)), shell=True, cwd=folder, capture_output=True, stdin=subprocess.DEVNULL, **NOBODY)
     if r.returncode:
         sys.exit(f"{{case or RUN}}: exit {{r.returncode}}: {{r.stderr.decode(errors='replace')[-300:]}}")
     return time.perf_counter() - began, r.stdout
@@ -123,6 +137,12 @@ maintain:
   # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
   hide: {hide}
+  # Where a trial runs. It runs each change before you have seen it. In a container of `podman` or `docker` that reaches the committed files and
+  # nothing else of yours, and no network. `none` runs it on this machine with all your rights.
+  sandbox: {engine}
+  # What the trial needs has to be in the image: python3 for its script, and what runs your program. It is fetched when it is not there.
+  sandbox_image: {image}
+  # Left out, these hold: sandbox_network: none, sandbox_memory: 2g, sandbox_processes: 256
   # Whether a change that you merged helps in use, by a command that measures it there; `morphogen/maintain.py` says what it has to print. Left out,
   # nobody looks.
   # live: sh scripts/live.sh
@@ -183,6 +203,8 @@ def init(root: Path, change: str | None = None, run: str | None = None, cases: s
         shared = {f: PurePosixPath(f).parent for f in found}
         shared = {f for f, d in shared.items() if str(d) == "." or any(PurePosixPath(x).is_relative_to(d) for x in files)}
         settings = {"hide": _flow(sorted({f if f in shared else str(PurePosixPath(f).parent) for f in found}))}
+        # the one that is there; without either Podman, which is then asked for: that nothing protects them is for the operator to say
+        settings |= {"engine": next((e for e in runner.ENGINES if runner.available(e)), "podman"), "image": IMAGE}
         base = _base(root)
         extra = "" if base == "main" else f"  base: {_flow(base)}   # the branch that changes are for\n"
         if (root / LOCAL).exists() and "maintain" not in (yaml.safe_load((root / LOCAL).read_text()) or {}):
@@ -242,6 +264,12 @@ def _next(root: Path, part: str) -> list[str]:
         need.append(f"who has the ideas: `author` under `maintain:` in {LOCAL}")
     elif not shutil.which(author[0]):
         need.append(f"the author: there is no program {author[0]} here ({LOCAL}, `author`)")
+    if not c.get("trials"):
+        if not (engine := c.get("sandbox")):
+            need.append(f"where a trial runs: `sandbox` under `maintain:` in {LOCAL}: podman or docker, with a sandbox_image, or none, with all your rights")
+        elif engine in runner.ENGINES and not runner.available(engine):
+            need.append(f"{engine}, which runs the trials apart from your machine: {ENGINE_DOCS[engine]}. Or say `sandbox: none` in {LOCAL}: a change that "
+                        "you have not seen then runs with all your rights")
     project = Project.load(root)
     if not project or not project.changes.get(project.resolve(part)):
         need.append(f"a part named {part}, with what may change in it, in {FILE}")
