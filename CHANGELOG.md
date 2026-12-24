@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`morphogen maintain` looks after a whole system.** One at a time it carries a question from a missed target (a work item of the system layer) to a pull
+  request: an author, such as Claude Code with file tools only, proposes changes to one part; the map says what may change, the part's own trial measures, and what
+  held is put in. It works in a clone of its own, merges nothing, and starts the next once a person has decided. Settings: `maintain:` in
+  `morphogen.local.yaml`. Off until it is started, and without an author it asks nobody.
+
 - **The research loop starts from questions** (`morphogen/questions.py`, `schemas/question.v1.json`, the `research-loop` skill). What is broken or
   unclear becomes a question, from a KPI's work item or by hand; each answer that could be right gets a chance beforehand; the trial and its rule are
   fixed before it runs, once, with what is there now measured twice; what failed is kept, and the predictions are scored. Fixes come first. Reading papers

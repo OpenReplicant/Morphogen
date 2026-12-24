@@ -25,10 +25,10 @@ Now it starts from what is broken or unclear in the system itself (Pete: "genera
 - **Papers are one place answers come from.** All below is that part, unchanged. Funding and steering through issues stay in the code, unused.
 
 - **An answer can be a change**: a patch to one part, no wider than the map lets that part change, tried by the part's own trial (`questions/trials/PART.yaml`).
-  So whoever has the idea, a person or a coding agent, says neither how it is measured nor when it holds. What runs this by itself is the system's own, over
-  these commands (Substrate's `scripts/improve.sh`).
+  So whoever has the idea, a person or a coding agent, says neither how it is measured nor when it holds. `morphogen maintain` runs all of it by itself, one question
+  at a time, up to a pull request that a person merges (`morphogen/maintain.py`).
 
-Not built: questions from a graph, a ledger's bad marks or an agent's gaps (a person or an agent writes those); an answer's
+Not built: whether a change that was merged also helps in use, and taking it back when it does not; questions from a graph, a ledger's bad marks or an agent's gaps (a person or an agent writes those); an answer's
 outcome written back to the claim it came from.
 
 ## The problem

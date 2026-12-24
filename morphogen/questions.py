@@ -111,6 +111,11 @@ class Questions:
 
 # ------------------------------------------------------------------ ask
 
+def named(item: dict) -> str:
+    """The question a breach asks: the KPI's name and the day it began."""
+    return re.sub(r"[^a-z0-9]+", "-", f"{item['kpi']['name']}-{str(item['began'])[:10]}".lower()).strip("-")
+
+
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
     """A question from a work item that Morphogen's system layer writes when a KPI is breached (system/README.md). The same
     breach asks once: None when it is there."""
@@ -118,7 +123,7 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
         raise QuestionError(f"a work item of kind {item.get('kind')!r} is not one this reads (kpi.breach)")
     kpi, seen = item["kpi"], item["observed"]
     began = str(item["began"])
-    name = re.sub(r"[^a-z0-9]+", "-", f"{kpi['name']}-{began[:10]}".lower()).strip("-")
+    name = named(item)
     if q.path(name).exists():
         return None
     limit = kpi["threshold"]

@@ -193,6 +193,11 @@ def cmd_improve(a) -> int:
     return 0 if r.get("verdict") == "pass" else 1
 
 
+def cmd_maintain(a) -> int:
+    from . import maintain
+    return maintain.loop(_root(), a.every, lambda s: print(s, flush=True))
+
+
 def cmd_optimizers(a) -> int:
     _print(catalog())
     return 0
@@ -333,6 +338,11 @@ def main(argv: list[str] | None = None) -> int:
     im.add_argument("--rounds", type=int, default=2)
     im.add_argument("--base", default="main")
     im.set_defaults(fn=cmd_improve)
+
+    ma = sub.add_parser("maintain", help="carry the system's questions on, one at a time, from a missed target to a pull request; "
+                        "settings: `maintain:` in morphogen.local.yaml")
+    ma.add_argument("--every", type=float, default=None, metavar="MINUTES", help="go on by itself, a step each so many minutes (default: one step)")
+    ma.set_defaults(fn=cmd_maintain)
 
     op = sub.add_parser("optimizers", help="list the optimizer catalog")
     op.set_defaults(fn=cmd_optimizers)
