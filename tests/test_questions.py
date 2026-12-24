@@ -74,6 +74,60 @@ class Asking(Base):
                 self.q.read(name)
 
 
+class Proposing(Base):
+    """An answer that is a change: a patch, within what the map lets change, tried by the part's own trial."""
+
+    PATCH = "--- a/words.md\n+++ b/words.md\n@@ -1 +1 @@\n-long\n+short\n"
+
+    def setUp(self):
+        super().setUp()
+        root = self.q.root
+        (root / "catalog-info.yaml").write_text(yaml.safe_dump({
+            "apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "reader"},
+            "spec": {"type": "prompt", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": "words.md"}}}))
+        (root / "words.md").write_text("long\n")
+        (root / "other.md").write_text("long\n")
+        (root / "questions/trials").mkdir(parents=True)
+        (root / "questions/trials/reader.yaml").write_text(yaml.safe_dump(
+            {"measure": "s", "better": "lower", "run": "sh t.sh", "rounds": 1, "cost_hours": 1}))
+        (root / "t.sh").write_text("n=10; [ \"$1\" = now ] || n=5\n"
+                                   "printf '{\"cases\": {\"1\": %s, \"2\": %s, \"3\": %s, \"4\": %s, \"5\": %s}}' $n $n $n $n $n\n")
+        self.name = qs.ask(self.q, ITEM)
+
+    def offer(self, patch=PATCH, part="reader", name="shorter"):
+        return {"part": part, "answers": [{"name": name, "says": "so", "p": 0.5, "because": "of this", "by": "x", "patch": patch}]}
+
+    def test_a_change_is_tried_by_the_parts_own_trial(self):
+        self.assertEqual(qs.propose(self.q, self.name, self.offer()), [f"questions/changes/{self.name}/shorter.patch"])
+        self.assertEqual((self.q.root / "words.md").read_text(), "long\n")
+        s = qs.show(self.q, self.name)
+        self.assertEqual((s["state"], s["trial"]["now"]), ("ready", "sh t.sh now"))
+        self.assertEqual(self.settle(self.name)["answers"]["shorter"]["result"], "holds")
+        with self.assertRaisesRegex(qs.QuestionError, "has its answers"):
+            qs.propose(self.q, self.name, self.offer())
+
+    def test_what_the_map_does_not_let_change_is_refused(self):
+        new = "--- /dev/null\n+++ b/words2.md\n@@ -0,0 +1 @@\n+x\n"
+        for patch, why in ((self.PATCH.replace("words", "other"), "other.md"), (self.PATCH + self.PATCH.replace("words", "other"), "other.md"),
+                           (self.PATCH.replace("-long", "-else"), "does not apply"), ("hello", "not a patch"), (new, "no such file"),
+                           (self.PATCH.replace("words.md", "../words.md"), "")):
+            with self.assertRaisesRegex(qs.QuestionError, why):
+                qs.propose(self.q, self.name, self.offer(patch))
+        for bad in (self.offer(part="nothing"), self.offer(name="../x"), self.offer(name="now"), {"part": "reader", "answers": []}):
+            with self.assertRaises(qs.QuestionError):
+                qs.propose(self.q, self.name, bad)
+        self.assertFalse((self.q.dir / "changes").exists())
+        self.assertEqual(qs.show(self.q, self.name)["state"], "open")
+
+    def test_the_change_is_fixed_with_the_question(self):
+        rel, = qs.propose(self.q, self.name, self.offer())
+        qs.register(self.q, self.name)
+        (self.q.root / rel).write_text(self.PATCH.replace("+short", "+other"))
+        with self.assertRaisesRegex(qs.QuestionError, "not the change that was registered"):
+            qs.run(self.q, self.name)
+        self.assertTrue(qs.check(self.q))
+
+
 class Fixed(Base):
     def test_nothing_runs_before_it_is_registered(self):
         self.put()

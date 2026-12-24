@@ -4,6 +4,8 @@ out is kept, also when the answer was wrong or nothing was settled. No step here
 
     python -I -m morphogen.questions ask      ROOT ITEM.json...        # a question from each work item (a KPI's breach)
     python -I -m morphogen.questions next     ROOT                     # what to try now, in order
+    python -I -m morphogen.questions show     ROOT NAME                # the question and where it stands, in JSON
+    python -I -m morphogen.questions propose  ROOT NAME OFFER.json     # changes to try, as patches within what the map lets change
     python -I -m morphogen.questions register ROOT NAME                # from here on the trial and its predictions are fixed
     python -I -m morphogen.questions run      ROOT NAME                # carry out the trial's commands, keep all they gave
     python -I -m morphogen.questions answer   ROOT NAME [--result F]   # what the trial's own rule makes of the runs
@@ -26,16 +28,19 @@ import datetime as dt
 import hashlib
 import json
 import math
+import os
 import random
 import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import yaml
 
+from .project import Project, ProjectError
 from .research import Loader, dump_yaml
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schemas/question.v1.json"
@@ -165,6 +170,93 @@ def rank(q: Questions) -> list[dict]:
     return rows
 
 
+# ------------------------------------------------------------------ show, propose
+
+def show(q: Questions, name: str) -> dict:
+    """For a program that carries a question on: what the file says, where it stands, and its runs."""
+    s = q.read(name)["spec"]
+    return {"name": name, "state": state(s), "runs": [str(f.relative_to(q.root)) for f in q.runs(name)], **s}
+
+
+def _patched(q: Questions, project: Project, part: str, patch: str) -> list[str]:
+    """The files a patch changes, when it does so within what the map lets change in `part`. It may only edit files that are there."""
+    if re.search(r"^(new file|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
+        raise QuestionError("a change only edits the text of files that are there")
+    r = subprocess.run(["git", "apply", "--numstat", "-z", "-"], input=patch, capture_output=True, text=True, cwd=q.root)
+    files = sorted({x.split("\t", 2)[2] for x in r.stdout.split("\0") if x.count("\t") >= 2})
+    if r.returncode or not files:
+        raise QuestionError(f"not a patch: {r.stderr.strip()[-300:]}")
+    with tempfile.TemporaryDirectory() as tmp:      # a patch is tried on copies, away from any repository
+        trees = [Path(tmp) / x for x in ("base", "with")]
+        for rel in files:
+            f = (q.root / rel).resolve()
+            if not f.is_relative_to(q.root.resolve()) or not f.is_file() or (q.root / rel).is_symlink():
+                raise QuestionError(f"{rel}: no such file here")
+            for t in trees:
+                (t / rel).parent.mkdir(parents=True, exist_ok=True)
+                (t / rel).write_bytes(f.read_bytes())
+        r = subprocess.run(["git", "apply", "-"], input=patch, capture_output=True, text=True, cwd=trees[1],
+                           env={"PATH": os.environ.get("PATH", ""), "GIT_CEILING_DIRECTORIES": tmp})
+        if r.returncode:
+            raise QuestionError(f"the patch does not apply: {r.stderr.strip()[-300:]}")
+        if wrong := project.check_changes([part], files, *trees):
+            raise QuestionError("; ".join(wrong))
+    return files
+
+
+def propose(q: Questions, name: str, offer: dict) -> list[str]:
+    """Answers that are changes to one part of the map, each a patch: {"part": NAME, "answers": [{"name", "says", "p", "because",
+    "by", "patch"}]}, and "worth" when the question has none. The trial is the part's own, `questions/trials/PART.yaml`: as a question's
+    trial, with `run`, a command that takes `now` or the patch to try, in place of `now` and `tries`. So whoever has the idea says neither how it is
+    measured nor when it holds."""
+    doc = q.read(name)
+    s = doc["spec"]
+    if s.get("registered") or s.get("answers") or s.get("trial"):
+        raise QuestionError(f"{name}: it has its answers")
+    try:
+        project = Project.load(q.root)
+        part = project.resolve(str(offer.get("part"))) if project else None
+    except ProjectError as e:
+        raise QuestionError(str(e)) from None
+    if not part or part not in project.doc.cells:
+        raise QuestionError(f"{offer.get('part')!r} is not a part that the map lets change")
+    short = part.rsplit("/", 1)[-1]
+    f = q.dir / "trials" / f"{short}.yaml"
+    if not NAME.match(short) or not f.is_file():
+        raise QuestionError(f"{f}: no trial for this part")
+    trial = yaml.load(f.read_text(), Loader)
+    cmd = trial.pop("run")
+    answers = [dict(a) for a in offer.get("answers") or []]
+    if not answers or len({a.get("name") for a in answers}) != len(answers):
+        raise QuestionError("no answers, or two of one name")
+    patches = {}
+    for a in answers:
+        if not NAME.match(str(a.get("name"))) or a["name"] in ("now", "again"):
+            raise QuestionError(f"{a.get('name')!r}: not a name for an answer")
+        patch = a.pop("patch", None)
+        if not isinstance(patch, str):
+            raise QuestionError(f"{a['name']}: no patch")
+        try:
+            _patched(q, project, part, patch)
+        except QuestionError as e:
+            raise QuestionError(f"{a['name']}: {e}") from None
+        rel = f"questions/changes/{name}/{a['name']}.patch"
+        patches[rel] = patch
+        a["change"] = {"file": rel, "sha256": hashlib.sha256(patch.encode()).hexdigest()}
+    s.setdefault("of", part if ":" in part else f"component:default/{part}")
+    if offer.get("worth"):
+        s.setdefault("worth", offer["worth"])
+    s["answers"] = answers
+    s["trial"] = {**trial, "now": f"{cmd} now", "tries": {a["name"]: f"{cmd} {a['change']['file']}" for a in answers}}
+    if errs := schema_errors(doc):
+        raise QuestionError(f"{name}: " + "; ".join(errs))
+    for rel, patch in patches.items():
+        (q.root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (q.root / rel).write_bytes(patch.encode())
+    q.write(doc)
+    return list(patches)
+
+
 # ------------------------------------------------------------------ register, run
 
 def register(q: Questions, name: str, at: str | None = None) -> str:
@@ -195,6 +287,11 @@ def _registered(q: Questions, name: str) -> dict:
         raise QuestionError(f"{name}: register it first, so that what would settle it is said before it is seen")
     if fingerprint(s) != s["registered"]["sha256"]:
         raise QuestionError(f"{name}: changed since it was registered at {s['registered']['at']}")
+    for a in s.get("answers") or []:
+        if c := a.get("change"):
+            f = q.root / c["file"]
+            if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != c["sha256"]:
+                raise QuestionError(f"{name}: {c['file']} is not the change that was registered")
     return s
 
 
@@ -437,13 +534,17 @@ def check(q: Questions) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.questions", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("ask", "next", "register", "run", "answer", "scores", "check"):
+    for n in ("ask", "next", "show", "propose", "register", "run", "answer", "scores", "check"):
         s = sub.add_parser(n)
         s.add_argument("root", type=Path)
         if n == "ask":
             s.add_argument("items", type=Path, nargs="+")
-        if n in ("register", "run", "answer"):
+        if n in ("show", "propose", "register", "run", "answer"):
             s.add_argument("name")
+        if n == "next":
+            s.add_argument("--json", action="store_true")
+        if n == "propose":
+            s.add_argument("offer", type=Path)
         if n == "answer":
             s.add_argument("--result", type=Path, help="the result of a trial done by hand, in the shape `run` keeps")
     a = ap.parse_args(argv)
@@ -453,6 +554,12 @@ def main(argv: list[str] | None = None) -> int:
             for f in a.items:
                 name = ask(q, json.loads(f.read_text()))
                 print(f"{f}: {'asked: ' + name if name else 'asked before'}")
+        elif a.cmd == "next" and a.json:
+            print(json.dumps(rank(q), ensure_ascii=False))
+        elif a.cmd == "show":
+            print(json.dumps(show(q, a.name), ensure_ascii=False))
+        elif a.cmd == "propose":
+            print("\n".join(propose(q, a.name, json.loads(a.offer.read_text()))))
         elif a.cmd == "next":
             for r in rank(q):
                 print(f"{r['kind']:8}{r['state']:11}{'-' if r['score'] is None else r['score']:>8}  {r['name']}: "

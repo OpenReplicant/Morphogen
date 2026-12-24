@@ -54,7 +54,14 @@
               "p": {"type": "number", "minimum": 0, "maximum": 1, "description": "The chance that the trial's rule finds that it holds, given before the trial."},
               "because": {"type": "string"},
               "by": {"type": "string", "description": "Who gives that chance: a person, or a model by its name."},
-              "claim": {"$ref": "#/$defs/Name", "description": "The EvidenceClaim it comes from, if from a paper."}
+              "claim": {"$ref": "#/$defs/Name", "description": "The EvidenceClaim it comes from, if from a paper."},
+              "change": {
+                "type": "object",
+                "required": ["file", "sha256"],
+                "additionalProperties": false,
+                "description": "The change that makes it so, as a patch in this repository: what is tried is what would be adopted.",
+                "properties": {"file": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+              }
             }
           }
         },
