@@ -269,20 +269,28 @@ class Structure:
                 f.append(Finding("error", "gap", i, f"consumed by {', '.join(cons)} but nothing provides it"))
             if not cons and spec.external != "consumes":
                 f.append(Finding("warning", "unused", i, f"provided by {', '.join(prov)} but nothing consumes it"))
-            if not spec.tests:
+            if i in self.untested():
                 f.append(Finding("warning", "untested", i, "no tests: what it promises is not enforced"))
         return sorted(f, key=lambda x: (x.severity != "error", x.kind, x.subject))
 
     def coverage(self) -> dict:
         """Intent coverage: interfaces whose promises are backed by tests."""
-        tested = [i for i, s in self.interfaces.items() if s.tests]
-        n = len(self.interfaces)
-        return {"interfaces": n, "tested": len(tested), "share": round(len(tested) / n, 3) if n else None,
-                "untested": sorted(set(self.interfaces) - set(tested))}
+        untested = self.untested()
+        n = sum(not _outside(i) for i in self.interfaces)
+        return {"interfaces": n, "tested": n - len(untested), "share": round((n - len(untested)) / n, 3) if n else None,
+                "untested": untested}
+
+    def untested(self) -> list[str]:
+        """The interfaces without tests. A Resource that something depends on is no interface: nobody here says what it promises."""
+        return sorted(i for i, s in self.interfaces.items() if not s.tests and not _outside(i))
 
     def _known(self, cell: str) -> None:
         if cell not in self.cells:
             raise KeyError(f"unknown cell {cell!r}")
+
+
+def _outside(interface: str) -> bool:
+    return interface.startswith("resource:")
 
 
 # --- intended against observed

@@ -12,7 +12,9 @@ map can have a goal too; what may change is then theirs to say. For a part that 
     no_trial: 20 recorded questions with their right answers are needed    # as long as there is no questions/trials/PART.yaml
 
 A number has to be in the entity's evidence, in a quote, or in its assumptions (`morphogen.dev/assumptions`, one a line, what was assumed and why), so
-that none is made up without a word. A program cannot see more than that: whether the goal is the right one is for a person.
+that none is made up without a word. A target that nobody knows is asked for (`morphogen.dev/questions`), or an assumption says so, beginning with
+"No target": it can wait. A part of which there is no file yet needs no `change`, only a `no_trial` that says so. A program cannot see more than that:
+whether the goal is the right one is for a person.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from .structure import Finding
 
 ASSUMPTIONS = "morphogen.dev/assumptions"
 NUMBER = re.compile(r"(?<![\w.,])-?\d+(?:[.,]\d+)*")
+NO_TARGET = re.compile(r"no target\b", re.I)
 ORDER = re.compile(r"(\d+)[.)]\s")
 
 
@@ -86,20 +89,23 @@ def check(file: str | Path) -> dict:
         if not md.get("description"):
             lacks.append(("part-no-purpose", "nothing says what it is for (`description`)"))
 
-        said = " ".join([m[3] for x in _lines(e, quotes.EVIDENCE) if (m := quotes.LINE.fullmatch(x))] + _lines(e, ASSUMPTIONS))
+        assumed = _lines(e, ASSUMPTIONS)
+        waits = next((x for x in assumed if NO_TARGET.match(x)), None)
+        said = " ".join([m[3] for x in _lines(e, quotes.EVIDENCE) if (m := quotes.LINE.fullmatch(x))] + assumed)
         if goal:
             for k in ("target", "now"):
                 if goal.get(k) is not None and float(goal[k]) not in _numbers(said):
                     lacks.append(("part-no-source", f"its goal's `{k}`, {goal[k]}, is in no quote of its evidence and in none of its assumptions"))
-            if goal.get("target") is None and not _lines(e, quotes.QUESTIONS):
-                lacks.append(("part-no-target", f"its goal has no `target`, and no question ({quotes.QUESTIONS}) asks for one"))
+            if goal.get("target") is None and not waits and not _lines(e, quotes.QUESTIONS):
+                lacks.append(("part-no-target", f"its goal has no `target`: ask for it ({quotes.QUESTIONS}), or, when that can wait, write "
+                              f"\"No target: why\" into its assumptions ({ASSUMPTIONS}). Do not make one up"))
         elif not (cell.run and cell.better):
             lacks.append(("part-no-goal", "no `goal`: how anybody would see that it got better"))
 
         built = whole or any(_has(root, p) for p in change)
-        if not change and not whole:
+        if not change and not whole and not none:
             lacks.append(("part-no-change", "no `change`: what may change in it"))
-        elif not built and not none:
+        elif change and not built and not none:
             lacks.append(("part-no-file", f"`change` names no file that is there ({', '.join(change)}); if it is not built yet, say so in `no_trial`"))
 
         rel = f"questions/trials/{name.rsplit('/', 1)[-1]}.yaml"
@@ -120,10 +126,10 @@ def check(file: str | Path) -> dict:
 
         parts.append({"part": name, "for": md.get("description"),
                       "goal": {**{k: v for k, v in goal.items() if k != "kpi"}, "now": goal.get("now", "not measured yet"),
-                               "target": goal.get("target", "to be asked")} if goal else {"better": cell.better} if cell.better else None,
-                      "change": change or ("in its parts" if whole else None),
+                               "target": goal.get("target", waits or "to be asked")} if goal else {"better": cell.better} if cell.better else None,
+                      "change": change or ("in its parts" if whole else "no file yet" if none else None),
                       "trial": trial or (f"none: {none}" if none else "in its parts" if whole else None),
-                      **({} if built else {"built": False}), "assumed": _lines(e, ASSUMPTIONS), "missing": [m for _, m in lacks]})
+                      **({} if built else {"built": False}), "assumed": assumed, "missing": [m for _, m in lacks]})
         findings += [Finding("warning", k, name, m) for k, m in lacks]
     return {"parts": parts, "findings": findings}
 

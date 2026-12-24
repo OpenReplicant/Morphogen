@@ -41,10 +41,9 @@ metadata:
       stated | notes/2026-12-24-spec.md:L12 | "It must never remind anybody twice, and not at night."
       stated | https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ext_id:27798006&resultType=core&format=json | "Those receiving notifications were 25% less likely to 'no show' for appointments (risk ratio=.75, 15% vs 21%)."
     morphogen.dev/assumptions: |
-      Its code will be in reminders/; nothing is there yet.
       Never twice and not at night are no goals but tests of `reminder`, whatever else gets better. Night is from 20 to 8 o'clock.
     morphogen.dev/questions: |
-      2. What share of the people reminded may still stay away without a word? In clinics one reminder made it a quarter less (15 % against 21 %), not half. If half it has to be, may a second message go out that says something else, or is "never twice" the rule for that too?
+      2. What share of the people reminded may still stay away without a word? In clinics one reminder made it a quarter less (15 % against 21 %), not half. If half it has to be, may a second message go out that says something else, or is "never twice" the rule for that too? Until you say, there is only one.
 spec:
   type: service
   lifecycle: experimental
@@ -56,7 +55,6 @@ spec:
     goal:
       measure: share of a month's reminded customers who neither came nor answered
       better: lower
-    change: reminders/**
     no_trial: >-
       not built. What a message does to people shows only in use, so it needs months with two wordings or two times, and for each reminder whether
       the customer came. That its answers are understood can be tried before, on 30 written answers with what each asks for.
@@ -72,11 +70,10 @@ metadata:
       stated | notes/2026-12-24-spec.md:L16-L17 | "My mechanics' own guesses are often off as well."
       stated | notes/2026-12-24-spec.md:L23 | "the price list is mine, nobody touches that but me"
     morphogen.dev/assumptions: |
-      Its code will be in job_finder/; nothing is there yet.
       The right job is the one that was done and paid in the end, not the one a mechanic would have guessed.
       It reads the price list with its times, and changes neither.
     morphogen.dev/questions: |
-      3. Of ten customers, for how many may it keep the wrong time free? And do the book or the till say what the customer wrote or said, and which job it was in the end? 100 such pairs are the trial, and they say how often your mechanics are right today.
+      3. Of ten customers, for how many may it keep the wrong time free? And do the book or the till say what the customer wrote or said, and which job it was in the end? With about 100 of those it can be tried before anybody uses it. Until then it asks the customer whether it understood.
 spec:
   type: service
   lifecycle: experimental
@@ -88,7 +85,6 @@ spec:
     goal:
       measure: share of requests put to the job that was done in the end
       better: higher
-    change: job_finder/**
     no_trial: not built, and it needs about 100 requests in customers' own words, each with the job that was done in the end.
 ---
 apiVersion: backstage.io/v1alpha1
@@ -103,10 +99,9 @@ metadata:
       stated | notes/2026-12-24-spec.md:L19 | "It should be quick."
       stated | notes/2026-12-24-spec.md:L21 | "Saturdays only the short jobs."
     morphogen.dev/assumptions: |
-      Its code will be in booking_page/; nothing is there yet.
       "Quick" is about the customer, who gives up when it takes long, and not about the days until a repair.
     morphogen.dev/questions: |
-      5. "Quick": how long may it take somebody on the phone, from opening the page to a booked repair? If you meant something else, such as a slot within a few days, say so, since the goal is then another one.
+      5. "Quick": how long may it take somebody on the phone, from opening the page to a booked repair? Until you say, it is only timed. If you meant something else, such as a slot within a few days, say so, since the goal is then another one.
 spec:
   type: website
   lifecycle: experimental
@@ -118,7 +113,6 @@ spec:
     goal:
       measure: seconds from opening the page to a booked repair, the median of a month, on a phone
       better: lower
-    change: booking_page/**
     no_trial: not built. It needs five or more bookings played by a script on a small screen, each timed; the page's own log says it in use.
 ---
 apiVersion: backstage.io/v1alpha1

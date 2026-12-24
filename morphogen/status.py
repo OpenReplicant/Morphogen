@@ -188,9 +188,8 @@ def status(start: Path, cfg: dict | None = None, evidence=None) -> dict:
     elif work and work.errors():
         missing.append(f"the catalog in the working tree has errors: {'; '.join(work.errors())}")
     if base:
-        untested = [i for i, spec in base.structure().interfaces.items() if not spec.tests]
-        if untested:
-            missing.append(f"interfaces without tests: {', '.join(sorted(untested))}")
+        if untested := base.structure().untested():
+            missing.append(f"interfaces without tests: {', '.join(untested)}")
     out["missing"] = missing
     if work:
         out["parts"] = parts.check(repo / FILE)["parts"]

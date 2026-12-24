@@ -25,7 +25,7 @@ metadata:
       A wrong invoice is worse than one left to a person, so the trial lets no change put more of them wrong.
       The threshold and the words to drop in settings.json are nobody's rule, so they may change with match.py.
     morphogen.dev/questions: |
-      1. Is posted.csv what you booked in the end, checked by a person? The goal and the trial rest on it. Until you say otherwise we take it as right.
+      1. Is posted.csv what you booked in the end, checked by a person? What we count as right rests on it. Until you say otherwise we take it as right.
       2. Of about 21 payments a month, 15 go to the right invoice, 5 are left to you and 1 goes to a wrong one. How many right would be good enough to stop working on it? Until then any sure gain is offered to you.
       3. When a payment names no number and two open invoices fit equally well (same customer, same amount), may it take the first, as now, or do you want to choose? All 8 wrong ones were between two such invoices, though some did name the number, written another way.
 spec:

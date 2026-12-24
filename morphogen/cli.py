@@ -217,6 +217,10 @@ def cmd_ask(a) -> int:
 
 def cmd_questions(a) -> int:
     from . import questions
+    if a.args[:1] in ([], ["-h"], ["--help"]):
+        print(questions.__doc__.split("\n\n")[1].replace("python -I -m morphogen.questions", "morphogen questions")
+              + "\n\nROOT is the folder of the system, `.` for this one.")
+        return 0 if a.args else 2
     return questions.main(a.args)
 
 
@@ -425,7 +429,9 @@ def main(argv: list[str] | None = None) -> int:
     si.add_argument("--force", action="store_true", help="for init: replace existing files")
     si.set_defaults(fn=cmd_site)
 
-    a = ap.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    # what comes after `questions` is its own, --help too, which argparse would take for this parser's
+    a = argparse.Namespace(fn=cmd_questions, args=argv[1:]) if argv[:1] == ["questions"] else ap.parse_args(argv)
     try:
         return a.fn(a)
     except (StructureError, DocumentError, ProjectError, judge_mod.JudgeError, KeyError, LookupError, OSError,

@@ -4,7 +4,7 @@ What the [`map` skill](../../skills/map/SKILL.md) makes of each ([docs/from-a-sp
 
 | | What went in | What came out |
 | --- | --- | --- |
-| [booking](booking/) | `notes/2026-12-24-spec.md`: the owner of a bicycle workshop wants a page for bookings, and reminders. Rough, with a wish that is taken back in the PS | `catalog-info.yaml`: the whole and three parts, none built, each with a goal; 5 questions; for each part what a trial would need |
+| [booking](booking/) | `notes/2026-12-24-spec.md`: the owner of a bicycle workshop wants a page for bookings, and reminders. Rough, with a wish that is taken back in the PS | `catalog-info.yaml`: the whole and three parts, none built, each with a goal; 5 questions; for each part what a trial would need. `message.md`: what the owner is told |
 | [payments](payments/) | `match.py`, `bank.py`, `settings.json`, `month.sh`, and nine months of files | `catalog-info.yaml`: one part, with its present value, 73 % right; 3 questions; and its trial, `questions/trials/matcher.*`, which works |
 
 `tests/test_parts.py` checks both with the commands, without the network, and takes `payments` from its map to a pull request with `morphogen maintain`,

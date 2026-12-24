@@ -251,5 +251,5 @@ def to_cells(entities: list[dict]) -> tuple[dict, dict, dict[str, str], dict]:
                 interfaces[i] = {}
             else:
                 interfaces[i] = {"external": "provides"}
-            origin.setdefault(f"api:{i}", origin[name])
+            origin.setdefault(i if i.startswith("resource:") else f"api:{i}", origin[name])
     return cells, interfaces, origin, settings

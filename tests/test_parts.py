@@ -58,13 +58,17 @@ class Lacks(unittest.TestCase):
         self.assertEqual(self.kinds(description=None, change="reader.md"), ["part-no-goal", "part-no-purpose", "part-no-trial"])
         self.assertEqual(self.kinds(self.TRIAL, self.SAID, goal=self.GOAL), ["part-no-change"])
         self.assertEqual(self.kinds(self.TRIAL, self.SAID, goal=self.GOAL, change="raeder.md"), ["part-no-file"])
-        self.assertEqual(self.kinds(None, self.SAID, goal=self.GOAL, change="new/**", no_trial="not built"), [])
+        for change in ({"change": "new/**"}, {}):       # not built, or people working by hand: there is no file yet
+            self.assertEqual(self.kinds(None, self.SAID, goal=self.GOAL, no_trial="not built", **change), [])
 
     def test_a_number_that_nobody_said(self):
         self.assertEqual(self.kinds(self.TRIAL, goal=self.GOAL, change="reader.md"), ["part-no-source"] * 2)
         no_target = {"measure": "seconds", "better": "lower"}
         self.assertEqual(self.kinds(self.TRIAL, goal=no_target, change="reader.md"), ["part-no-target"])
         self.assertEqual(self.kinds(self.TRIAL, {"questions": "How long may it take?"}, goal=no_target, change="reader.md"), [])
+        r = self.check(self.TRIAL, {"assumptions": "Many.\nNo target: she named a time, not how often. It can wait."}, goal=no_target, change="reader.md")
+        self.assertEqual((r["findings"], r["parts"][0]["goal"]["target"]), ([], "No target: she named a time, not how often. It can wait."))
+        self.assertEqual(self.kinds(self.TRIAL, {"assumptions": "She has no target."}, goal=no_target, change="reader.md"), ["part-no-target"])
         # the line that is cited is no source
         self.assertEqual(self.kinds(self.TRIAL, {"evidence": 'stated | a.md:L60 | "fast"', "questions": "?"},
                                     goal={**no_target, "target": 60}, change="reader.md"), ["part-no-source"])
@@ -134,6 +138,18 @@ class Demos(Base):
                 break
         self.assertIn("a change held: https://forge/pr/1", said[-1], said)
         self.assertNotIn("months", (self.seen / "files").read_text().split())
+
+
+    def test_what_is_relied_on_is_no_interface_without_tests(self):
+        r = self.json("morphogen structure check catalog-info.yaml", DEMOS / "booking")
+        self.assertEqual(r["coverage"]["untested"], ["booking", "job", "reminder"])
+        self.assertIn("resource:price-list", r["sources"])
+
+
+class Questions(Base):
+    def test_help(self):
+        self.assertIn("morphogen questions try ", self.sh("morphogen questions --help", self.t))
+        self.assertIn("usage", self.sh("morphogen questions try --help", self.t))
 
 
 class Init(Base):

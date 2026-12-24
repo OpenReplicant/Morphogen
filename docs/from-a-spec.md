@@ -6,14 +6,17 @@ it: Backstage files in your repository. At the end each part that can get better
 | | In the map | When it is not known |
 | --- | --- | --- |
 | what it is for | `metadata.description` | the agent finds out, or asks |
-| a goal | `spec.morphogen.goal`: `measure`, `better`, `target`, `now` | no `target`: you are asked. No `now`: not measured yet |
-| what may change | `spec.morphogen.change` | a part not built names the folder it will be in |
+| a goal | `spec.morphogen.goal`: `measure`, `better`, `target`, `now` | no `target`: you are asked, or an assumption says "No target" and why it can wait. No `now`: not measured yet |
+| what may change | `spec.morphogen.change` | there is no file yet: left out, and `no_trial` says so |
 | a trial | `questions/trials/PART.yaml` | `spec.morphogen.no_trial`: why, and what one would need |
 
 In Claude Code, with the plugin installed: "Map this spec for Morphogen: notes/spec.md", or "Map this program for Morphogen". Two finished ones,
 with what went in, are in [demos/intake](../demos/intake/README.md).
 
 ## What you get to see
+
+First a message in your own words: what will be there, what "right" means, up to five questions in the order in which they matter, and what was taken
+for granted. The map says the same with its sources:
 
     morphogen status                                 # each part, what it still lacks, the questions in order, the next step
     morphogen structure check catalog-info.yaml      # the same for the files as they are, with every quote looked up
