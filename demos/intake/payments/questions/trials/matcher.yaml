@@ -1,0 +1,7 @@
+measure: share of a month's payments put to the invoice that was posted
+better: higher
+run: python3 questions/trials/matcher.py
+keeps: {measure: share of a month's payments not put to a wrong invoice, better: higher, at_most_loss: 0}
+rounds: 2          # the same each time
+timeout_s: 120
+cost_hours: 0.01

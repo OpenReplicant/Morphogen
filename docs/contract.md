@@ -38,13 +38,14 @@ Morphogen reads the catalog with no Backstage server. What it takes from each en
 | `Location` targets | more files to read, inside the repository |
 | `spec.owner`, `spec.lifecycle` | who approves the cell's candidates; what `autonomy` keys on |
 | `spec.morphogen` on a cell's entity | the cell's rules: `change`, `run`, `better`, `tests`, `score`, ... |
+| `goal`, `no_trial` in `spec.morphogen` | what a part is to get better at, and why it has no trial yet: for `maintain` and the KPI file, never for the judge |
 | `spec.morphogen` on an `API` | the interface's `tests`, and `external` |
 | `spec.morphogen` on one `System` | the project's settings (`sandbox`, `sandbox_image`, `budget`, `autonomy`) and `defaults` |
 | `spec.lifecycle: candidate` | an option for a role: never a cell |
 | `spec.type: role` | a role (a slot options can fill): never a cell |
 
-An entity with no `spec.morphogen.run` is structure: it places cells and carries interfaces, and it
-is not judged itself. Everything else Backstage defines (`type`,
+An entity with no `spec.morphogen.run` is not judged: it is structure, which places cells and carries interfaces, or a
+part that `morphogen maintain` measures by its trial (`questions/trials/PART.yaml`). Everything else Backstage defines (`type`,
 `definition`, `links`, `tags`, kinds such as `Group`, `User` and `Template`) is ignored, so a mapper may
 write as much of Backstage as it likes.
 
