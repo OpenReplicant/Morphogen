@@ -185,6 +185,30 @@ class Maintaining(Base):
         self.item(began="2026-12-25T01:00:00Z")
         self.assertRegex(self.step(), "slow-answers-2026-12-25-0100: waits for answers: the author is asked again in 24.0 h, at most once in `author_every_h`")
 
+    def test_where_it_stands_is_written_for_a_page(self):
+        def status():
+            d = json.loads((self.t / "own/status.json").read_text())
+            return d, {e["name"]: e for e in d["questions"]}
+        self.step()
+        d, q = status()
+        self.assertEqual((d["version"], q[NAME]["pr"], q[NAME]["merged"], q[NAME]["under_way"]), (1, "https://forge/pr/1", False, True))
+        self.assertEqual((q[NAME]["result"]["put_in"], q[f"{NAME}-again"]["again_of"], d["scores"]["settled"]), ("shorter", NAME, 1))
+        self.assertIn("a change held", d["said"])
+        self.merge()
+        self.step()
+        d, q = status()
+        self.assertEqual((q[NAME]["merged"], q[NAME]["closed"]), (True, False))
+
+    def test_a_question_that_was_closed_or_waits_for_ideas_is_still_told(self):
+        self.step(author=None, hide=None)
+        status = lambda: {e["name"]: e for e in json.loads((self.t / "own/status.json").read_text())["questions"]}
+        self.assertNotIn("answers", status()[NAME])
+        self.step()
+        self.close()
+        for _ in range(2):
+            self.step(author_every_h=0)
+        self.assertEqual((status()[NAME]["closed"], status()[NAME]["result"]["put_in"]), (True, "shorter"))
+
     def test_what_held_is_tried_once_more_by_itself(self):
         self.step()
         s = self.spec(f"{NAME}-again")

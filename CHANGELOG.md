@@ -11,6 +11,8 @@
   map, an event for KPIs, ended after a limit, and gone with its children when the BEAM ends. One image holds both (`Containerfile`); docs/run.md says how to
   run it, in a container or on the host.
 - **The system layer alone** is a target of the Containerfile (`--target system`, 45 MB), for a system that runs `maintain` elsewhere or not at all.
+- **A page shows where the questions stand** (`page:`, system/README.md): what waits for your yes, trials and gains, use, and how good the predictions were. It
+  reads `status.json`, which `morphogen maintain` writes in its folder.
 - **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
   docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds
   for Morphogen as a whole; it still holds for the judge.

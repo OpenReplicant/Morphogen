@@ -659,12 +659,11 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
 
 # ------------------------------------------------------------------ scores, check
 
-def scores(q: Questions) -> dict:
+def scores(q: Questions, specs: list[dict] | None = None) -> dict:
     """How good the predictions were, over all answers that were tried and are not undecided: the Brier score (0 is perfect, 0.25 is
     what saying 0.5 of everything gives), and for each band how often those in it held."""
     seen = []
-    for name in q.names():
-        s = q.read(name)["spec"]
+    for s in [q.read(n)["spec"] for n in q.names()] if specs is None else specs:
         found = (s.get("result") or {}).get("answers") or {}
         seen += [(a["p"], found[a["name"]]["result"] == "holds", a["by"]) for a in tried(s)
                  if found.get(a["name"], {}).get("result") in ("holds", "fails")]
