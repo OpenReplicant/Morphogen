@@ -159,8 +159,13 @@ def _run(cmd, cwd, cfg, mode, stdin, env, timeout, private, inputs, served, net,
             scratch = Path(tempfile.mkdtemp(prefix="morphogen-run-"))
             (scratch / "tmp").mkdir()
             (scratch / "home").mkdir()
+            (scratch / "run").mkdir(mode=0o700)
             tmp = str(scratch / "tmp")
-            full_env.update({"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp, "HOME": str(scratch / "home")})
+            full_env.update({"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp, "HOME": str(scratch / "home"),
+                             # with another HOME and the user's own runtime folder, a Podman that the command calls breaks the user's containers
+                             "XDG_RUNTIME_DIR": str(scratch / "run")})
+            for k in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):      # nor the user's own store beside another runtime folder
+                full_env.pop(k, None)
     t0 = time.perf_counter()
     try:
         p = subprocess.run(args, cwd=cwd, input=stdin, capture_output=True, text=True,

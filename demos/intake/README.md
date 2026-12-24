@@ -13,7 +13,8 @@ with stand-ins for the author and for GitHub.
     morphogen structure check demos/intake/booking/catalog-info.yaml
 
 To run `maintain` on `payments` yourself, copy it into a repository of its own, and put the months under `hide` in `morphogen.local.yaml`
-([docs/start.md](../../docs/start.md)): they hold the right answers.
+([docs/start.md](../../docs/start.md)): they hold the right answers. The trial needs Python only, so
+the `sandbox_image` that `morphogen init` names does for it.
 
 Worth a look:
 

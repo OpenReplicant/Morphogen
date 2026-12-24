@@ -37,7 +37,7 @@ It is young. The loop is built; parts of the promise are not ([what is missing](
 - [docs/run.md](docs/run.md): keep it running.
 
 You need git and [uv](https://docs.astral.sh/uv/). `maintain` also needs a repository on GitHub and the `gh`
-command, since what it offers is a pull request.
+command, since what it offers is a pull request, and Podman or Docker, to run a change apart from your machine.
 
 ### In Claude Code
 
@@ -93,8 +93,9 @@ through **by hand**, before `maintain` existed. Sources:
 
 - Taking a change back by itself: when one is worse in use, a pull request does it, and you merge that too.
 - `maintain` has been run with a real author, Claude Code, on the sample alone, and with a stand-in for GitHub.
-- A trial's commands run as you, without a sandbox, with the proposed change applied. Read what a part allows to
-  change. Hidden folders are left out of the author's copy, which is not a wall on one machine.
+- A trial that runs here runs each change in a container without network or your files (`sandbox:`, Podman or Docker), or, if you say
+  `none`, as you. What a change can still do to its own measurement is in [docs/start.md](docs/start.md#the-sandbox). The author itself is in
+  no container: hidden folders are left out of its copy, which is not a wall on one machine.
 - An agent drafts the map and the trials, and you approve them. Nothing builds what a spec asks for, or compares the map with what runs.
 - Questions come from a missed goal or from a person. The system layer deploys and rolls back nothing.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
