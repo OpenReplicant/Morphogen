@@ -18,6 +18,9 @@
   request: an author, such as Claude Code with file tools only, proposes changes to one part; the map says what may change, the part's own trial measures, and what
   held is put in. It works in a clone of its own, merges nothing, and starts the next once a person has decided. Settings: `maintain:` in
   `morphogen.local.yaml`. Off until it is started, and without an author it asks nobody.
+- **`morphogen/verdict` says who has to act.** Failure is worse, or broke the rules; pending is a person's decision; error is a broken judge. None of them lets
+  a required check through. The GitHub judge names private cases that it cannot read as the cause and never judges without them, and a pull request with
+  nothing to judge no longer fails for want of them.
 
 - **The research loop starts from questions** (`morphogen/questions.py`, `schemas/question.v1.json`, the `research-loop` skill). What is broken or
   unclear becomes a question, from a KPI's work item or by hand; each answer that could be right gets a chance beforehand; the trial and its rule are

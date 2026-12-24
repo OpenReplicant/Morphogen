@@ -431,9 +431,7 @@ Woodpecker, on a separate machine or VM qualifies. Off GitHub, keyless Sigstore 
 identity tokens) gives way to a key only the judge's runner holds. Which forge comes first is the operator's choice.
 
 `.github/workflows/judge.yml` judges every pull request into your main branch by the catalog on main. Your repository
-needs only `catalog-info.yaml`; the operator's private material (a `morphogen.local.yaml` naming the held-out answers,
-inputs, env file and services, with the directories it names) lives in a private repository the workflow clones
-outside your checkout. Call it from a `pull_request_target` workflow, so the definition that runs is main's:
+needs only `catalog-info.yaml`, and to start only this, in `.github/workflows/morphogen.yml`, with no secret and no app:
 
 ```yaml
 name: morphogen
@@ -446,6 +444,27 @@ jobs:
   judge:
     uses: OpenReplicant/Morphogen/.github/workflows/judge.yml@COMMIT   # pin by commit
     permissions: {contents: read, statuses: write, id-token: write}
+    with: {judge-ref: COMMIT}                                          # the same commit
+```
+
+What it posts as `morphogen/verdict`, and what each colour means:
+
+| State | Means | For example |
+|---|---|---|
+| success | judged and passed, or nothing in it to judge (the text says "not judged") | a change to the docs; a cell's file, and its tests pass |
+| failure | judged and refused: worse, or it broke the rules of what it claims | the tests fail; a gain is claimed and is not there |
+| pending | not the judge's to decide, a person decides | the workflows, the catalog, a cell's own tests, a file no cell may change beside one that a cell may |
+| error | the judge is broken, which says nothing about the change | a token has expired, an image cannot be fetched |
+
+Only success lets a required check through. A person who decides on a pending one merges it past the check (a ruleset's
+bypass, "for pull requests only"); the judge never turns it green. Make your own tests required checks too: "not
+judged" says nothing about them.
+
+With held-out answers there is more to it. The operator's private material (a `morphogen.local.yaml` naming the held-out answers,
+inputs, env file and services, with the directories it names) lives in a private repository the workflow clones
+outside your checkout. The workflow above is `pull_request_target`, so the definition that runs is main's. Its job then says more:
+
+```yaml
     secrets: inherit                                # MORPHOGEN_CASES_TOKEN, and the App's keys with verdict-poster: app
     with:
       judge-ref: COMMIT                             # the same commit
@@ -462,8 +481,8 @@ candidate is checked out by the workflow), installs the judge at `judge-ref` fro
 judge a request (above) and so keeps every rule it keeps: the rules from main as it is now (a branch behind main is
 judged merged onto it), a candidate that changes a catalog file or `morphogen.local.yaml` refused, every candidate
 command in a container with no network that sees only the candidate's tree, the answers given only to main's scorer.
-A pull request that touches no file any cell may change, and no rule file, is a pass (not judged); one that touches a
-`protected` path is refused. Name the cell to judge with a line `morphogen-target: cell:NAME` in the pull request's
+A pull request that touches no file any cell may change, and no rule file, is a pass (not judged), whether or not the
+private material could be read; one that touches a `protected` path is a person's to decide. Name the cell to judge with a line `morphogen-target: cell:NAME` in the pull request's
 description; without one, the change is judged as one that claims no improvement (`morphogen change`). The `post`
 job signs the verdict (Sigstore, keyless by default), posts `morphogen/verdict` on the head commit and keeps the
 verdict and the run's evidence records as artifacts; a judge that fails is posted as a stop, never a pass.
