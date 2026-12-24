@@ -123,6 +123,9 @@ maintain:
   # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
   hide: {hide}
+  # Whether a change that you merged helps in use, by a command that measures it there; `morphogen/maintain.py` says what it has to print. Left out,
+  # nobody looks.
+  # live: sh scripts/live.sh
 """
 
 LOCAL_FILE = """\

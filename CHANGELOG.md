@@ -16,8 +16,15 @@
 
 - **`morphogen maintain` looks after a whole system.** One at a time it carries a question from a missed target (a work item of the system layer) to a pull
   request: an author, such as Claude Code with file tools only, proposes changes to one part; the map says what may change, the part's own trial measures, and what
-  held is put in. It works in a clone of its own, merges nothing, and starts the next once a person has decided. Settings: `maintain:` in
-  `morphogen.local.yaml`. Off until it is started, and without an author it asks nobody.
+  held is put in. It works in a clone of its own, merges nothing, and starts the next once a person has decided; a closed pull request is a no. A step that
+  was cut off is taken up again, and no trial is started twice. Settings: `maintain:` in `morphogen.local.yaml`. Off until it is started, and without an
+  author it asks nobody.
+- **What held is tried once more, alone, before it is offered.** Intervals now take in what a whole run shares, not only the spread over cases: before, two
+  changes that do nothing gave one that held in up to 36 questions of 100. `keeps` can have a floor (`at_least`), against many small losses.
+- **Does a merged change help in use?** `maintain` asks a command of the system's (`live`) once a day, for `live_days` at most, and opens a pull request that
+  takes the change back when it is worse.
+- **What the author gets and gives is held closer.** `hide` has to say what it is not given (`[]` for nothing); it gets few variables (`author_env`) and no
+  repository. Patches keep to the map's ranges, choices and `keep`, and delete no file. Only the question's own files and its change are pushed.
 - **`morphogen/verdict` says who has to act.** Failure is worse, or broke the rules; pending is a person's decision; error is a broken judge. None of them lets
   a required check through. The GitHub judge names private cases that it cannot read as the cause and never judges without them, and a pull request with
   nothing to judge no longer fails for want of them.

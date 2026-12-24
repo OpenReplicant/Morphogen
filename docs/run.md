@@ -31,6 +31,7 @@ maintain:
   work: /state/work            # the same folder as `work_dir`
   dir: /state/maintain         # /system is read-only
   author: claude               # not in the image: the Containerfile says how to add it. Left out, it asks nobody
+  hide: [cases]                # what the author is not given, such as the trials' cases; [] when there is nothing
 ```
 
 ```sh

@@ -21,9 +21,12 @@ It is young. The loop is built; parts of the promise are not ([what is missing](
    author's own estimate of the chance that it works.
 4. **The trial is fixed** before it runs, so the rule cannot be bent to fit the result.
 5. **The trial runs.** What is there now is measured twice in each round, so the noise is known, and each change once.
-6. **A pull request** puts in the change that held and gained most, with the numbers. If none held, it only keeps
-   what was found, so it is not tried again blindly.
-7. **You merge or close it.** Until then Morphogen waits. The next change is measured on top of what you decided.
+6. **What held is tried once more**, alone, since the best of several is flattered by being the best.
+7. **A pull request** puts it in, with the numbers. If nothing held twice, it only keeps what was found, so it is not
+   tried again blindly.
+8. **You merge or close it.** Until then Morphogen waits. The next change is measured on top of what you decided.
+9. **It looks whether the change helps in use**, if you name a command that measures it there. When it is worse, a pull
+   request takes it back.
 
 `morphogen maintain` takes one step through this; `morphogen maintain --every 30` goes on by itself.
 
@@ -67,7 +70,8 @@ and it says where the project stands and what the next step is.
 ## What keeps it honest
 
 - The map limits what a change may touch. A patch that goes further is refused.
-- The rule is fixed before the trial, the trial runs once, and a gain must be more than noise.
+- The rule is fixed before the trial, and a gain must be more than noise, twice. In simulations of changes that do
+  nothing, 3 to 6 questions in 100 held once and hardly any twice.
 - A person merges.
 - The judge adds more: the author cannot edit how it scores, and held-out answers can be kept out of its reach.
   Why that matters: [docs/why-a-judge.md](docs/why-a-judge.md).
@@ -86,7 +90,7 @@ through **by hand**, before `maintain` existed. Sources:
 
 ## Not built yet
 
-- Checking that a merged change also helps in use, and taking it back when it does not.
+- Taking a change back by itself: when one is worse in use, a pull request does it, and you merge that too.
 - `maintain` has been tested with stand-ins for the author, the trials and GitHub, not yet with a real author.
 - A trial's commands run as you, without a sandbox, with the proposed change applied. Read what a part allows to
   change. Hidden folders are left out of the author's copy, which is not a wall on one machine.
