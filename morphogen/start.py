@@ -146,9 +146,9 @@ maintain:
   # Who has the ideas: `claude` is Claude Code (2.1.248 or later), on your subscription; it is sent the files of this repository. Or a command of
   # yours. Left out: nobody is asked.
   author: claude
-  # How it works. `harness`: it finds its own way, and may build, run and measure in the sandbox below. `constrained`: it edits files, one small
+  # How it works. `coding-harness`: it finds its own way, and may build, run and measure in the sandbox below. `constrained-harness`: it edits files, one small
   # change at a time, and runs nothing, for a small model.
-  author_way: harness
+  author_way: coding-harness
   author_model: sonnet
   # author_usd: 3      # what one idea may cost at list price, as Claude Code counts it (harness only)
   # ideas: 1           # changes to try for a question

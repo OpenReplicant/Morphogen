@@ -1,0 +1,171 @@
+"""The constrained harness (morphogen/constrained.py), with a stand-in for the model's server: what is asked, what is done with bad answers, and that
+only what helps in practice stays."""
+
+import io
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import redirect_stderr
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest import mock
+
+import yaml
+
+from morphogen import bench, constrained as co
+
+IDEA = {"cause": "it waits", "change": "wait less", "name": "Less waiting!", "against": "it may miss", "chance": 70}
+
+
+def block(old, new):
+    return f"Here it is:\n<<<<<<< OLD\n{old}\n=======\n{new}\n>>>>>>> NEW\n"
+
+
+class Server(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        self.server.asked.append((body, self.headers.get("authorization")))
+        said = self.server.said.pop(0) if self.server.said else {}
+        if isinstance(said, int):
+            self.send_response(said)
+            self.end_headers()
+            return
+        out = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": said if isinstance(said, str) else json.dumps(said)}}]}).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *a):
+        pass
+
+
+class Edits(unittest.TestCase):
+    TEXT = "a = 1\nb = 2\nif b:\n    a = 1\n"
+
+    def test_blocks_are_put_in(self):
+        self.assertEqual(co.edited(self.TEXT, block("b = 2", "b = 3\nc = 4")), "a = 1\nb = 3\nc = 4\nif b:\n    a = 1\n")
+        self.assertEqual(co.edited(self.TEXT, block("b = 2  ", "b = 3")), "a = 1\nb = 3\nif b:\n    a = 1\n")
+        self.assertEqual(co.edited(self.TEXT, block("a = 1\nb = 2", "b = 2") + block("if b:", "if not b:")), "b = 2\nif not b:\n    a = 1\n")
+        self.assertEqual(co.edited(self.TEXT, "<<<<<<< OLD\nb = 2\n=======\n>>>>>>> NEW"), "a = 1\nif b:\n    a = 1\n")
+
+    def test_a_line_that_is_part_of_another_is_told_from_it(self):
+        self.assertEqual(co.edited(self.TEXT, block("a = 1", "a = 2")), "a = 2\nb = 2\nif b:\n    a = 1\n")
+        with self.assertRaisesRegex(ValueError, "2 times"):
+            co.edited("x\ny\nx\n", block("x", "z"))
+
+    def test_what_does_not_fit_is_said(self):
+        for said, why in (("b = 3", "no block"), (block("z = 1", "z"), "not even once"), (block("    a = 2", "x"), "not even once"), (block(" ", "x"), "OLD is empty"),
+                          (block("c", "d"), "not even once")):
+            with self.subTest(said), self.assertRaisesRegex(ValueError, why):
+                co.edited(self.TEXT, said)
+
+    def test_a_long_file_comes_in_pieces_of_whole_lines(self):
+        text = "".join(f"line {i} {'x' * 90}\n" for i in range(1000))
+        w = co.windows(text)
+        self.assertEqual((w[0][0], w[-1][1]), (0, 1000))
+        self.assertTrue(all(a[1] == b[0] for a, b in zip(w, w[1:])))
+        self.assertTrue(all(sum(map(len, text.splitlines(True)[a:b])) <= co.SHOWN for a, b in w))
+        self.assertEqual(co.windows(""), [(0, 0)])
+
+
+class Way(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = Path(tmp.name)
+        self.put(["slow.py"])
+        (self.t / "slow.py").write_text("wait = 9\nprint(wait)\n")
+        (self.t / "other.py").write_text("x = 1\n")
+        self.server = HTTPServer(("127.0.0.1", 0), Server)
+        self.server.asked, self.server.said = [], []
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def put(self, change):
+        (self.t / "catalog-info.yaml").write_text(yaml.safe_dump({"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "slow"},
+            "spec": {"type": "library", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": change}}}))
+
+    def work(self, *said, practice=None, **task):
+        self.server.said = list(said)
+        task = {"question": "How can it be faster?", "parts": {"slow": ["slow.py"]}, "measured": {"slow": {"measure": "seconds", "better": "lower"}},
+                **({"practice": {"slow": "measure"}} if practice else {}), **task}
+        model = co.Model({"url": f"http://127.0.0.1:{self.server.server_port}/v1", "model": "small", "key": "K", "request": {"reasoning_effort": "low"}},
+                         time.time() + 60)
+        with mock.patch.object(bench, "run", side_effect=lambda c, cmd, t: practice((self.t / "slow.py").read_text())), redirect_stderr(io.StringIO()):
+            return co.Author(task, self.t, model, {"a": 1} if practice else None).work()
+
+    def enterContext(self, cm):
+        got = cm.__enter__()
+        self.addCleanup(cm.__exit__, None, None, None)
+        return got
+
+    def run(self, result=None):
+        with mock.patch.dict(os.environ, {"K": "secret"}):
+            return super().run(result)
+
+    def test_without_practice_the_first_edit_that_fits_is_the_answer(self):
+        got = self.work(IDEA, "I would write 3", block("wait = 9", "wait = 3"))
+        self.assertEqual((self.t / "slow.py").read_text(), "wait = 3\nprint(wait)\n")
+        self.assertEqual((got["part"], got["name"], got["says"], got["p"]), ("slow", "less-waiting", "wait less", 0.7))
+        bodies = [b for b, _ in self.server.asked]
+        self.assertEqual({k for _, k in self.server.asked}, {"Bearer secret"})
+        self.assertEqual(bodies[0]["reasoning_effort"], "low")
+        self.assertIn("wait = 9", bodies[0]["messages"][0]["content"])
+        self.assertEqual(len({b["messages"][0]["content"] for b in bodies}), 1)         # the same words first, for a server that keeps them
+        self.assertIn("could not be used: there is no block", bodies[2]["messages"][1]["content"])
+
+    def test_only_what_helps_in_practice_stays(self):
+        def practice(text):
+            n = int(text.split()[2])
+            return "Traceback: broken" if n == 0 else 'x\n{"cases": {"a": %d, "b": %d}}\n[exit 0, 1 s]' % (n, n)
+        more = lambda name, n, of=9: [{**IDEA, "change": name}, block(f"wait = {of}", f"wait = {n}")]
+        got = self.work(*more("longer", 12), *more("none", 0), *more("half", 5), *more("less", 2, 5), *more("same", "2 ", 2), 500, practice=practice)
+        self.assertEqual((self.t / "slow.py").read_text(), "wait = 2\nprint(wait)\n")
+        self.assertEqual(got["says"], "half less")
+        self.assertIn("In practice 9 became 2", got["because"])
+        last = self.server.asked[8][0]["messages"][1]["content"]
+        for said in ("longer -> not better: 9 became 12", "none -> it failed: Traceback: broken", "half -> better: 9 became 5"):
+            self.assertIn(said, last)
+
+    def test_what_must_not_get_worse(self):
+        def practice(text):
+            n = int(text.split()[2])
+            return json.dumps({"cases": {"a": n}, "keeps": {"a": int(n > 4)}})
+        with self.assertRaisesRegex(co.Lost, "what must not get worse went from 1 to 0"):
+            self.work(IDEA, block("wait = 9", "wait = 1"), 500, practice=practice,
+                      measured={"slow": {"measure": "s", "better": "lower", "keeps": {"measure": "right", "better": "higher", "at_most_loss": 0}}})
+        self.assertEqual((self.t / "slow.py").read_text(), "wait = 9\nprint(wait)\n")
+
+    def test_the_file_is_chosen_from_those_the_map_names(self):
+        self.put(["*.py"])
+        self.work({"file": "catalog-info.yaml"}, {"file": "other.py"}, IDEA, block("x = 1", "x = 2"))
+        self.assertEqual((self.t / "other.py").read_text(), "x = 2\n")
+        self.assertEqual(self.server.asked[0][0]["response_format"]["json_schema"]["schema"]["properties"]["file"]["enum"], ["other.py", "slow.py"])
+
+    def test_a_setting_keeps_to_its_range(self):
+        self.put(["set.json:wait in 1..9"])
+        (self.t / "set.json").write_text('{\n  "wait": 5,\n  "other": 1\n}\n')
+        self.work(IDEA, block('  "wait": 5,', '  "wait": 50,'), block('  "other": 1', '  "other": 2'), block('  "wait": 5,', '  "wait": 2,'))
+        self.assertEqual(json.loads((self.t / "set.json").read_text()), {"wait": 2, "other": 1})
+        said = [b["messages"][1]["content"] for b, _ in self.server.asked]
+        self.assertIn("outside 1 to 9", said[2])
+        self.assertIn("may change only in", said[3])
+
+    def test_a_server_that_fails_or_a_key_that_is_missing(self):
+        with self.assertRaisesRegex(co.Lost, "server: 500"):
+            self.work(500)
+        with mock.patch.dict(os.environ, {"K": ""}), self.assertRaisesRegex(co.Lost, "variable K"):
+            self.work()
+
+    def test_a_thought_in_front_is_no_answer(self):
+        self.work("<think>{\"cause\": 1}</think>" + json.dumps(IDEA), block("wait = 9", "wait = 3"))
+        self.assertIn("wait = 3", (self.t / "slow.py").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,6 @@
 """The author's workbench: one MCP tool, `run`, by which a coding harness builds, runs and measures in its own copy of the system, in a container.
 
-An author that is a strong model in a harness (`author_way: harness`, maintain.py) is told what is to get better and how it is judged, and finds its own way
+An author that is a strong model in a harness (`author_way: coding-harness`, maintain.py) is told what is to get better and how it is judged, and finds its own way
 there. For that it has to be able to try things. Its commands run in the image that the trials run in, without a network, with nothing of the operator's
 but the copy it works in: no case that is hidden from it is there. What it finds is practice and decides nothing: the trial does, afterwards, on
 cases that it never saw.

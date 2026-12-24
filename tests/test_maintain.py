@@ -431,8 +431,8 @@ class Maintaining(Base):
         self.author("cat \"$MORPHOGEN_MCP\" > $SEEN/mcp; b=$(sed 's/.*\"\\([^\"]*bench.json\\)\".*/\\1/' \"$MORPHOGEN_MCP\"); cat \"$b\" > $SEEN/bench\n"
                     "echo x > built; echo short > words.md")
         self.assertEqual(self.maintain(**self.BOX).bench, None)         # a command that says nothing is asked as before
-        self.maintain(**self.BOX, author_way="harness", trials=str(self.t / "away"))     # trials elsewhere, and the author's own runs here
-        self.step(**self.BOX, author_way="harness")
+        self.maintain(**self.BOX, author_way="coding-harness", trials=str(self.t / "away"))     # trials elsewhere, and the author's own runs here
+        self.step(**self.BOX, author_way="coding-harness")
         told = (self.seen / "task").read_text()
         self.assertIn("how you go about it is up to you", told)
         self.assertNotIn("You can run nothing", told)
@@ -450,7 +450,7 @@ class Maintaining(Base):
     def test_claude_is_given_the_workbench_or_file_tools(self):
         self.script("bin/podman", ENGINE)
         self.script("bin/claude", f"#!/bin/sh\necho \"$@\" > {self.seen}/args\ncat > /dev/null\necho short > words.md\necho '{says()}'\n")
-        for i, (more, free) in enumerate((({}, True), ({"author_way": "constrained"}, False), ({"author_model": "opus", "author_usd": 7}, True))):
+        for i, (more, free) in enumerate((({}, True), ({"author_way": "constrained-harness"}, False), ({"author_model": "opus", "author_usd": 7}, True))):
             m = self.maintain(**self.BOX, **more, author="claude", dir=str(self.t / f"o{i}"))
             m.dir.mkdir()
             m._sync()
@@ -471,7 +471,7 @@ class Maintaining(Base):
         self.assertFalse((self.seen / "asked").exists())
 
     def test_the_way_of_an_author_has_to_fit(self):
-        for bad, why in (({"author_way": "free"}, "harness. or .constrained"), ({"author_way": "harness"}, "needs a .sandbox"), ({"author_usd": 0}, "above 0"),
+        for bad, why in (({"author_way": "free"}, "harness. or .constrained"), ({"author_way": "coding-harness"}, "needs a .sandbox"), ({"author_usd": 0}, "above 0"),
                          ({"author_minutes": "x"}, "above 0"), ({"author_model": "-x"}, "name of a model")):
             with self.assertRaisesRegex(maintain.MaintainError, why):
                 self.maintain(**bad)

@@ -12,16 +12,18 @@ operator's settings, in morphogen.local.yaml, which no commit can change:
 
     maintain:
       work: ~/where/the/system/layer/writes/its/work/items
-      author: claude             # who has the ideas: `claude` (Claude Code, on your subscription) or a command. Left out: nobody; answers that
-                                 # somebody else gives (`morphogen questions propose`) are carried on all the same
-      author_way: harness        # how it works: `harness`, a strong model that finds its own way and may run things in the sandbox, or
-                                 # `constrained`, one small change by editing files only. Left out: harness for `claude` where there is a sandbox
-      author_model: sonnet       # for `claude`
-      author_usd: 3              # what `claude` may spend on one idea at list price, in the way `harness`
-      author_minutes: 60         # for one idea; 30 in the way `constrained`
+      author: claude             # who has the ideas: `claude` (Claude Code, on your subscription), `model` (a model of `author_url`, in Morphogen's
+                                 # own harness), or a command. Left out: nobody; answers that somebody else gives (`morphogen questions propose`) are carried on all the same
+      author_way: coding-harness # how it works: a strong model that finds its own way and may run things in the sandbox; or `constrained-harness`,
+                                 # one small change, step by step. Left out: coding-harness for `claude` where there is a sandbox
+      author_model: sonnet       # for `claude` and `model`
+      author_url: http://127.0.0.1:8080/v1     # for `model`: a server that speaks OpenAI's chat completions
+      author_key: MY_KEY         # for `model`: the variable that holds its key, if it needs one; and `author_request: {...}`, more for each request
+      author_usd: 3              # what `claude` may spend on one idea at list price, in the way `coding-harness`
+      author_minutes: 60         # for one idea; 30 in the way `constrained-harness`
       hide: [cases]              # files and folders the author is not given, beside earlier runs; needed with an author, [] for none
       author_env: [MY_KEY]       # variables that its command needs, beside HOME, PATH and the like
-      ideas: 2                   # changes for a question; 1 in the way `harness`, which tries more than one by itself
+      ideas: 2                   # changes for a question; 1 in the way `coding-harness`, which tries more than one by itself
       author_every_h: 24         # for a missed goal it is not asked again sooner; after a try that gave nothing sooner, an hour at first. A question
                                  # that a person asked goes ahead at once, and waits only after a try of its own that gave nothing
       trials: sh trials/away.sh  # where trials run, a command: `run NAME`, `status NAME` (none, running, done or failed), `get NAME`,
@@ -62,8 +64,9 @@ nobody's yes, only whether it is taken back does.
 
 It cannot see what else changed in those days. A question is asked when a number was bad, so part of a gain in use may be that passing.
 
-**Two ways to have an idea.** What a strong model does best is measure, try and try again, so in the way `harness` it gets the goal, the limits, what was tried
-before and a workbench (`bench.py`), and nobody tells it how. A small model needs the way told: `constrained`. All that is around it is the same. Another harness
+**Two ways to have an idea.** What a strong model does best is measure, try and try again, so in the way `coding-harness` it gets the goal, the limits, what was tried
+before and a workbench (`bench.py`), and nobody tells it how. A small model needs the way told: in the way `constrained-harness` a program
+(`constrained.py`, for `author: model`) asks it one narrow question at a time, makes the edits and runs the practice itself. All that is around it is the same. Another harness
 than Claude Code finds the workbench as an MCP configuration in the file that MORPHOGEN_MCP names. A trial can name a `practice`: a command that
 measures on cases which the author may see.
 
@@ -170,24 +173,31 @@ class Maintain:
     def __init__(self, root: Path, cfg: dict | None = None):
         self.root = Path(root).resolve()
         c = (local_config(self.root) if cfg is None else cfg).get("maintain") or {}
-        known = {"work", "author", "author_env", "ideas", "author_every_h", "author_way", "author_model", "author_usd", "author_minutes", "trials", "hide", "dir", "base", "live", "live_days", *SANDBOX}
+        known = {"work", "author", "author_env", "ideas", "author_every_h", "author_way", "author_model", "author_usd", "author_minutes", "author_url", "author_key",
+                 "author_request", "trials", "hide", "dir", "base", "live", "live_days", *SANDBOX}
         if set(c) - known:
             raise MaintainError(f"maintain: unknown settings {sorted(set(c) - known)}")
         self.c = c
-        way = c.get("author_way")
-        if way not in (None, "harness", "constrained"):
-            raise MaintainError("maintain: author_way is `harness` or `constrained`")
-        if c.get("trials") and any(k in c for k in SANDBOX) and way != "harness":
+        way, model = c.get("author_way"), c.get("author") == "model"
+        runs = way == "coding-harness" or model         # it has things run here, or Morphogen does for it
+        if way not in (None, "coding-harness", "constrained-harness"):
+            raise MaintainError("maintain: author_way is `coding-harness` or `constrained-harness`")
+        if c.get("trials") and any(k in c for k in SANDBOX) and not runs:
             raise MaintainError("maintain: `sandbox` is for what runs here, and `trials` runs the trials elsewhere, where it has no say: leave one of them "
-                                "out, or say `author_way: harness`, for an author that runs things here")
+                                "out, or say `author_way: coding-harness`, for an author that runs things here")
+        if model and (way == "coding-harness" or not c.get("author_url") or not c.get("author_model")):
+            raise MaintainError("maintain: `author: model` works in the constrained-harness, and needs `author_url` and `author_model`")
+        if not isinstance(c.get("author_request", {}), dict):
+            raise MaintainError("maintain: author_request is what each request to the model has beside its question, such as {reasoning_effort: low}")
         try:
-            box = None if c.get("trials") and way != "harness" else sandbox_named(c)
+            box = None if c.get("trials") and (not runs or model and "sandbox" not in c) else sandbox_named(c)
         except SandboxError as e:
             raise MaintainError(str(e)) from None
-        if way == "harness" and not box:
-            raise MaintainError("maintain: `author_way: harness` runs what the author tries, so it needs a `sandbox`: podman or docker")
+        if way == "coding-harness" and not box:
+            raise MaintainError("maintain: `author_way: coding-harness` runs what the author tries, so it needs a `sandbox`: podman or docker")
         self.sandbox = None if c.get("trials") else box
-        self.bench = box if way == "harness" or way is None and c.get("author") == "claude" else None      # where the author may run things
+        self.free = bool(box) and (way == "coding-harness" or way is None and c.get("author") == "claude")
+        self.bench = box if self.free or model else None        # where the author's own runs are
         for k in ("author_usd", "author_minutes"):
             if k in c and (type(c[k]) not in (int, float) or not c[k] > 0):
                 raise MaintainError(f"maintain: {k} is a number above 0")
@@ -564,7 +574,7 @@ class Maintain:
             # counted before it is asked, so that one that never comes back is not asked at each step either
             self._state(failed={"at": time.time(), "n": failed["n"] + 1}, empty={**state.get("empty", {}), name: state.get("empty", {}).get(name, 0) + 1})
             parts, why = self._parts(q, name)
-            for _ in range(int(self.c.get("ideas", 1 if self.bench else 2)) if parts else 0):
+            for _ in range(int(self.c.get("ideas", 1 if self.free else 2)) if parts else 0):
                 try:
                     a = self._idea(s, parts, got)
                     if got and a["part"] != got[0]["part"]:
@@ -625,7 +635,8 @@ class Maintain:
 
     def _idea(self, s: dict, parts: dict, got: list[dict]) -> dict:
         """One change from the author, made in a copy of the system without its history, what is hidden and earlier runs."""
-        cmd, minutes = shlex.split(self.c["author"]), float(self.c.get("author_minutes", 60 if self.bench else 30))
+        cmd, minutes = shlex.split(self.c["author"]), float(self.c.get("author_minutes", 60 if self.free else 30))
+        by = Path(cmd[0]).name
         if cmd == ["claude"]:
             cmd = [*shlex.split(DEFAULT_WORKER), "--restricted"]
             cmd[cmd.index("--model") + 1] = str(self.c.get("author_model", "sonnet"))
@@ -643,8 +654,11 @@ class Maintain:
         task = {"question": s["question"], "seen": s["asked"], "parts": parts, "goals": self._goals(parts), "tried_before": tried,
                 **({"about": s["of"]} if "of" in s else {}),
                 "tried_beside_yours": [{k: a[k] for k in ("part", "name", "says")} for a in got]}
-        if self.bench:
-            task |= {"practice": {p: t["practice"] for p in parts if (t := yaml.safe_load((q.dir / "trials" / f"{p}.yaml").read_text())).get("practice")},
+        if self.free or cmd == ["model"]:
+            own = {p: q.dir / "trials" / f"{p}.yaml" for p in parts}
+            task |= {"measured": {p: {k: t[k] for k in ("measure", "better", "keeps") if k in t} for p, f in own.items()
+                                  if (t := qs._trial(q, f, qs._part(q, p)[1]))},
+                     "practice": {p: t["practice"] for p, f in own.items() if (t := yaml.safe_load(f.read_text())).get("practice")},
                      "you_have": {"minutes": minutes, **({"dollars": self.c.get("author_usd", 3)} if self.c["author"] == "claude" else {})}}
         env = {k: os.environ[k] for k in (*AUTHOR_ENV, *self.c.get("author_env", [])) if k in os.environ}
         tar = subprocess.run(["git", "archive", "HEAD"], cwd=self.tree, capture_output=True, check=True).stdout
@@ -668,11 +682,17 @@ class Maintain:
                 here = {k: os.environ[k] for k in ("PATH", "HOME", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "DOCKER_HOST") if k in os.environ}
                 tools.write_text(json.dumps({"mcpServers": {"bench": {"command": sys.executable, "args": ["-m", "morphogen.bench", str(Path(two, "bench.json"))],
                                                                        "env": {**here, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}}}}))
-                env |= {"MORPHOGEN_MCP": str(tools), "MCP_TOOL_TIMEOUT": str(1000 * (bench.LONGEST + 60))}
+                env |= {"MORPHOGEN_BENCH": str(Path(two, "bench.json")), "MORPHOGEN_MCP": str(tools), "MCP_TOOL_TIMEOUT": str(1000 * (bench.LONGEST + 60))}
                 if self.c["author"] == "claude":
                     cmd += ["--mcp-config", str(tools), "--allowedTools", "mcp__bench__run", "--max-budget-usd", str(self.c.get("author_usd", 3))]
+            if cmd == ["model"]:
+                cmd, by, key = [sys.executable, "-m", "morphogen.constrained"], str(self.c["author_model"]), self.c.get("author_key")
+                # its program is Morphogen's own, and calls the engine itself
+                env |= {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "DOCKER_HOST", *([key] if key else [])) if k in os.environ}
+                env |= {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "MORPHOGEN_MODEL": json.dumps({
+                    "url": self.c["author_url"], "model": self.c["author_model"], "key": key, "request": self.c.get("author_request", {})})}
             said = _run(cmd, work, timeout=60 * minutes, what="the author", env={**env, "PWD": str(work)},
-                        input=(FREE if self.bench else PROMPT) + TASK + json.dumps(task, indent=1, ensure_ascii=False))
+                        input=(FREE if self.free else PROMPT) + TASK + json.dumps(task, indent=1, ensure_ascii=False))
             # The repository it is compared in is made only now and elsewhere, and reads nobody's settings: git runs commands that a setting, a
             # filter or a hook names, and the author can write any file in its copy.
             alone = {"PATH": os.environ.get("PATH", ""), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -702,7 +722,7 @@ class Maintain:
                 if not qs.NAME.fullmatch(str(a["name"])) or a["name"] in ("now", "again") or not 0 <= float(a["p"]) <= 1:
                     raise MaintainError(f"the author's name or chance for it is not one: {a['name']!r}, {a['p']!r}")
                 return {"part": str(a["part"]), "name": str(a["name"]), "says": str(a["says"]), "p": float(a["p"]), "because": str(a["because"]),
-                        "by": Path(cmd[0]).name, "patch": patch}
+                        "by": by, "patch": patch}
         raise MaintainError("the author did not say what its change is")
 
     # ---- the trial, and what comes of it
