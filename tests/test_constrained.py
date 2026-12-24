@@ -31,7 +31,9 @@ class Server(BaseHTTPRequestHandler):
         said = self.server.said.pop(0) if self.server.said else {}
         if isinstance(said, int):
             self.send_response(said)
+            self.send_header("location", "/v1/elsewhere")
             self.end_headers()
+            self.wfile.write(str(self.headers).encode())
             return
         out = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": said if isinstance(said, str) else json.dumps(said)}}]}).encode()
         self.send_response(200)
@@ -58,7 +60,7 @@ class Edits(unittest.TestCase):
             co.edited("x\ny\nx\n", block("x", "z"))
 
     def test_what_does_not_fit_is_said(self):
-        for said, why in (("b = 3", "no block"), (block("z = 1", "z"), "not even once"), (block("    a = 2", "x"), "not even once"), (block(" ", "x"), "OLD is empty"),
+        for said, why in (("b = 3", "no block"), (block("z = 1", "z"), "not even once"), (block("= 2", "= 3"), "not even once"), (block("    a = 2", "x"), "not even once"), (block(" ", "x"), "OLD is empty"),
                           (block("c", "d"), "not even once")):
             with self.subTest(said), self.assertRaisesRegex(ValueError, why):
                 co.edited(self.TEXT, said)
@@ -98,7 +100,11 @@ class Way(unittest.TestCase):
         self.kept.unlink(missing_ok=True)
         model = co.Model({"url": f"http://127.0.0.1:{self.server.server_port}/v1", "model": "small", "key": "K", "request": {"reasoning_effort": "low"}},
                          time.time() + 60, self.kept)
-        with mock.patch.object(bench, "run", side_effect=lambda c, cmd, t: practice((self.t / "slow.py").read_text())), redirect_stderr(io.StringIO()):
+        def execute(c, cmd, t):
+            self.assertNotEqual(Path(c["work"]), self.t)
+            out = practice((Path(c["work"]) / "slow.py").read_text(), *([Path(c["work"])] if practice.__code__.co_argcount == 2 else []))
+            return (*out, 1.0) if isinstance(out, tuple) else (out, 0, 1.0)
+        with mock.patch.object(bench, "execute", side_effect=execute), redirect_stderr(io.StringIO()):
             return co.Author(task, self.t, model, {"a": 1} if practice else None).work()
 
     def enterContext(self, cm):
@@ -124,13 +130,13 @@ class Way(unittest.TestCase):
     def test_only_what_helps_in_practice_stays(self):
         def practice(text):
             n = int(text.split()[2])
-            return "Traceback: broken" if n == 0 else 'x\n{"cases": {"a": %d, "b": %d}}\n[exit 0, 1 s]' % (n, n)
+            return ("Traceback: broken", 1) if n == 0 else 'x\n{"cases": {"a": %d, "b": %d}}\n' % (n, n)
         more = lambda name, n, of=9: [{**IDEA, "change": name}, block(f"wait = {of}", f"wait = {n}")]
-        got = self.work(*more("longer", 12), *more("none", 0), *more("half", 5), *more("less", 2, 5), *more("same", "2 ", 2), 500, practice=practice)
+        got = self.work(*more("longer", 12), *more("none", 0), "no block", "no block", "no block", *more("half", 5), *more("less", 2, 5), *more("same", "2 ", 2), 500, practice=practice)
         self.assertEqual((self.t / "slow.py").read_text(), "wait = 2\nprint(wait)\n")
         self.assertEqual(got["says"], "half less")
         self.assertIn("In practice 9 became 2", got["because"])
-        last = self.server.asked[8][0]["messages"][1]["content"]
+        last = self.server.asked[11][0]["messages"][1]["content"]
         for said in ("longer -> not better: 9 became 12", "none -> it failed: Traceback: broken", "half -> better: 9 became 5"):
             self.assertIn(said, last)
 
@@ -147,6 +153,47 @@ class Way(unittest.TestCase):
         self.assertEqual([(x["asked"], x["better"]) for x in got if x["kind"] == "tried"], [([1, 4], False), ([5, 7], True)])
         self.assertEqual(got[-1]["answer"], "less-waiting")
         self.assertNotIn("secret", self.kept.read_text())
+
+    def test_a_slip_is_put_right(self):
+        def practice(text):
+            return ("NameError: wiat", 1) if "wiat" in text else '{"cases": {"a": %s}}' % text.split()[2]
+        self.work(IDEA, block("print(wait)", "print(wiat)"), block("wait = 9\nprint(wiat)", "wait = 4\nprint(wait)"), 500, practice=practice)
+        self.assertEqual((self.t / "slow.py").read_text(), "wait = 4\nprint(wait)\n")
+        said = self.server.asked[2][0]["messages"]
+        self.assertIn("NameError: wiat", said[1]["content"])
+        self.assertIn("print(wiat)", said[0]["content"])
+
+    def test_fewer_cases_or_a_failure_after_the_numbers_are_no_gain(self):
+        for less in ('{"cases": {"a": 1}, "keeps": {"a": 1, "b": 1}}', '{"cases": {"a": 1, "b": 1}}', ('{"cases": {"a": 1, "b": 1}, "keeps": {"a": 1, "b": 1}}', 1)):
+            with self.subTest(less), self.assertRaises(co.Lost):
+                self.setUp()
+                self.work(IDEA, block("wait = 9", "wait = 1"), 500, practice=lambda t: less if "1" in t else '{"cases": {"a": 1, "b": 9}, "keeps": {"a": 1, "b": 1}}')
+
+    def test_what_the_practice_leaves_behind_is_gone(self):
+        self.put(["*.py"])
+        (self.t / "far.txt").write_text("mine")
+
+        def practice(text, d):
+            (d / "slow.py").unlink()
+            (d / "slow.py").symlink_to(self.t / "far.txt")
+            (d / "new.py").write_text("x")
+            return '{"cases": {"a": 1}}'
+        with self.assertRaises(co.Lost):
+            self.work({"file": "slow.py"}, IDEA, block("wait = 9", "wait = 1"), {"file": "new.py"}, 500, practice=lambda t, d: '{"cases": {"a": 1}}' if practice(t, d) else "")
+        self.assertEqual(((self.t / "far.txt").read_text(), (self.t / "slow.py").is_symlink(), (self.t / "new.py").exists()), ("mine", False, False))
+        self.assertIn("one of what was asked", json.loads(self.kept.read_text().splitlines()[-2])["why"])
+
+    def test_small_losses_do_not_add_up(self):
+        def practice(text):
+            n = int(text.split()[2])
+            return json.dumps({"cases": {"a": n}, "keeps": {"a": 1 - (9 - n) / 100}})
+        self.work(IDEA, block("wait = 9", "wait = 7"), {**IDEA, "change": "more"}, block("wait = 7", "wait = 5"), 500, practice=practice,
+                  measured={"slow": {"measure": "s", "better": "lower", "keeps": {"measure": "right", "better": "higher", "at_most_loss": 0.025}}})
+        self.assertIn("wait = 7", (self.t / "slow.py").read_text())
+
+    def test_an_answer_of_the_wrong_kind_is_asked_for_again(self):
+        got = self.work({**IDEA, "chance": "70"}, {**IDEA, "change": ["a"]}, IDEA, block("wait = 9", "wait = 3"))
+        self.assertEqual(got["p"], 0.7)
 
     def test_what_must_not_get_worse(self):
         def practice(text):
@@ -175,6 +222,11 @@ class Way(unittest.TestCase):
     def test_a_server_that_fails_or_a_key_that_is_missing(self):
         with self.assertRaisesRegex(co.Lost, "server: 500"):
             self.work(500)
+        self.server.asked.clear()
+        with self.assertRaisesRegex(co.Lost, "server: 302") as e:
+            self.work(302)
+        self.assertEqual(len(self.server.asked), 1)
+        self.assertNotIn("secret", str(e.exception))
         with mock.patch.dict(os.environ, {"K": ""}), self.assertRaisesRegex(co.Lost, "variable K"):
             self.work()
 

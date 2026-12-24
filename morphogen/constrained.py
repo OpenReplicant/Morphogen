@@ -17,7 +17,7 @@ starts it for `author: model`, with
 
 **What was asked is kept**, since most of these questions are a choice of a few, and what came of the choice is known later. So they are examples, out
 of real use, from which something cheaper can learn to answer one: a decision model, a small classifier, a rule. A line of kind `asked` has the `step` (part,
-file, piece, idea or edit), the whole question, its `options` where it is a choice, what was said and whether it could be used; one of kind `tried` names the
+file, piece, idea, edit or repair), the whole question, its `options` where it is a choice, what was said and whether it could be used; one of kind `tried` names the
 questions that led to a change, by their numbers, and says what it did in practice; `maintain` adds one of kind `trial` with what the trial said. The file
 holds what the questions hold, pieces of the system's files too: it stays on this machine, in maintain's own folder.
 
@@ -27,9 +27,11 @@ inside JSON is what small models get wrong most.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
+import shutil
 import statistics
 import sys
 import tempfile
@@ -43,13 +45,21 @@ from .project import Project, _glob_re
 
 SHOWN = 24_000          # characters of a file in one question: some 7,000 tokens
 LONGEST = 3000          # tokens of an answer with its thinking. A small model that needs more is mostly going round in circles
-IDEAS = 6               # at most, one after the other, on top of the best so far
+IDEAS = 4               # in a row that did not help, and it is over; each builds on the best so far
+REPAIRS = 2             # of a change that does not run
 TRIES = 3               # for an answer that does not fit
 BLOCK = re.compile(r"^<{5,}[ \w]*\n(.*?)^={5,}[ ]*\n(.*?)^>{5,}", re.S | re.M)
 
 
 class Lost(RuntimeError):
     """There is no answer to be had."""
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    """The key is for the server that was named, and for none that it points to."""
+
+    def redirect_request(self, *a):
+        return None
 
 
 class Model:
@@ -99,12 +109,16 @@ class Model:
             raise Lost("the time is over")
         req = urllib.request.Request(self.url, json.dumps(body).encode(), self.headers)
         try:
-            with urllib.request.urlopen(req, timeout=left) as r:
+            with urllib.request.build_opener(_Stay).open(req, timeout=left) as r:
                 got = json.load(r)
-                return {**got["choices"][0], "usage": got.get("usage") or {}}
+            one = got["choices"][0]
+            if not isinstance(one["message"].get("content") or "", str):
+                raise ValueError("an answer that is no text")
+            return {**one, "usage": got.get("usage") or {}}
         except urllib.error.HTTPError as e:
-            raise Lost(f"the model's server: {e.code}: {e.read(300).decode(errors='replace')}") from None
-        except (OSError, ValueError, LookupError, TypeError) as e:
+            said, key = e.read(300).decode(errors="replace"), self.headers.get("authorization", "Bearer ")[7:]
+            raise Lost(f"the model's server: {e.code}: {said.replace(key, '...') if key else said}") from None
+        except (OSError, ValueError, LookupError, TypeError, AttributeError, http.client.HTTPException) as e:
             raise Lost(f"the model's server: {type(e).__name__}: {e}") from None
 
     def ask(self, step: str, system: str, text: str, **fields: dict) -> dict:
@@ -115,7 +129,8 @@ class Model:
         def check(said: str) -> dict:
             got = json.JSONDecoder().raw_decode(said[said.index("{"):])[0]
             for k, f in fields.items():
-                if k not in got or "enum" in f and got[k] not in f["enum"] or f.get("type") == "string" and not str(got[k]).strip():
+                kind = KINDS.get(f.get("type"), object)
+                if k not in got or type(got[k]) is bool or not isinstance(got[k], kind) or got[k] not in f.get("enum", [got[k]]) or kind is str and not got[k].strip():
                     raise ValueError(f"`{k}` is not one of what was asked for")
             return got
         for _ in range(TRIES):
@@ -127,6 +142,7 @@ class Model:
 
 
 TEXT = {"type": "string"}
+KINDS = {"string": str, "integer": int}
 
 
 def windows(text: str) -> list[tuple[int, int]]:
@@ -141,22 +157,22 @@ def windows(text: str) -> list[tuple[int, int]]:
 
 
 def edited(text: str, said: str) -> str:
-    """The text with the edits of an answer put in. Each names lines that are there once; blanks at the ends of lines may differ."""
+    """The text with the edits of an answer put in. Each names whole lines that are there once; blanks at their ends may differ."""
     blocks = BLOCK.findall(said)
     if not blocks:
         raise ValueError("there is no block with <<<<<<< OLD, =======, >>>>>>> NEW")
     for old, new in blocks:
         if not old.strip():
             raise ValueError("OLD is empty: it has to hold the lines that are replaced, or the line that the new ones follow")
-        if text.count(old) == 1:
-            begin = text.index(old)
-        else:
-            have, want = text.splitlines(keepends=True), [x.rstrip() for x in old.splitlines()]
-            at = [i for i in range(len(have) - len(want) + 1) if [x.rstrip() for x in have[i:i + len(want)]] == want]
-            if len(at) != 1:
-                raise ValueError(f"these lines of OLD are in the file {len(at) or 'not even'} {'times' if at else 'once'}; copy them just as they are, "
-                                 f"{'with more lines around them' if at else 'with their blanks'}:\n{old}")
-            begin, old = len("".join(have[:at[0]])), "".join(have[at[0]:at[0] + len(want)])
+        have, want = text.splitlines(keepends=True), old.splitlines()
+        for as_is in (lambda x: x.rstrip("\r\n"), str.rstrip):
+            at = [i for i in range(len(have) - len(want) + 1) if [as_is(x) for x in have[i:i + len(want)]] == [as_is(x) for x in want]]
+            if at:
+                break
+        if len(at) != 1:
+            raise ValueError(f"these lines of OLD are in the file {len(at) or 'not even'} {'times' if at else 'once'}; copy them just as they are, "
+                             f"{'with more lines around them' if at else 'whole, and with their blanks'}:\n{old}")
+        begin, old = len("".join(have[:at[0]])), "".join(have[at[0]:at[0] + len(want)])
         if new and old.endswith("\n") and not new.endswith("\n"):
             new += "\n"
         text = text[:begin] + new + text[begin + len(old):]
@@ -198,32 +214,41 @@ class Author:
 
     def practice(self) -> dict | str | None:
         """What the part's practice gives on the files as they are: its cases and keeps, each as a mean of two runs; what went wrong, in words; or None
-        when there is none to run."""
+        when there is none to run. It is run in a copy that is thrown away: what it runs was written by a model, and could leave anything there."""
         cmd = (self.task.get("practice") or {}).get(self.part)
         if not cmd or not self.bench:
             return None
         runs = []
-        for _ in range(2):
-            out = bench.run(self.bench, cmd, max(1, min(bench.LONGEST, int(self.model.until - time.time()))))
-            got = None
-            for line in reversed(out.splitlines()):
+        with tempfile.TemporaryDirectory(prefix="morphogen-practice-", ignore_cleanup_errors=True) as tmp:
+            shutil.copytree(self.root, Path(tmp, "src"), symlinks=True)
+            for _ in range(2):
+                out, code, _s = bench.execute({**self.bench, "work": str(Path(tmp, "src").resolve())}, cmd, int(self.model.until - time.time()))
+                if code != 0:
+                    return f"{out[-1500:]}\n[{'it did not end in time' if code is None else f'exit {code}'}]"
+                got = None
+                for line in reversed(out.splitlines()):
+                    try:
+                        got = json.loads(line)
+                        break
+                    except ValueError:
+                        continue
                 try:
-                    got = json.loads(line)
-                    break
-                except ValueError:
-                    continue
-            try:
-                runs.append({k: statistics.fmean(map(float, got[k].values())) for k in ("cases", "keeps") if k in got})
-                runs[-1]["cases"]
-            except (AttributeError, KeyError, TypeError, ValueError, statistics.StatisticsError):
-                return out[-1500:]
-        return {**{k: statistics.fmean(r[k] for r in runs) for k in runs[0]}, "apart": abs(runs[0]["cases"] - runs[1]["cases"])}
+                    runs.append({k: {c: float(v) for c, v in got[k].items()} for k in ("cases", "keeps") if k in got})
+                    statistics.fmean(runs[-1]["cases"].values())
+                except (AttributeError, KeyError, TypeError, ValueError, statistics.StatisticsError):
+                    return out[-1500:]
+        names = {k: sorted(v) for k, v in runs[0].items()}
+        if any({k: sorted(v) for k, v in r.items()} != (self.began or {"names": names})["names"] for r in runs):
+            return f"it did not measure the same cases each time:\n{out[-1000:]}"
+        means = [{k: statistics.fmean(v.values()) for k, v in r.items() if v} for r in runs]
+        return {**{k: statistics.fmean(m[k] for m in means) for k in means[0]}, "apart": abs(means[0]["cases"] - means[1]["cases"]), "names": names}
 
     def better(self, new: dict, old: dict) -> bool:
+        """Better than what is held now; and what must not get worse is no worse than at the beginning, however many small steps it took."""
         m = self.task["measured"][self.part]
         gain = (new["cases"] - old["cases"]) * (1 if m["better"] == "higher" else -1)
         keep = m.get("keeps")
-        loss = (old["keeps"] - new["keeps"]) * (1 if keep["better"] == "higher" else -1) if keep and "keeps" in new and "keeps" in old else 0
+        loss = (self.began["keeps"] - new["keeps"]) * (1 if keep["better"] == "higher" else -1) if keep and "keeps" in new else 0
         return gain > max(new["apart"], old["apart"]) and loss <= (keep or {}).get("at_most_loss", 0)
 
     # ---- what the model is asked
@@ -248,7 +273,7 @@ class Author:
 
     def place(self) -> tuple[str, int]:
         """Which file, and which piece of it."""
-        files = self.files()
+        files = list(self.first)
         rel = files[0]
         if len(files) > 1:
             sizes = "\n".join(f"- {f} ({(self.root / f).stat().st_size} bytes)" for f in files[:200])
@@ -273,7 +298,14 @@ class Author:
                               "(from 0 to 100, that it helps and breaks nothing).",
                               cause=TEXT, change=TEXT, name=TEXT, against=TEXT, chance={"type": "integer", "minimum": 0, "maximum": 100})
 
-    def edit(self, system: str, rel: str, idea: dict) -> str:
+    def repair(self, rel: str, idea: dict, wrong: str, n: int) -> str:
+        """The file with what fails in it put right."""
+        text = (self.root / rel).read_text()
+        pieces = windows(text)
+        return self.edit(self.system(rel, text, pieces[min(n, len(pieces) - 1)]), rel, {"change": "Put right what fails, and keep the rest as it is. This was just "
+                         f"changed in it: {idea['change']}\nNow it fails:\n{wrong[-1500:]}"}, "repair")
+
+    def edit(self, system: str, rel: str, idea: dict, step: str = "edit") -> str:
         """The file with the idea put in."""
         text, why = (self.root / rel).read_text(), ""
 
@@ -286,7 +318,7 @@ class Author:
             return new
         for _ in range(TRIES):
             try:
-                return self.model.say("edit", system, f"Make this change to {rel}, and no other: {idea['change']}\n\nWrite only the lines that differ, in one or more blocks like this. "
+                return self.model.say(step, system, f"Make this change to {rel}, and no other: {idea['change']}\n\nWrite only the lines that differ, in one or more blocks like this. "
                                       "OLD holds lines of the file, copied exactly, enough of them to be found once; NEW holds what takes their place.\n\n"
                                       "<<<<<<< OLD\nlines as they are\n=======\nlines as they shall be\n>>>>>>> NEW" + (f"\n\nYour last answer could not be used: {why}" if why else ""), check=check)
             except ValueError as e:
@@ -302,12 +334,16 @@ class Author:
             self.part = self.model.ask("part", "You help to improve a program.", f"What is wanted: {self.task['question']}\nIts parts, and what may change in each:\n{names}\n\n"
                                        "Which part should change?", part={"enum": list(self.task["parts"])})["part"]
         self.first = {f: (self.root / f).read_text(errors="surrogateescape") for f in self.files()}
-        began = best = self.practice()
-        if isinstance(began, str):
-            print(f"the practice does not work on what is there now, so nothing is run: {began[-300:]}", file=sys.stderr)
-            began = best = None
+        self.began = None
+        best = self.practice()
+        if isinstance(best, str):
+            print(f"the practice does not work on what is there now, so nothing is run: {best[-300:]}", file=sys.stderr)
+            best = None
+        self.began = best
         held: list[dict] = []
-        for _ in range(IDEAS):
+        missed = 0
+        while missed < IDEAS:
+            missed += 1
             first, said = self.model.n + 1, len(self.tried)
             try:
                 rel, n = self.place()
@@ -324,8 +360,18 @@ class Author:
                     held.append(idea)
                     break
                 got = self.practice()
+                for _ in range(REPAIRS):        # a slip in the writing says nothing about the idea
+                    if not isinstance(got, str):
+                        break
+                    try:
+                        now = self.repair(rel, idea, got, n)
+                    except ValueError:
+                        break
+                    (self.root / rel).write_text(now)
+                    got = self.practice()
                 if isinstance(got, dict) and self.better(got, best):
                     held.append(idea)
+                    missed = 0
                     self.tried.append(f"- {idea['change']} -> better: {best['cases']:.4g} became {got['cases']:.4g}; it is in the file now")
                     best = got
                     continue
@@ -344,7 +390,7 @@ class Author:
         if not held:
             raise Lost("no idea helped in practice:\n" + "\n".join(self.tried))
         name = re.sub(r"[^a-z0-9]+", "-", held[0]["name"].lower()).strip("-")[:40].strip("-") or "change"
-        seen = f" In practice {began['cases']:.4g} became {best['cases']:.4g}." if began else ""
+        seen = f" In practice {self.began['cases']:.4g} became {best['cases']:.4g}." if best else ""
         name = name if name not in ("now", "again") else f"{name}-1"
         self.model.keep(kind="offered", answer=name, part=self.part)
         return {"part": self.part, "name": name, "says": " ".join(x["change"] for x in held),

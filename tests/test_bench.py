@@ -45,7 +45,8 @@ class Bench(unittest.TestCase):
         for said in ("--network none", "--cap-drop all", "--read-only", "no-new-privileges", "--memory 2g", "--pids-limit 256", "--http-proxy=false"):
             self.assertIn(said, call)
         self.assertEqual([x for x in call.split() if ":/" in x and "tmp" not in x.split(":")[1]],
-                         [f"{self.t}/work:/src:Z", f"{self.t}/home:/home/author:Z"])
+                         [f"{self.t}/work:/src:Z", f"{self.t}/home:/home/author:Z", f"{self.t}/hosts:/etc/hosts:ro,Z"])
+        self.assertEqual((self.t / "hosts").read_text(), "127.0.0.1 localhost\n::1 localhost\n")
 
     def test_a_command_without_an_end_is_stopped_with_what_it_said(self):
         self.engine('[ "$1" = run ] || exit 0; echo so far; exec sleep 30')
@@ -53,6 +54,13 @@ class Bench(unittest.TestCase):
         self.assertIn("so far", got)
         self.assertIn("no end in 1 s", got)
         self.assertRegex((self.t / "calls").read_text(), r"(?m)^rm -f -v -t 0 morphogen-trial-")
+
+    def test_no_more_is_held_than_a_beginning_and_an_end(self):
+        self.engine("echo first; head -c 9000000 /dev/zero | tr '\\0' x; echo; echo last")
+        out, code, _ = bench.execute(self.settings(), "x", 20)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("first\n") and out.endswith("x\nlast\n"))
+        self.assertLess(len(out), 3 * bench.KEPT + 100)
 
     def test_much_output_is_cut_in_the_middle(self):
         got = bench.shown("a" * 30_000 + "z")

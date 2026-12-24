@@ -15,18 +15,20 @@ import os
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
-from .sandbox import PREFIX, Sandbox, SandboxError
+from .sandbox import PREFIX, Sandbox, SandboxError, hosts
 
 SHOWN = 20_000          # characters of a command's output, its beginning and its end
+KEPT = 1 << 20          # bytes of its beginning, and of its end, that are held at all
 LONGEST = 1800          # seconds for one command
 
 
 def settings(sandbox: Sandbox, image: str, label: str, work: Path, home: Path) -> dict:
     return {"engine": sandbox.engine, "image": image, "network": sandbox.network, "memory": sandbox.memory, "processes": sandbox.processes,
-            "label": label, "work": str(work), "home": str(home)}
+            "label": label, "work": str(work), "home": str(home), "hosts": str(hosts(home.parent / "hosts"))}
 
 
 def shown(out: str) -> str:
@@ -34,25 +36,50 @@ def shown(out: str) -> str:
     return out if len(out) <= SHOWN else f"{out[:half]}\n[... {len(out) - SHOWN} characters left out ...]\n{out[-half:]}"
 
 
-def run(c: dict, command: str, timeout_s: int = 600) -> str:
-    """Runs it, and gives its output, exit code and time."""
+def execute(c: dict, command: str, timeout_s: int = 600) -> tuple[str, int | None, float]:
+    """What it says, its exit code (None: it was stopped, for it did not end in time) and its seconds."""
     s, name = Sandbox(c["engine"], c["image"], c["network"], c["memory"], c["processes"]), PREFIX + secrets.token_hex(6)
     limit = max(1, min(int(timeout_s), LONGEST))
     # What it writes belongs to the operator's own user, who removes it: with rootless Podman that is root in there, with Docker the same number
     user = "0:0" if s.engine == "podman" else f"{os.getuid()}:{os.getgid()}"
-    args = [*s.start(name, c["label"], limit, user), "-v", f"{c['work']}:/src:Z", "-v", f"{c['home']}:/home/author:Z", "-e", "HOME=/home/author",
-            "-w", "/src", "--entrypoint", "sh", s.image, "-c", command]
-    began = time.monotonic()
+    args = [*s.start(name, c["label"], limit, user), "-v", f"{c['work']}:/src:Z", "-v", f"{c['home']}:/home/author:Z", "-v", f"{c['hosts']}:/etc/hosts:ro,Z",
+            "-e", "HOME=/home/author", "-w", "/src", "--entrypoint", "sh", s.image, "-c", command]
+    began, head, tail = time.monotonic(), bytearray(), bytearray()
     try:
-        r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=limit)
-        end = f"exit {r.returncode}"
-        out = r.stdout
-    except subprocess.TimeoutExpired as e:
-        s.end(name)
-        end, out = f"stopped: no end in {limit} s", (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else e.stdout or ""
+        p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     except OSError as e:
         raise SandboxError(f"sandbox: {s.engine}: {e.strerror}") from None
-    return f"{shown(out)}\n[{end}, {time.monotonic() - began:.1f} s with the container's start]"
+
+    def read() -> None:         # all of it, or the command would wait; but no more is kept than this, whatever it says
+        while got := p.stdout.read1(65536):
+            room = KEPT - len(head)
+            head.extend(got[:max(room, 0)])
+            tail.extend(got[max(room, 0):])
+            if len(tail) > 2 * KEPT:
+                del tail[:-KEPT]
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        code = p.wait(limit)
+    except subprocess.TimeoutExpired:
+        code = None
+        s.end(name)
+        try:
+            p.wait(10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+    reader.join(5)
+    if not reader.is_alive():
+        p.stdout.close()
+    return (bytes(head) + bytes(tail)).decode(errors="replace"), code, time.monotonic() - began
+
+
+def run(c: dict, command: str, timeout_s: int = 600) -> str:
+    """Runs it, and gives its output, exit code and time, in words."""
+    out, code, s = execute(c, command, timeout_s)
+    end = f"stopped: no end in {max(1, min(int(timeout_s), LONGEST))} s" if code is None else f"exit {code}"
+    return f"{shown(out)}\n[{end}, {s:.1f} s with the container's start]"
 
 
 def main() -> None:

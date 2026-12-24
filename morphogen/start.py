@@ -289,7 +289,7 @@ def _next(root: Path, part: str) -> list[str]:
         elif why := sandbox.misplaced(engine):
             need.append(why)
         elif engine in sandbox.ENGINES and not sandbox.available(engine):
-            need.append(f"{engine}, which runs the trials apart from your machine: {ENGINE_DOCS[engine]}. Or say `sandbox: none` in {LOCAL}: a change that "
+            need.append(f"{engine}, which runs the trials apart from your machine: {ENGINE_DOCS[engine]}. Or say `sandbox: none` in {LOCAL}, and take out `author_way`: a change that "
                         "you have not seen then runs with all your rights")
     project = Project.load(root)
     if not project or not project.changes.get(project.resolve(part)):

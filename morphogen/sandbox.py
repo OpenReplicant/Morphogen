@@ -44,6 +44,13 @@ UNSAID = ("maintain: say in `sandbox` where a trial runs, since it runs a change
           "that has what the trial needs, or `none`, with all your rights on this machine")
 
 
+def hosts(f: Path) -> Path:
+    """For a container's /etc/hosts: an engine would give its own, with the names in this machine's."""
+    f.write_text("127.0.0.1 localhost\n::1 localhost\n")
+    f.chmod(0o644)
+    return f
+
+
 class SandboxError(RuntimeError):
     """The sandbox itself does not work, which says nothing about what was to run in it."""
 
@@ -148,8 +155,7 @@ class Box:
         if (root / "questions/trials").is_dir():        # as it is now: a trial that is being written is tried before it is committed
             shutil.copytree(root / "questions/trials", asked / "trials", symlinks=True)
         self._readable(self.at)
-        (tmp / "hosts").write_text("127.0.0.1 localhost\n::1 localhost\n")      # an engine gives its own, with the names in this machine's
-        (tmp / "hosts").chmod(0o644)
+        hosts(tmp / "hosts")
 
     @staticmethod
     def _git(cwd: Path, *args: str, env: dict | None = None, **kw) -> str:
