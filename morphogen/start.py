@@ -62,6 +62,7 @@ The last line it prints is JSON, a number for each case, always for the same cas
 
 This one takes the seconds of a command, and "keeps" is 1 where the output is the same as without the change. Measure what you like instead,
 such as right answers: only that last line counts, and any language will do. It runs the changed code on this machine, with your rights.
+All that RUN starts is in the seconds: a program that has to be built first is built by BUILD, and the start of a container can be most of the time.
 """
 
 import json
@@ -74,6 +75,7 @@ import time
 
 RUN = {run}          # the command for one case; {{case}} is the case's file
 CASES = {cases}      # the case files, five at least; "" when the command needs none
+BUILD = ""          # a command to run first in each of the two folders, such as "make"; it is not timed
 
 
 def copy(patch=None):
@@ -82,6 +84,10 @@ def copy(patch=None):
     subprocess.run(["git", "clone", "-q", "--shared", ".", folder.name], check=True)
     if patch:
         subprocess.run(["git", "apply", str(pathlib.Path(patch).resolve())], cwd=folder.name, check=True)
+    if BUILD:
+        r = subprocess.run(BUILD, shell=True, cwd=folder.name, capture_output=True, stdin=subprocess.DEVNULL)
+        if r.returncode:
+            sys.exit(f"{{BUILD}}: exit {{r.returncode}}: {{(r.stdout + r.stderr).decode(errors='replace')[-300:]}}")
     return folder
 
 
@@ -162,11 +168,11 @@ def init(root: Path, change: str | None = None, run: str | None = None, cases: s
         if not files:
             raise StartError(f"{change}: no file that git holds; commit it first" if (root / entry["path"]).exists() else
                              f"{change}: no such file here (from {root})")
-        part = _slug(part or PurePosixPath(entry["path"].rstrip("/*")).stem) or "part"
+        part = _slug(part or PurePosixPath(entry["path"].rstrip("/*")).stem) or _slug(root.resolve().name) or "part"
         found = _git(root, "ls-files", "--", f":(glob){cases}").splitlines() if cases else []
         if cases and not found:
             raise StartError(f"--cases {cases}: git holds no such file")
-        if cases and "{case}" not in (run or ""):
+        if cases and run and "{case}" not in run:
             raise StartError("--run says where the case goes: --run 'my-command {case}'")
         if run and "{case}" in run and not cases:
             raise StartError("--run has a {case}: say which files are the cases, as in --cases 'cases/*.txt'")
