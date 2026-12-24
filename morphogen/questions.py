@@ -60,6 +60,7 @@ DRAWS = 4000
 MANY = 30                                  # with as many pairs, what is lost is judged by the end of its interval, not by its mean
 LOG = 2000                                 # characters of what a command that fails wrote, told to whoever runs it, and never kept
 MOST = 4 << 20                             # bytes of what a command writes, the last ones, that are looked at
+START = 300                                # seconds that a container may take to be there
 T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)      # Student's t for 95 %, by degrees of freedom from 1
 
 
@@ -453,32 +454,39 @@ def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False, box: Box | Non
             signal.signal(s, was if was is not None else signal.SIG_DFL)
 
 
-def _wrote(p: subprocess.Popen, timeout: float) -> list[str]:
-    """What it wrote until its end, to its output and to its errors: the last MOST bytes of each, so that one that writes without end fills no memory here."""
-    end, got = time.monotonic() + timeout, {p.stdout: bytearray(), p.stderr: bytearray()}
+def _wrote(p: subprocess.Popen, timeout: float, boxed: bool) -> tuple[float, list[str]]:
+    """When it began, and what it wrote until its end, to its output and to its errors: the last MOST bytes of each, so that one that writes without end
+    fills no memory here. A container says a first word when it is there; until then its time does not run, since an engine that is busy with
+    something else can let it wait for longer than the command takes."""
+    began = time.monotonic()
+    end, got = began + (START if boxed else timeout), {p.stdout: bytearray(), p.stderr: bytearray()}
     with selectors.DefaultSelector() as sel:
         for f in got:
             sel.register(f, selectors.EVENT_READ)
         while sel.get_map():
             left = end - time.monotonic()
             if left <= 0:
+                if boxed:
+                    raise SandboxError(f"sandbox: no container was there after {START} s")
                 raise subprocess.TimeoutExpired(p.args, timeout)
             for key, _ in sel.select(left):
                 if not (more := os.read(key.fd, 65536)):
                     sel.unregister(key.fileobj)
+                elif boxed:
+                    began, boxed = time.monotonic(), False
+                    end = began + timeout
                 got[key.fileobj] += more
                 del got[key.fileobj][:-MOST]
     p.wait(max(0.0, end - time.monotonic()))
-    return [b.decode(errors="replace") for b in got.values()]
+    return began, [b.decode(errors="replace") for b in got.values()]
 
 
 def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, change: str | None) -> dict:
     name, args = box.command(cmd, timeout, change) if box else ("", ["sh", "-c", cmd])
-    t0 = time.monotonic()
     p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     with p.stdout, p.stderr:
         try:
-            out, err = _wrote(p, timeout)
+            t0, (out, err) = _wrote(p, timeout, bool(box))
         except BaseException as e:
             os.killpg(p.pid, signal.SIGKILL)
             p.wait()
@@ -486,7 +494,7 @@ def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, c
                 box.sandbox.end(name)
             if not isinstance(e, subprocess.TimeoutExpired):
                 raise
-            return {"seconds": round(time.monotonic() - t0, 3), "failed": f"no end in {timeout} s"}
+            return {"seconds": timeout, "failed": f"no end in {timeout} s"}
     r = {"seconds": round(time.monotonic() - t0, 3)}
     if p.returncode:
         if box and p.returncode in (125, 126, 127):
@@ -705,12 +713,11 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
 
 # ------------------------------------------------------------------ scores, check
 
-def scores(q: Questions) -> dict:
+def scores(q: Questions, specs: list[dict] | None = None) -> dict:
     """How good the predictions were, over all answers that were tried and are not undecided: the Brier score (0 is perfect, 0.25 is
     what saying 0.5 of everything gives), and for each band how often those in it held."""
     seen = []
-    for name in q.names():
-        s = q.read(name)["spec"]
+    for s in [q.read(n)["spec"] for n in q.names()] if specs is None else specs:
         found = (s.get("result") or {}).get("answers") or {}
         seen += [(a["p"], found[a["name"]]["result"] == "holds", a["by"]) for a in tried(s)
                  if found.get(a["name"], {}).get("result") in ("holds", "fails")]

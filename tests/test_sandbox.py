@@ -126,7 +126,8 @@ class Contained(Base):
                              "for f in /w/x /x /etc/x /usr/x; do touch $f 2>/dev/null && echo wrote $f; done; touch /tmp/x && echo tmp is there")
         for bad in ("tok-1", "tok-2", ".git", "runs", "other.yaml", "wrote", "eth0", "tap0", os.uname().nodename):
             self.assertNotIn(bad, said)
-        self.assertEqual(said.count("No such file"), 2)
+        for gone in ("/w/questions", home, self.root):
+            self.assertIn(f"ls: {gone}: No such file", said)
         self.assertIn("tmp is there", said)
         self.assertEqual(self.do("python3 -c \"import socket; socket.create_connection(('1.1.1.1', 53), 3)\"")["failed"], "exit 1")
 

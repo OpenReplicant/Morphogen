@@ -7,7 +7,7 @@ defmodule Morphogen.Application do
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
-      ├── Morphogen.Otlp.Receiver and Morphogen.Door, where configured
+      ├── Morphogen.Otlp.Receiver, Morphogen.Door and Morphogen.Page, where configured
       └── the parts given by `:children`, such as a web page, each kept apart (`Morphogen.Child`)
 
   `Morphogen.LiveMap` reads this tree as the map of the running system.
@@ -31,6 +31,7 @@ defmodule Morphogen.Application do
   them come in (`Morphogen.Door`).
 
   `:maintain` runs `morphogen maintain` on a timer, which turns the work items into pull requests (`Morphogen.Maintain`).
+  `:page` shows where its questions stand (`Morphogen.Page`).
   """
   use Application
 
@@ -47,7 +48,8 @@ defmodule Morphogen.Application do
       [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe] ++
         Morphogen.Placement.child_specs() ++
         configured(:otlp, Morphogen.Otlp.Receiver) ++
-        configured(:door, Morphogen.Door) ++ Enum.map(env(:children), &{Morphogen.Child, &1})
+        configured(:door, Morphogen.Door) ++
+        configured(:page, Morphogen.Page) ++ Enum.map(env(:children), &{Morphogen.Child, &1})
 
     options = [
       strategy: :one_for_one,

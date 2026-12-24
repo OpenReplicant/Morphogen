@@ -74,6 +74,7 @@ import shlex
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Iterator
@@ -201,25 +202,35 @@ class Maintain:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return "another step is under way"
-            if self.sandbox:                            # now, and not when an author was asked for nothing
-                self.sandbox.ready()
-                self.sandbox.sweep(self.tree)           # of a step that was killed: no other works here
-            self._sync()
-            seen, waits, broken, said = set(), [], [], ""
-            for name in self._order(broken):
-                if name in seen:
-                    continue
-                seen.add(name)
-                try:
-                    if said := self._go(name):
-                        said = f"{name}: {said}"
-                        break
-                except Waits as e:
-                    waits.append(f"{name}: {e}")
-                except (qs.QuestionError, ProjectError, yaml.YAMLError) as e:       # it stays so until somebody mends it: the others go on
-                    broken.append(f"{name}: {e}")
-            said = said or (waits[0] if waits else f"nothing is asked on origin/{self.base}. `morphogen ask` writes a question; commit and push it")
-            return "\n".join([*(f"passed over: {b}" for b in broken), said])
+            try:
+                if self.sandbox:                        # now, and not when an author was asked for nothing
+                    self.sandbox.ready()
+                    self.sandbox.sweep(self.tree)       # of a step that was killed: no other works here
+                said = self._step()
+            except Exception as e:
+                self._status(f"error: {type(e).__name__}: {e}")
+                raise
+            self._status(said)
+            return said
+
+    def _step(self) -> str:
+        self._sync()
+        seen, waits, broken, said = set(), [], [], ""
+        for name in self._order(broken):
+            if name in seen:
+                continue
+            seen.add(name)
+            try:
+                if said := self._go(name):
+                    said = f"{name}: {said}"
+                    break
+            except Waits as e:
+                waits.append(f"{name}: {e}")
+            except (qs.QuestionError, ProjectError, yaml.YAMLError) as e:       # it stays so until somebody mends it: the others go on
+                broken.append(f"{name}: {e}")
+        said = said or (waits[0] if waits else f"nothing is asked on origin/{self.base}. `morphogen ask` writes a question; commit and push it")
+        bare = [] if self.sandbox or self.c.get("trials") else ["(trials run here without a sandbox)"]
+        return "\n".join([*(f"passed over: {b}" for b in broken), said, *bare])
 
     def _state(self, **new) -> dict:
         """What only this clone knows: the question under way (`question`), the day of the last look at it in use (`looked`), when its
@@ -232,6 +243,85 @@ class Maintain:
             f.write_text(json.dumps(s, indent=1) + "\n")
             f.replace(self.kept)
         return s
+
+    # ---- where the questions stand, for whoever shows them
+
+    def _status(self, said: str | None = None) -> None:
+        """Writes DIR/status.json (system/README.md has its form): the questions as this clone has them, their pull requests as the last steps
+        left them, and the scores. It only reads, asks nobody, and a failure is said and stops nothing. Without `said` the last one stays."""
+        try:
+            f = self.dir / "status.json"
+            try:
+                old = json.loads(f.read_text())
+                old = {**old, "questions": {e["name"]: e for e in old["questions"]}}
+            except (OSError, ValueError, KeyError, TypeError):
+                old = {"questions": {}}
+            status = {"version": 1, "written": qs.now(), "said": old.get("said") if said is None else said, **self._questions(old["questions"])}
+            new = f.with_suffix(".json.new")
+            new.write_text(json.dumps(status, ensure_ascii=False, default=str) + "\n")
+            new.replace(f)
+        except Exception as e:
+            print(f"status.json is not written: {type(e).__name__}: {e}", file=sys.stderr)
+
+    def _questions(self, old: dict) -> dict:
+        if not (self.tree / ".git").exists():                     # the first step could not clone
+            return {"questions": [], "scores": {"settled": 0}}
+        state, base = self._state(), f"origin/{self.base}"
+        prs, started = state.get("prs", {}), state.get("started", {})
+        docs, merged = {}, set()
+
+        def take(text: str, name: str) -> dict | None:
+            try:
+                d = yaml.load(text, qs.Loader)
+                return None if qs.schema_errors(d) or d["metadata"]["name"] != name else d["spec"]
+            except (yaml.YAMLError, ValueError):
+                return None
+
+        def at(ref: str, name: str) -> dict | None:
+            text = subprocess.run(["git", "show", f"{ref}:questions/{name}.yaml"], cwd=self.tree, capture_output=True, text=True, errors="replace")
+            return take(text.stdout, name) if not text.returncode else None
+
+        for f in (self.tree / "questions").glob("*.yaml"):        # one that waits for its ideas is in no commit yet
+            if s := take(f.read_text(errors="replace"), f.stem):
+                docs[f.stem] = s
+        for line in self.git("ls-tree", "--name-only", base, "questions/").splitlines():
+            name = PurePosixPath(line).stem
+            if line.endswith(".yaml") and (s := at(base, name)):
+                docs[name] = s
+                if "result" in s:
+                    merged.add(name)
+        # a question's own branch is ahead of the base while it is under way; after the merge, the one about its use
+        for b in sorted(self.git("for-each-ref", "--format=%(refname:short)", "refs/heads/maintain/").splitlines()):
+            name, _, live = b.removeprefix("maintain/").partition("@")
+            for n in (name,) if live else (name, self._again(name)):
+                if (s := at(b, n)) and (live or n not in merged):
+                    docs[n] = s
+
+        closed = {b.removeprefix("maintain/") for b in prs if "@" not in b and not self._ref(f"refs/heads/{b}")} - merged
+        for name in closed - set(docs):                           # its branch is gone: what was last known of it stays
+            for n in (name, self._again(name)):
+                if n in old:
+                    docs[n] = old[n]
+        again = {self._again(n): n for n in docs if self._again(n) in docs}
+        out = []
+        for name, s in docs.items():
+            e = {k: s[k] for k in ("question", "kind", "of", "asked", "answers", "trial", "registered", "result", "live") if k in s}
+            if "trial" in e:
+                e["trial"] = {k: e["trial"][k] for k in ("measure", "better", "cost_hours") if k in e["trial"]}
+            e["name"] = name
+            if name in again:
+                e["again_of"] = again[name]
+            if name == state.get("question"):
+                e["under_way"] = True
+            if name in started:
+                e["started"] = dt.datetime.fromtimestamp(started[name], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if url := prs.get(f"maintain/{name}"):
+                e.update(pr=url, merged=name in merged, closed=name in closed)
+            if url := prs.get(f"maintain/{name}@live"):
+                e.update(live_pr=url, live_pr_open=bool(self._ref(f"refs/heads/maintain/{name}@live")) and "live" not in (at(base, name) or {}))
+            out.append(e)
+        # the chance of a second try is not the author's, so it is not counted
+        return {"questions": out, "scores": qs.scores(qs.Questions(self.tree), [s for n, s in docs.items() if n not in again])}
 
     def _pin(self, name: str) -> None:
         """This is the question under way, until it is decided."""
@@ -320,6 +410,7 @@ class Maintain:
             if p and p not in change and not (p in own or p.startswith(tuple(x for x in own if x.endswith("/")))):
                 raise MaintainError(f"{p} was committed on the branch of {name} and is not of it, so nothing is pushed")
         self.git("push", "-q", "origin", "HEAD")
+        self._status()                  # a trial that runs here keeps the step for hours
 
     def _pr(self, name: str) -> dict | None:
         """The pull request of its branch, in whatever state: the one that was opened here, or else one that GitHub has for the branch, but none

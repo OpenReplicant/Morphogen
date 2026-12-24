@@ -4,8 +4,9 @@
 with the one that is surely better. It merges nothing. This page does that once on a small sample, then on a program of yours.
 
 **You need** Linux or macOS (tried on Linux only), git, Python 3 as `python3`, [uv](https://docs.astral.sh/uv/), a GitHub account with
-[gh](https://cli.github.com) signed in (`gh auth login`), and somebody with ideas: Claude Code 2.1.248 or later, signed in, or a command of yours.
-Claude Code is sent the files of the repository, and uses your subscription.
+[gh](https://cli.github.com) signed in (`gh auth login`), [Podman](https://podman.io/docs/installation) or Docker, and somebody with ideas: Claude Code
+2.1.248 or later, signed in, or a command of yours. Claude Code is sent the files of the repository, and uses your subscription. Podman or Docker runs
+each change apart from the rest of your machine, since it is run before you have seen it; you can [do without](#the-sandbox), but you have to say so.
 
 ## On the sample
 
@@ -40,7 +41,7 @@ morphogen init suggest.py --run 'python3 suggest.py {case}' --cases 'cases/*.txt
 | `catalog-info.yaml` | the map: one part, `suggest`, and the only file that a change to it may touch |
 | `questions/trials/suggest.yaml` | how a change is judged: what is measured, which way is better, what must not get worse |
 | `questions/trials/suggest.py` | the trial: seconds for each case, and whether the output is the same as before |
-| `morphogen.local.yaml` | your settings: who has the ideas, and what is kept from them. Never committed |
+| `morphogen.local.yaml` | your settings: who has the ideas, what is kept from them, and what a trial runs in. Never committed |
 | `.gitignore` | two lines, for the file above and for Morphogen's own folder |
 
 Commit them, see that the trial works, and ask:
@@ -55,7 +56,7 @@ git commit -m "A question"
 git push origin main
 ```
 
-Then let it work. The author is asked twice, each idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
+The first `try` fetches the image that the sample needs, Python and nothing else (17 MB). Then let it work. The author is asked twice, each idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
 here:
 
 ```sh
@@ -75,10 +76,39 @@ Run `morphogen init` in the top folder of its repository, in the same way. What 
 - **Another measure**, such as right answers: leave out `--run`, and write the trial. It is a command that is given `now` or a patch, and ends with
   `{"cases": {"a": 0.8, ...}, "keeps": {"a": 1, ...}}`. The script that `init` writes is one to begin with; any language will do.
 - **Only what is committed counts.** The trial runs in a fresh copy: a virtual environment or data that git does not hold is not there.
-- **Nothing puts the trial in a sandbox.** It runs on this machine as you, with the change put in, before you have seen that change. The author can only edit
-  the files that the map names, but what it writes there is run, and can do whatever you can. If that is too much, run all of this as a user of its
-  own, or in a container.
+- **The image has to hold what the trial needs**: `python3` for the script that `init` writes, and whatever runs your program. Name yours as
+  `sandbox_image` in `morphogen.local.yaml`, pinned (`NAME@sha256:...`); one that you built here is found by its name. The program finds its files
+  read-only and may write to `/tmp`.
 - **`morphogen init` again**, with nothing after it, says what is still missing. It never overwrites a file.
 - `catalog-info.yaml` was there already? `init` leaves it, and prints what to add.
+
+## The sandbox
+
+The author can only edit the files that the map names, but what it writes there is run. `sandbox:` in `morphogen.local.yaml` says where:
+
+| `sandbox:` | A change that nobody has seen yet can reach |
+| --- | --- |
+| `podman` or `docker` | the committed files, read-only and without `.git`; its own patch; an empty `/tmp`. Not your home, your variables, your settings, other questions or earlier runs, and no network |
+| `none` | everything that you can. `maintain` says so at its start and with each step |
+| left out | nothing: `maintain` does not begin, and says what to choose |
+
+`sandbox_network` (`none`), `sandbox_memory` (`2g`, with what is written to `/tmp`) and `sandbox_processes` (`256`) are for trials that need more; the time
+is the trial's `timeout_s`. A network that you name is open to the change too. Your variables cannot be passed on: a trial that needs a key runs
+elsewhere (`trials:`) or with `none`. The `sandbox:` at the top level of the same file is another one, the judge's. `docker` gives its containers the
+real root of the machine, with few of its rights; rootless Podman gives them no more than yours, so prefer Podman.
+
+Each command of a trial has a container of its own, so a change cannot touch how the others are measured. **What it can still do is spoil its own
+measurement**, since it runs beside the script that measures it. Each of these was tried:
+
+- *Write the script's answer for it*, or read what the script was given, such as the right answers. The script that `init` writes prevents both: it
+  runs the program as another user (`NOBODY`), and only the copies it makes can be read by that one. A script of yours has to do the same: in the
+  sandbox it is root, and may start a program as user 65534. Keep right answers out of the copies: they are complete, so take the answers out of
+  them, or compare with what the program says without the change, as the sample does.
+- *Work ahead*: answer all cases in the background while the first is measured. Nothing here prevents that. Give the program a copy that holds only the
+  case at hand, or measure the whole and not each case.
+- *Know the answers by heart*, when they are in the repository. `hide` keeps the cases from the author, which is what prevents that.
+
+So a number out of the sandbox is safe to have, and not proof. The pull request shows the change: read it before you merge. And a container is no
+virtual machine: it shares your kernel, and a hole in that is a way out.
 
 Not built: other places than GitHub for the pull request, and Windows.

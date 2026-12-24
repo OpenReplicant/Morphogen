@@ -143,7 +143,7 @@ class Base(unittest.TestCase):
         return maintain.Maintain(self.root, {"maintain": {k: v for k, v in c.items() if v is not None}})
 
     def step(self, **settings):
-        return self.maintain(**settings).step()
+        return self.maintain(**settings).step().removesuffix("\n(trials run here without a sandbox)")
 
     def there(self, path, branch=f"maintain/{NAME}"):
         return self.git(self.t / "origin", "show", f"{branch}:{path}")
@@ -199,6 +199,30 @@ class Maintaining(Base):
         self.assertEqual(qs.check(qs.Questions(self.root)), [])
         self.item(began="2026-12-25T01:00:00Z")
         self.assertRegex(self.step(), "slow-answers-2026-12-25-0100: waits for answers: the author is asked again in 24.0 h, at most once in `author_every_h`")
+
+    def test_where_it_stands_is_written_for_a_page(self):
+        def status():
+            d = json.loads((self.t / "own/status.json").read_text())
+            return d, {e["name"]: e for e in d["questions"]}
+        self.step()
+        d, q = status()
+        self.assertEqual((d["version"], q[NAME]["pr"], q[NAME]["merged"], q[NAME]["under_way"]), (1, "https://forge/pr/1", False, True))
+        self.assertEqual((q[NAME]["result"]["put_in"], q[f"{NAME}-again"]["again_of"], d["scores"]["settled"]), ("shorter", NAME, 1))
+        self.assertIn("a change held", d["said"])
+        self.merge()
+        self.step()
+        d, q = status()
+        self.assertEqual((q[NAME]["merged"], q[NAME]["closed"]), (True, False))
+
+    def test_a_question_that_was_closed_or_waits_for_ideas_is_still_told(self):
+        self.step(author=None, hide=None)
+        status = lambda: {e["name"]: e for e in json.loads((self.t / "own/status.json").read_text())["questions"]}
+        self.assertNotIn("answers", status()[NAME])
+        self.step()
+        self.close()
+        for _ in range(2):
+            self.step(author_every_h=0)
+        self.assertEqual((status()[NAME]["closed"], status()[NAME]["result"]["put_in"]), (True, "shorter"))
 
     def test_what_held_is_tried_once_more_by_itself(self):
         self.step()
@@ -363,17 +387,17 @@ class Maintaining(Base):
                 self.maintain(**bad)
         self.assertIsNone(self.maintain(trials="x").sandbox)
 
-    def test_that_nothing_protects_is_told_once_at_the_start(self):
-        out = []
-        for settings, told in (({}, 1), ({"trials": str(self.t / "away")}, 0)):
-            (self.seen / "where").write_text("none")
-            m = self.maintain(**settings)
+    def test_that_nothing_protects_is_told_at_the_start_and_with_each_step(self):
+        for c, box, told in (({}, None, 1), ({"trials": "x"}, None, 0), ({}, "one", 0)):
+            out, m = [], mock.Mock(sandbox=box, c=c, step=lambda: "a step")
             with mock.patch.object(maintain, "Maintain", return_value=m), mock.patch.object(maintain.time, "sleep", side_effect=[None, KeyboardInterrupt]):
                 with self.assertRaises(KeyboardInterrupt):
                     maintain.loop(self.root, 1, out.append)
-            self.assertEqual(sum("without a sandbox" in x for x in out), told)
-            self.assertEqual("without a sandbox" in out[0], bool(told))
-            out.clear()
+            self.assertEqual(["with all the rights and secrets of this user" in x for x in out], [True] * told + [False] * 2)
+        self.assertTrue(self.maintain().step().endswith("\n(trials run here without a sandbox)"))
+        self.assertIn("without a sandbox", json.loads((self.t / "own/status.json").read_text())["said"])
+        (self.seen / "where").write_text("none")
+        self.assertNotIn("sandbox", self.maintain(trials=str(self.t / "away"), dir=str(self.t / "o2")).step())
 
     def test_without_the_engine_it_stops_before_anybody_is_asked(self):
         with mock.patch.dict(os.environ, {"PATH": str(self.t / "bin")}), self.assertRaisesRegex(Exception, "there is no program podman here. Install it; or say"):

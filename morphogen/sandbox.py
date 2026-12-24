@@ -13,7 +13,7 @@ variable of the operator's. MORPHOGEN_SANDBOX says which engine it is. Its time 
 
 It is root there, with the rights to become another user and to end what that one runs, and none else of root's. So the trial's script can run
 the change as somebody who cannot read the files the script was given, nor write the script's answer for it (`questions/trials/PART.py`, as
-`morphogen init` writes it, does). A script that does not leaves the change free to do both: see docs/start.md.
+`morphogen init` writes it, does). A script that does not leaves the change free to do both: docs/start.md says what a trial has to do.
 
 A container shares the machine's kernel: this is no wall against a hole in that. `runner.py` is the judge's own, and stays as it is: it has no limit on
 processes, and what it starts goes on when its time is over.
@@ -141,10 +141,12 @@ class Box:
         return self.changed[change]
 
     def command(self, cmd: str, timeout: int, change: str | None = None) -> tuple[str, list[str]]:
-        """The name of a new container, and what starts it."""
+        """The name of a new container, and what starts it. It writes an empty line first, to say that it is there."""
         s, name = self.sandbox, PREFIX + secrets.token_hex(6)
         shutil.rmtree(self.at / self.sub / "questions/changes", ignore_errors=True)
-        mounts, env = [(self.at, "/w"), (self.tmp / "hosts", "/etc/hosts")], {"HOME": "/tmp", "MORPHOGEN_SANDBOX": s.engine}
+        mounts = [(self.at, "/w"), (self.tmp / "hosts", "/etc/hosts")]
+        # Python's images come without compiled modules, and nothing can be written beside them: each start would compile them again
+        env = {"HOME": "/tmp", "PYTHONPYCACHEPREFIX": "/tmp/pycache", "MORPHOGEN_SANDBOX": s.engine}
         if change:
             mounts.append((self._with(change), "/with"))
             env["MORPHOGEN_WITH"] = str(Path("/with") / self.sub)
@@ -162,7 +164,7 @@ class Box:
             args += ["-v", f"{here}:{there}:ro,Z"]
         for k, v in env.items():
             args += ["-e", f"{k}={v}"]
-        return name, [*args, "-w", str(Path("/w") / self.sub), "--entrypoint", "sh", self.image, "-c", cmd]
+        return name, [*args, "-w", str(Path("/w") / self.sub), "--entrypoint", "sh", self.image, "-c", f"echo >&2; {cmd}"]
 
     def works(self) -> None:
         """Whether a container starts at all, asked when one gave an exit code that is the engine's own too."""

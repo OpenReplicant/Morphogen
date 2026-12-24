@@ -67,7 +67,7 @@ such as right answers: only that last line counts, and any language will do.
 
 In the sandbox (`sandbox` in morphogen.local.yaml) it is given the committed files and no .git, and MORPHOGEN_WITH names the folder where the change
 is put in already. There it runs the program as a user who can neither read what this script was given, beside the copies it makes, nor write its
-answer. With `sandbox: none` the changed code runs on this machine, with your rights.
+answer; it may write to /tmp. With `sandbox: none` the changed code runs on this machine, with your rights.
 """
 
 import json
