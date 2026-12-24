@@ -62,7 +62,7 @@ def now() -> str:
 
 
 def schema_errors(doc: dict) -> list[str]:
-    from jsonschema import Draft202012Validator   # mcp's dependency, pinned in uv.lock
+    from jsonschema import Draft202012Validator
     v = Draft202012Validator(json.loads(SCHEMA.read_text()))
     return [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message}"
             for e in sorted(v.iter_errors(doc), key=lambda x: list(map(str, x.absolute_path)))]

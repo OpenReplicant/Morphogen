@@ -7,6 +7,9 @@
   `try` to see that a trial works.
 - **An installed Morphogen needs no checkout** for `maintain`, `questions` and the research commands: the package carries `schemas/`. `morphogen --version`
   says the commit. `maintain` says at once when `origin` or `gh` is missing.
+- **One thing to start.** The system layer runs `morphogen maintain` on a timer (`maintain:` in the system's configuration, off by default): logged, on the live
+  map, an event for KPIs, ended after a limit, and gone with its children when the BEAM ends. One image holds both (`Containerfile`); docs/run.md says how to
+  run it, in a container or on the host.
 - **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
   docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds
   for Morphogen as a whole; it still holds for the judge.

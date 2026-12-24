@@ -17,7 +17,9 @@ def shipped(rel: str) -> Path:
 
 
 def commit() -> str | None:
-    """The commit this Morphogen was installed from (`git+https://...`), or that its checkout is at; None when neither says."""
+    """The commit this Morphogen was installed from (`git+https://...`), or that its checkout is at, or that its image was built from (the file COMMIT); None when none says."""
+    if (PACKAGE.parent / "COMMIT").is_file():
+        return (PACKAGE.parent / "COMMIT").read_text().strip() or None
     if (PACKAGE.parent / ".git").exists():
         r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=PACKAGE.parent, capture_output=True, text=True)
         return r.stdout.strip() or None

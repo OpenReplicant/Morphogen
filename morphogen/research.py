@@ -384,7 +384,7 @@ class Project:
 
 
 def validator():
-    from jsonschema import Draft202012Validator   # mcp's dependency, pinned in uv.lock
+    from jsonschema import Draft202012Validator
     schema = json.loads(SCHEMA.read_text())
     return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
 

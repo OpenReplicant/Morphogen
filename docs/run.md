@@ -34,7 +34,7 @@ maintain:
 ```
 
 ```sh
-podman build -t morphogen .
+podman build -t morphogen --build-arg COMMIT="$(git rev-parse HEAD)" .
 podman run -d --name morphogen --read-only --tmpfs /tmp --cap-drop all --security-opt no-new-privileges \
   --userns keep-id:uid=1000,gid=1000 -e GH_TOKEN \
   -v ./config:/config:ro -v /path/to/the/checkout:/system:ro -v morphogen-state:/state morphogen

@@ -1,7 +1,7 @@
 # Morphogen in one image: the system layer (system/, a release with its own Erlang), which runs and watches a system, and the kit
 # (morphogen/, Python), whose `morphogen maintain` it runs on a timer. docs/run.md says what to give it.
 #
-#     podman build -t morphogen .
+#     podman build -t morphogen --build-arg COMMIT="$(git rev-parse HEAD)" .
 #
 # Who has the ideas (`author:` in morphogen.local.yaml) is not in it. An image on top of this one adds that, such as Claude Code
 # from Anthropic's own packages (https://code.claude.com/docs/en/setup), with CLAUDE_CODE_OAUTH_TOKEN named in `maintain: [env: ...]`:
@@ -30,7 +30,11 @@ WORKDIR /kit
 COPY pyproject.toml uv.lock LICENSE NOTICE ./
 COPY morphogen ./morphogen
 COPY schemas ./schemas
+COPY skills/research-loop/research-site.yml ./skills/research-loop/
 RUN uv sync --frozen --no-dev --no-cache --python /usr/bin/python3
+# which Morphogen this is: a trial that runs elsewhere takes the same one (MORPHOGEN)
+ARG COMMIT=
+RUN [ -z "$COMMIT" ] || echo "$COMMIT" > COMMIT
 
 FROM docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 # the release's libraries; what `maintain` calls; and tini, as something has to take note of the processes that a step leaves behind
