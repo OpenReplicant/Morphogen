@@ -1,0 +1,10 @@
+# How a change to `pysbd` is judged. Every change that is tried runs through this, and nobody who proposes a change can alter it.
+measure: F1 of the sentence ends
+better: higher                 # or higher
+# The command. Morphogen adds `now`, or the patch to try.
+run: python3 questions/trials/pysbd.py
+rounds: 5                      # each round measures what is there now twice, and each change once
+timeout_s: 600                 # for one such measurement
+cost_hours: 0.1                # a guess; it only orders the questions
+# What must not get worse while the measure gets better. Take it out here if the script prints no "keeps".
+keeps: {measure: "share of cases with no text lost, in at most twice the time", better: higher, at_most_loss: 0}

@@ -1,0 +1,13 @@
+# Your settings for Morphogen on this machine. Never committed (.gitignore), so no change can alter them.
+maintain:
+  # Who has the ideas: `claude` is Claude Code (2.1.248 or later) with file tools only, on your subscription; it is sent the files of this
+  # repository. Or a command of yours. Left out: nobody is asked.
+  author: claude
+  ideas: 2             # changes to try for a question
+  author_every_h: 0    # it is not asked again sooner; 0: at each step
+  # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
+  # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
+  hide: [cases]
+  # Whether a change that you merged helps in use, by a command that measures it there; `morphogen/maintain.py` says what it has to print. Left out,
+  # nobody looks.
+  # live: sh scripts/live.sh

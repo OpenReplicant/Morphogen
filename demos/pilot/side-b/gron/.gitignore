@@ -1,0 +1,10 @@
+gron
+*.tgz
+*.zip
+*.swp
+*.exe
+cpu.out
+gron.test
+vendor
+morphogen.local.yaml
+.morphogen/

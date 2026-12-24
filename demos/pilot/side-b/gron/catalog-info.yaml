@@ -1,0 +1,13 @@
+# The map: the parts of this system, as Backstage entities (https://backstage.io/docs/features/software-catalog/descriptor-format).
+# One part is enough to begin. Morphogen changes nothing that is not named here.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: gron
+spec:
+  type: library
+  lifecycle: experimental
+  owner: user:default/me        # who decides about it
+  morphogen:
+    # The only thing a change to this part may touch: a file, a pattern (prompts/*.md), or one setting (settings.yaml:model.temperature).
+    change: '*.go'
