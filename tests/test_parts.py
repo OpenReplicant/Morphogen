@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from morphogen import parts
+from morphogen.start import IMAGE
 from tests.test_first_run import Base
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,7 +132,7 @@ class Demos(Base):
         author = self.t / "bin/author"
         author.write_text(AUTHOR.replace("$SEEN", str(self.seen)))
         author.chmod(0o755)
-        (d / "morphogen.local.yaml").write_text("maintain: {author: author, ideas: 1, hide: [months], sandbox: podman, sandbox_image: x}\n")
+        (d / "morphogen.local.yaml").write_text(f'maintain: {{author: author, ideas: 1, hide: [months], sandbox: podman, sandbox_image: "{IMAGE}"}}\n')
         self.sh("printf 'morphogen.local.yaml\\n.morphogen/\\n' > .gitignore && gh repo create && morphogen ask 'How can more payments find their invoice?'"
                 " && git add . && git commit -q -m x && git push -q origin main", d)
         self.assertIn("carries the questions on", self.json("morphogen status", d)["next"])
