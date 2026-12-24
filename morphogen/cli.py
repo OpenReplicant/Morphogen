@@ -5,7 +5,7 @@
     morphogen maintain                             # from a question to a pull request
     morphogen questions next|show|check|... ROOT   # the questions, one step at a time (morphogen/questions.py)
     morphogen status
-    morphogen structure check|scope|render FILE [CELL] [--observed FILE]
+    morphogen structure check|scope|render|kpis FILE [CELL] [--observed FILE]
     morphogen measure TARGET [--ref main]
     morphogen judge TARGET CANDIDATE [--base main]
     morphogen request FILE          # one document: what to judge, and the operator's local settings
@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 from . import judge as judge_mod
-from . import quotes
+from . import parts, quotes
 from .documents import DocumentError, load_config
 from .evidence import Evidence
 from .files import version
@@ -80,8 +80,13 @@ def cmd_structure(a) -> int:
     if a.action == "check":
         quoted = quotes.check(a.file)
         findings = s.check() + quoted.pop("findings")
-        _print({"findings": [f.__dict__ for f in findings], "coverage": s.coverage(), **quoted, "sources": s.origins})
+        quoted["questions"] = parts.ordered(quoted["questions"])
+        _print({"findings": [f.__dict__ for f in findings], "parts": parts.check(a.file)["parts"], "coverage": s.coverage(), **quoted,
+                "sources": s.origins})
         return 1 if any(f.severity == "error" for f in findings) else 0
+    if a.action == "kpis":
+        _print(parts.kpis(a.file))
+        return 0
     if a.action == "scope":
         if not a.cell:
             raise KeyError("scope needs a cell")
@@ -286,8 +291,8 @@ def main(argv: list[str] | None = None) -> int:
     sa = sub.add_parser("status", help="where the project stands: sources, cells on the trunk, what is missing, the next step")
     sa.set_defaults(fn=cmd_status)
 
-    st = sub.add_parser("structure", help="check, scope or render a system structure")
-    st.add_argument("action", choices=["check", "scope", "render"])
+    st = sub.add_parser("structure", help="check, scope or render a system structure; kpis: the KPI file out of its goals")
+    st.add_argument("action", choices=["check", "scope", "render", "kpis"])
     st.add_argument("file")
     st.add_argument("cell", nargs="?", help="for scope: the cell whose scope to report")
     st.add_argument("--observed", help="for render: an observed structure to overlay")
