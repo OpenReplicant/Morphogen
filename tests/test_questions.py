@@ -2,10 +2,14 @@
 fixed before it runs, runs once, and is read by the rule that was fixed; what fails is kept, and the predictions are
 scored. Nothing here touches the network or a model."""
 
+import difflib
 import json
+import random
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -48,13 +52,25 @@ class Base(unittest.TestCase):
 class Asking(Base):
     def test_a_breach_asks_once(self):
         name = qs.ask(self.q, ITEM)
-        self.assertEqual(name, "slow-answers-2026-12-23")
+        self.assertEqual(name, "slow-answers-2026-12-23-1803")
         spec = self.q.read(name)["spec"]
         self.assertEqual(spec["kind"], "fix")
         self.assertEqual(spec["asked"]["evidence"]["ledger"], "a.jsonl")
         self.assertIsNone(qs.ask(self.q, {**ITEM, "breaches": 2}))
         with self.assertRaises(qs.QuestionError):
             qs.ask(self.q, {"kind": "something"})
+
+    def test_a_person_asks_in_their_own_words(self):
+        name = qs.ask_person(self.q, "Why is  the start slow?", kind="explain")
+        self.assertEqual(name, "why-is-the-start-slow")
+        spec = self.q.read(name)["spec"]
+        self.assertEqual((spec["question"], spec["asked"]["because"]), ("Why is the start slow?", "a person asked"))
+        self.assertIsNone(qs.ask_person(self.q, "why is the start slow"))
+        long = qs.ask_person(self.q, "why " * 40)
+        self.assertLessEqual(len(long), 50)
+        self.assertEqual(qs.show(self.q, long)["state"], "open")
+        with self.assertRaises(qs.QuestionError):
+            qs.ask_person(self.q, "???")
 
     def test_what_is_broken_comes_first_then_what_an_answer_is_worth(self):
         self.put("better", kind="improve", worth=100)
@@ -63,13 +79,37 @@ class Asking(Base):
         self.put("why", kind="explain")
         qs.ask(self.q, ITEM)
         self.assertEqual([r["name"] for r in qs.rank(self.q)],
-                         ["worth-it", "cheap-and-useless", "slow-answers-2026-12-23", "why", "better"])
+                         ["worth-it", "cheap-and-useless", "slow-answers-2026-12-23-1803", "why", "better"])
         self.assertEqual(qs.rank(self.q)[2]["missing"], ["answers", "trial", "worth"])
         qs.register(self.q, "better")          # what is under way is finished first
         self.assertEqual(qs.rank(self.q)[0]["name"], "better")
 
+    def test_a_name_has_the_minute_and_an_older_question_keeps_its_day(self):
+        later = {**ITEM, "began": "2026-12-23T21:40:00.000Z"}
+        old = "slow-answers-2026-12-23"
+        self.put(old)
+        doc = self.q.read(old)
+        doc["spec"]["asked"]["because"] = f"kpi.breach since {ITEM['began']}: 220"
+        self.q.write(doc)
+        self.assertEqual((qs.named(ITEM, self.q), qs.ask(self.q, ITEM)), (old, None))
+        self.assertEqual(qs.ask(self.q, later), "slow-answers-2026-12-23-2140")
+        name = qs.ask(self.q, {**ITEM, "kpi": {**ITEM["kpi"], "name": "a very long name " * 9}})
+        self.assertLessEqual(len(qs.again_name(name)), 63)
+
+    def test_a_file_that_cannot_be_read_can_be_passed_over(self):
+        self.put()
+        (self.q.dir / "bad.yaml").write_text("a: [")
+        with self.assertRaises(yaml.YAMLError):
+            qs.rank(self.q)
+        broken = []
+        self.assertEqual(([r["name"] for r in qs.rank(self.q, broken)], len(broken)), (["slow"], 1))
+
+    def test_where_a_ledger_is_on_this_machine_is_not_kept(self):
+        name = qs.ask(self.q, {**ITEM, "evidence": {"ledger": "/srv/acme/ledger.jsonl", "from": "x"}})
+        self.assertEqual(self.q.read(name)["spec"]["asked"]["evidence"], {"ledger": "ledger.jsonl", "from": "x"})
+
     def test_names_stay_in_the_folder(self):
-        for name in ("../x", "a/b", "", "A"):
+        for name in ("../x", "a/b", "", "A", "a\n"):
             with self.assertRaises(qs.QuestionError):
                 self.q.read(name)
 
@@ -118,6 +158,68 @@ class Proposing(Base):
                 qs.propose(self.q, self.name, bad)
         self.assertFalse((self.q.dir / "changes").exists())
         self.assertEqual(qs.show(self.q, self.name)["state"], "open")
+
+    def test_a_trial_is_tried_before_it_is_needed(self):
+        self.assertEqual(len(qs.try_trial(self.q, "reader")["cases"]), 5)
+        f = self.q.root / "questions/trials/reader.yaml"
+        whole = f.read_text()
+        for text, why in ((whole + "keeps: {measure: a, better: higher, at_most_loss: 0}\n", '"keeps"'), (whole + "round: 1\n", "round"),
+                          (whole.replace("sh t.sh", "sh none.sh"), "exit"), ("better: lower\n", "no command")):
+            f.write_text(text)
+            with self.assertRaisesRegex(qs.QuestionError, why):
+                qs.try_trial(self.q, "reader")
+        self.assertFalse((self.q.dir / "runs").exists())
+
+    def settings(self, *change, **more):
+        (self.q.root / "catalog-info.yaml").write_text(yaml.safe_dump({
+            "apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "reader"},
+            "spec": {"type": "prompt", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": list(change), **more}}}))
+        (self.q.root / "set.yaml").write_text("k: 1\nmode: slow\nsafe: true\n")
+
+    def patched(self, old, new, file="set.yaml"):
+        root = self.q.root
+        text = (root / file).read_text()
+        project = qs.Project.load(root)
+        return qs._patched(self.q, project, project.resolve("reader"), "".join(difflib.unified_diff(
+            text.splitlines(True), text.replace(old, new).splitlines(True), f"a/{file}", f"b/{file}")))
+
+    def test_a_setting_stays_within_its_range_and_choices(self):
+        self.settings("set.yaml:k in 0..10", "set.yaml:mode in [slow, fast]")
+        for old, new, why in (("k: 1", "k: 10", None), ("mode: slow", "mode: fast", None), ("k: 1", "k: 999", "outside 0 to 10"), ("k: 1", "k: ten", "outside"),
+                              ("k: 1", "k: true", "outside"), ("k: 1", "k: .nan", "outside"), ("mode: slow", "mode: off", "not one of"), ("k: 1", "# k", "outside"),
+                              ("safe: true", "safe: false", "may change only")):
+            if why:
+                with self.assertRaisesRegex(qs.QuestionError, why):
+                    self.patched(old, new)
+            else:
+                self.assertEqual(self.patched(old, new), ["set.yaml"])
+        self.settings("set.yaml", keep="set.yaml:safe")
+        self.assertEqual(self.patched("k: 1", "k: 999"), ["set.yaml"])
+        with self.assertRaisesRegex(qs.QuestionError, "is to be kept"):
+            self.patched("safe: true", "safe: false")
+
+    def test_a_patch_deletes_no_file_and_can_be_taken_out(self):
+        with self.assertRaisesRegex(qs.QuestionError, "deletes none"):
+            qs.propose(self.q, self.name, self.offer("--- a/words.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-long\n"))
+        project = qs.Project.load(self.q.root)
+        with self.assertRaisesRegex(qs.QuestionError, "does not apply"):
+            qs._patched(self.q, project, project.resolve("reader"), self.PATCH, reverse=True)
+        (self.q.root / "words.md").write_text("short\n")
+        self.assertEqual(qs._patched(self.q, project, project.resolve("reader"), self.PATCH, reverse=True), ["words.md"])
+
+    def test_what_held_is_asked_once_more_by_itself(self):
+        qs.propose(self.q, self.name, self.offer())
+        self.settle(self.name)
+        new = qs.again(self.q, self.name, "shorter")
+        self.assertEqual((new, qs.again(self.q, self.name, "shorter")), (f"{self.name}-again", new))
+        self.assertEqual(self.settle(new)["answers"]["shorter"]["result"], "holds")
+        self.assertEqual(qs.check(self.q), [])
+        self.put(qs.again_name("other"))
+        doc = self.q.read(self.name)
+        doc["metadata"]["name"] = "other"
+        self.q.write(doc)
+        with self.assertRaisesRegex(qs.QuestionError, "another question"):
+            qs.again(self.q, "other", "shorter")
 
     def test_the_change_is_fixed_with_the_question(self):
         rel, = qs.propose(self.q, self.name, self.offer())
@@ -199,20 +301,71 @@ class Answers(Base):
         got = self.settle("slow")["answers"]
         self.assertEqual({k: v["result"] for k, v in got.items()}, {"a-little": "holds", "worse": "fails", "either": "undecided"})
 
-    def test_a_gain_no_larger_than_two_runs_of_one_thing_differ_by_is_undecided(self):
-        self.put(holds_if=None)
+    def by_hand(self, rounds, **trial):
+        """What the rule makes of these rounds, each {"now": ..., "again": ..., "warm": ...}: numbers, or cases with what they keep."""
+        self.put(holds_if=None, **trial)
         doc = self.q.read("slow")
         del doc["spec"]["trial"]["now"]
+        for k in ("registered", "result"):
+            doc["spec"].pop(k, None)
         self.q.write(doc)
         sha = qs.register(self.q, "slow")
-        arm = lambda x: {"cases": {str(i): x + i for i in range(6)}}
-        for warm, want in ((8.5, "undecided"), (7.5, "holds")):      # against the mean of the two, 9.5
-            f = self.q.root / "r.json"
-            f.write_text(json.dumps({"registered": sha, "rounds": [{"arms": {"now": arm(10.5), "again": arm(8.5), "warm": arm(warm - 0.5)}}]}))
-            doc = self.q.read("slow")
-            doc["spec"].pop("result", None)
-            self.q.write(doc)
-            self.assertEqual(qs.answer(self.q, "slow", f)["answers"]["warm"]["result"], want)
+        f = self.q.root / "r.json"
+        arm = lambda x: x if isinstance(x, dict) else {"cases": {str(i): x + i for i in range(6)}}
+        f.write_text(json.dumps({"registered": sha, "rounds": [{"arms": {k: arm(v) for k, v in r.items()}} for r in rounds]}))
+        return qs.answer(self.q, "slow", f)["answers"]["warm"]
+
+    def test_a_gain_no_larger_than_two_runs_of_one_thing_differ_by_is_undecided(self):
+        one = {"now": 10.5, "again": 8.5}               # their mean is 9.5; with one round a gain has to be many times what they differ by
+        self.assertEqual([self.by_hand([{**one, "warm": 9.5 - g}])["result"] for g in (1, 5, 30, -30)], ["undecided", "undecided", "holds", "fails"])
+
+    def test_what_a_whole_run_shares_is_no_gain(self):
+        """Every case is faster in the run of the idea, and by as much in one of the two runs of what is there now."""
+        rounds = [{"now": 10, "again": 12, "warm": 9.5}, {"now": 13, "again": 10, "warm": 11}, {"now": 11, "again": 12.5, "warm": 10}]
+        got = self.by_hand(rounds)
+        self.assertEqual(got["result"], "undecided")
+        self.assertLess(got["from"], 0)
+        self.assertEqual(self.by_hand([{**r, "warm": r["warm"] - 5} for r in rounds])["result"], "holds")
+
+    def test_changes_that_do_nothing_seldom_hold(self):
+        """Two of them, with noise in each case and in each run: in some 5 of 100 questions one holds, and hardly ever once more."""
+        rng, n, once, twice = random.Random(3), 150, 0, 0
+
+        def held(ideas):
+            base = [100 + rng.gauss(0, 30) for _ in range(10)]
+
+            def arm():
+                shift = rng.gauss(0, 10)
+                return {"cases": {str(i): b + shift + rng.gauss(0, 5) for i, b in enumerate(base)}}
+            rounds = [{x: arm() for x in ("now", "again", "warm", *["other"] * (ideas - 1))} for _ in range(3)]
+            swapped = [{**r, "warm": r.get("other")} for r in rounds] if ideas > 1 else []
+            return any(self.by_hand(r)["result"] == "holds" for r in (rounds, swapped) if r)
+        with mock.patch.object(qs, "DRAWS", 200):
+            for _ in range(n):
+                if held(2):
+                    once += 1
+                    twice += held(1)
+        self.assertLessEqual(once, 0.1 * n)
+        self.assertLessEqual(twice, 1)
+
+    def test_what_is_lost_little_by_little_meets_a_floor(self):
+        def rounds(now, idea, n=8):
+            side = lambda ms, right: {"cases": {str(i): ms + i for i in range(n)}, "keeps": {str(i): r for i, r in enumerate(right(n))}}
+            return [{"now": side(10, now), "again": side(10, now), "warm": side(5, idea)}]
+        level = lambda v: lambda n: [v] * n
+        keeps = {"measure": "right", "better": "higher", "at_most_loss": 0.02}
+        self.assertEqual(self.by_hand(rounds(level(.81), level(.80)), keeps={**keeps, "at_least": .8})["result"], "holds")
+        got = self.by_hand(rounds(level(.80), level(.79)), keeps={**keeps, "at_least": .8})
+        self.assertEqual((got["result"], got["why"]), ("fails", "it leaves 0.79 of right, and 0.8 is the least"))
+        self.assertEqual(self.by_hand(rounds(level(.20), level(.21)), keeps={**keeps, "better": "lower", "at_least": .2})["result"], "fails")
+
+        some = lambda wrong: lambda n: [int(i >= wrong) for i in range(n)]
+        few, many = (self.by_hand(rounds(level(1), some(1), n), keeps={**keeps, "at_most_loss": .15}) for n in (8, 40))
+        self.assertEqual((few["result"], many["result"]), ("holds", "holds"))
+        self.assertGreater(few["loses"]["to"], .15)                 # told, and with 8 cases no more can be asked
+        many = self.by_hand(rounds(level(1), some(5), 40), keeps={**keeps, "at_most_loss": .15})
+        self.assertEqual(many["result"], "undecided")
+        self.assertIn("it may lose 0.2", many["why"])
 
     def test_higher_is_better_and_a_share(self):
         self.put(now="0.5", tries={"up": "0.7", "down": "0.3"}, better="higher", holds_if={"at_least_share": 0.2})
@@ -242,8 +395,25 @@ class Answers(Base):
         doc["spec"]["trial"]["tries"]["warm"] = "echo no >&2; exit 3"
         self.q.write(doc)
         got = self.settle("slow")["answers"]["warm"]
-        self.assertEqual((got["result"], got["failed"]), ("fails", "exit 3: no"))
+        self.assertEqual((got["result"], got["failed"]), ("fails", "exit 3"))
         self.assertIn("exit 3", self.q.runs("slow")[0].read_text())
+
+    def test_what_a_command_wrote_is_told_and_not_kept(self):
+        self.put(rounds=1)
+        doc = self.q.read("slow")
+        doc["spec"]["trial"]["tries"]["warm"] = "echo a secret >&2; exit 3"
+        self.q.write(doc)
+        qs.register(self.q, "slow")
+        said = []
+        f = qs.run(self.q, "slow", said.append)
+        self.assertIn("a secret", "".join(said))
+        self.assertNotIn("a secret", f.read_text().replace(json.dumps(doc["spec"]["trial"]["tries"]["warm"]), ""))
+
+    def test_a_command_that_hangs_is_ended_with_all_it_started(self):
+        t0 = time.monotonic()
+        got = qs._once("sleep 30 & sleep 30", self.q.root, 1)
+        self.assertEqual(got["failed"], "no end in 1 s")
+        self.assertLess(time.monotonic() - t0, 10)
 
     def test_what_is_not_cases_is_a_failure(self):
         for out in ("nothing", '{"cases": {}}', '{"cases": {"a": "1"}}', '{"cases": {"a": NaN}}', '{"cases": {"a": true}}', "[1]"):

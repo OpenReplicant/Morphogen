@@ -5,6 +5,7 @@ out is kept, also when the answer was wrong or nothing was settled. No step here
     python -I -m morphogen.questions ask      ROOT ITEM.json...        # a question from each work item (a KPI's breach)
     python -I -m morphogen.questions next     ROOT                     # what to try now, in order
     python -I -m morphogen.questions show     ROOT NAME                # the question and where it stands, in JSON
+    python -I -m morphogen.questions try      ROOT PART                # does the part's trial work, on what is there now
     python -I -m morphogen.questions propose  ROOT NAME OFFER.json     # changes to try, as patches within what the map lets change
     python -I -m morphogen.questions register ROOT NAME                # from here on the trial and its predictions are fixed
     python -I -m morphogen.questions run      ROOT NAME                # carry out the trial's commands, keep all they gave
@@ -41,10 +42,11 @@ from pathlib import Path
 
 import yaml
 
+from .files import shipped
 from .project import Project, ProjectError
 from .research import Loader, dump_yaml
 
-SCHEMA = Path(__file__).resolve().parents[1] / "schemas/question.v1.json"
+SCHEMA = shipped("schemas/question.v1.json")
 NAME = re.compile(r"^[a-z0-9]+([-_.][a-z0-9]+)*$")
 KINDS = ("fix", "explain", "improve")      # the order they are tried in: what is broken before what could be better
 FIXED = ("question", "kind", "worth", "answers", "trial")          # what `register` fixes
@@ -147,6 +149,21 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
                       "asked": {"at": at or now(), "because": f"kpi.breach since {began}: {over}",
                                 "evidence": {k: Path(str(v)).name if k == "ledger" else str(v)      # not where it is on this machine
                                              for k in ("ledger", "from", "to") if (v := item["evidence"].get(k))}}}})
+    return name
+
+
+def ask_person(q: Questions, text: str, because: str | None = None, kind: str = "improve", at: str | None = None) -> str | None:
+    """A question that a person asks, in their words, named after them. None when it was asked before."""
+    text = " ".join(text.split())
+    name = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    if len(name) > 50:
+        name = name[:51].rsplit("-", 1)[0][:50]
+    if not name:
+        raise QuestionError("a question has words")
+    if q.path(name).exists():
+        return None
+    q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": name},
+             "spec": {"question": text, "kind": kind, "asked": {"at": at or now(), "because": because or "a person asked"}}})
     return name
 
 
@@ -313,11 +330,15 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     return list(patches)
 
 
+def again_name(name: str) -> str:
+    return f"{name[:57].rstrip('-_.')}-again"
+
+
 def again(q: Questions, name: str, answer: str) -> str:
     """A question that tries what held in `name` once more, by itself, with the same trial. What was chosen for its gain is flattered by it, and of many changes that do
     nothing some hold once; of those few hold twice."""
     s = q.read(name)["spec"]
-    new = f"{name[:57].rstrip('-_.')}-again"
+    new = again_name(name)
     a = next(a for a in s["answers"] if a["name"] == answer)
     trial = {**s["trial"], "tries": {answer: s["trial"]["tries"][answer]}}
     if q.path(new).exists():
@@ -331,6 +352,25 @@ def again(q: Questions, name: str, answer: str) -> str:
                                    "by": "morphogen"}],
                       "trial": trial}})
     return new
+
+
+def try_trial(q: Questions, part: str) -> dict:
+    """Runs a part's trial once on what is there now, before a question or an author is spent on it: its cases, and what the numbers are."""
+    f = q.dir / "trials" / f"{part}.yaml"
+    if not NAME.fullmatch(part) or not f.is_file():
+        raise QuestionError(f"{f}: no trial for this part")
+    t = yaml.load(f.read_text(), Loader)
+    if not isinstance(t, dict) or not isinstance(t.get("run"), str):
+        raise QuestionError(f"{f}: it names no command (`run`)")
+    cmd = t.pop("run")
+    trial = {**t, "now": f"{cmd} now", "tries": {"a": cmd}}
+    if errs := schema_errors({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": "a"},
+                              "spec": {"question": "a", "kind": "improve", "asked": {"at": "a", "because": "a"}, "trial": trial}}):
+        raise QuestionError(f"{f}: " + "; ".join(errs))
+    got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t)
+    if "failed" in got:
+        raise QuestionError(f"{cmd} now: {got['failed']}" + (f"\n{got['said']}" if got.get("said") else ""))
+    return {**got, "measure": t["measure"], "better": t["better"]}
 
 
 # ------------------------------------------------------------------ register, run
@@ -648,13 +688,15 @@ def check(q: Questions) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.questions", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("ask", "next", "show", "propose", "register", "run", "answer", "scores", "check"):
+    for n in ("ask", "next", "show", "try", "propose", "register", "run", "answer", "scores", "check"):
         s = sub.add_parser(n)
         s.add_argument("root", type=Path)
         if n == "ask":
             s.add_argument("items", type=Path, nargs="+")
         if n in ("show", "propose", "register", "run", "answer"):
             s.add_argument("name")
+        if n == "try":
+            s.add_argument("part")
         if n == "next":
             s.add_argument("--json", action="store_true")
         if n == "propose":
@@ -672,6 +714,11 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(rank(q), ensure_ascii=False))
         elif a.cmd == "show":
             print(json.dumps(show(q, a.name), ensure_ascii=False))
+        elif a.cmd == "try":
+            t = try_trial(q, a.part)
+            n = len(t["cases"])
+            print(f"it works: {n} case{'s' * (n != 1)}, {statistics.fmean(t['cases'].values()):.4g} in the mean ({t['measure']}; {t['better']} is better), "
+                  f"in {t['seconds']} s" + (f"\nbut with fewer than {FEWEST} cases no change can be shown to be better" if 1 < n < FEWEST else ""))
         elif a.cmd == "propose":
             print("\n".join(propose(q, a.name, json.loads(a.offer.read_text()))))
         elif a.cmd == "next":
