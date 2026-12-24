@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""The real `claude`, called as it was, with a record of each call in ../calls, and none beyond the budget of a run (4 calls, 3 dollars)."""
+import json, os, pathlib, shutil, subprocess, sys, time
+
+here = pathlib.Path(__file__).absolute().parent
+calls = here.parent / "calls"
+calls.mkdir(exist_ok=True)
+before = [json.loads(f.read_text()) for f in calls.glob("*.json")]
+if len(before) >= 4 or sum(c["total_cost_usd"] for c in before) >= 3:
+    sys.exit("the budget of this run is used up")
+real = shutil.which("claude", path=os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if pathlib.Path(p).absolute() != here))
+task, began = sys.stdin.read(), time.time()
+r = subprocess.run([real, *sys.argv[1:], "--output-format", "json"], input=task, capture_output=True, text=True)
+try:
+    d = json.loads(r.stdout)
+except ValueError:
+    d = {"total_cost_usd": 0, "is_error": True, "result": r.stdout + r.stderr}
+(calls / f"{len(before) + 1}.json").write_text(json.dumps({**d, "began": began, "seconds": time.time() - began, "task": task}, indent=1))
+print(d["result"])
+sys.exit(1 if d.get("is_error") else r.returncode)

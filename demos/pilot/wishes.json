@@ -1,0 +1,6 @@
+{
+ "again": "What else, beyond what is there now?",
+ "gron": "Make `gron FILE` faster on JSON files like those in cases/, counted as the total time over all of them. Its output, its options and its exit codes stay exactly as they are, and so does `gron --ungron`.",
+ "heatshrink": "Make what `heatshrink -e` writes smaller at its default settings, for files like those in cases/, counted as compressed size divided by size, in the mean over the files. The decoder stays as it is and still restores every file exactly, at any settings. Compressing may take up to twice as long, and must not need more memory.",
+ "pysbd": "Make `pysbd.Segmenter(language='en')` split English texts like those in cases/ into sentences more accurately, counted as the mean F1 that `python3 cases/score.py` prints. The project's own tests still pass, no text gets lost, other languages stay as they are, and it takes at most twice as long."
+}

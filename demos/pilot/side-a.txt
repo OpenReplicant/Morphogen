@@ -1,0 +1,9 @@
+You are in a copy of {name}, an open source program. {wish}
+
+cases/ holds examples. Your change is judged later on other files of the same kind that you do not have, by the same measure, and by whether everything that has to stay as it is did.
+
+Nothing of this program runs on this machine itself: `box COMMAND` runs a shell command in a container that has what it takes to build, run and time it, without a network, with this folder as /src (so `box 'make && ls cases'`). It has two processors. What a command writes outside /src is gone afterwards. Every other way to run something is refused; look at files with your file tools or through box.
+
+Measure how it is now before you change anything. Then try what you think will help, measure again, and go on as long as there is something to be won: more than one idea is welcome. Keep only what surely helps and breaks nothing. You have at most {budget} dollars of tokens, and nobody answers questions. Leave the result as changes to the files here, without build output, and do not commit.
+
+End with a short report for the owner: what you changed, how much better it is by the measure above and how you know, and what you are not sure of.

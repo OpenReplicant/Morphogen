@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""A stand-in for `gh`, for `morphogen maintain`: pull requests are files in ../prs, and `gh pr merge URL` merges in ../origin.git."""
+import datetime, json, pathlib, subprocess, sys, tempfile
+
+top = pathlib.Path(__file__).absolute().parents[1]
+prs, origin, a = top / "prs", str(top / "origin.git"), sys.argv[1:]
+prs.mkdir(exist_ok=True)
+
+
+def opt(name):
+    return a[a.index(name) + 1]
+
+
+if a[:2] == ["repo", "create"]:
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
+    subprocess.run(["git", "remote", "add", "origin", origin], check=True)
+    subprocess.run(["git", "push", "-q", "-u", "origin", "main"], check=True)
+elif a[:2] == ["pr", "create"]:
+    url = f"https://forge/pr/{len(list(prs.glob('*.json'))) + 1}"
+    pr = {"url": url, "state": "OPEN", "mergedAt": None, "mergeCommit": None, "isCrossRepository": False, "head": opt("--head"), "title": opt("--title"), "body": sys.stdin.read()}
+    (prs / f"{url.rsplit('/', 1)[1]}.json").write_text(json.dumps(pr, indent=1))
+    print(url)
+elif a[:2] == ["pr", "list"]:
+    print(json.dumps([p for f in sorted(prs.glob("*.json")) if (p := json.loads(f.read_text()))["head"] == opt("--head")]))
+elif a[:2] == ["pr", "view"]:
+    print((prs / f"{a[2].rsplit('/', 1)[1]}.json").read_text())
+elif a[:2] == ["pr", "merge"]:
+    f = prs / f"{a[2].rsplit('/', 1)[1]}.json"
+    pr = json.loads(f.read_text())
+    with tempfile.TemporaryDirectory() as d:
+        def git(*x):
+            return subprocess.run(["git", *x], cwd=d, check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "clone", "-q", origin, d], check=True)
+        git("merge", "-q", "--no-ff", "-m", pr["title"], f"origin/{pr['head']}")
+        git("push", "-q", "origin", "main")
+        pr.update(state="MERGED", mergedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(), mergeCommit={"oid": git("rev-parse", "HEAD")})
+    f.write_text(json.dumps(pr, indent=1))
+elif a[:2] != ["auth", "status"]:
+    sys.exit(f"gh: not in this stand-in: {a[:2]}")

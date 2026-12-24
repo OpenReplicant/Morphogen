@@ -1,0 +1,5 @@
+#!/bin/sh
+# box COMMAND...: runs it in the toolbox BOX_IMAGE, without a network, with this folder as /src. What it writes elsewhere is gone afterwards.
+#   BOX_CPUS   the processors it may use, for taskset      BOX_MORE   more for podman run
+exec nice -n 5 taskset -c "${BOX_CPUS:-2,3}" podman run --rm --network none --cap-drop all --security-opt no-new-privileges --memory 2g \
+  --pids-limit 512 --timeout "${BOX_TIMEOUT:-900}" --label mgtest-pilot -v "$PWD:/src" -w /src $BOX_MORE "${BOX_IMAGE:?which toolbox?}" sh -c "$*"

@@ -1,0 +1,19 @@
+# The three toolboxes of the pilot, one target each. Third-party code is built and run only in them, without a network:
+#   podman build --target gron -t mgtest-pilot-gron --build-context src=FOLDER/src/gron .
+FROM docker.io/library/golang:1.25.14@sha256:699337d620559a59b4a2bb298ad59611e535d2ee755a34cf2d2a98f37578dc80 AS gron
+ENV GOFLAGS=-buildvcs=false GOTOOLCHAIN=local
+WORKDIR /mods
+COPY --from=src go.mod go.sum ./
+RUN go mod download
+# what the standard library compiles to is kept, or each build would take half a minute
+COPY --from=src . /warm/
+RUN --network=none cd /warm && go build -o /dev/null . && go vet . && go test -count=1 -run '^$' . && rm -rf /warm
+WORKDIR /src
+
+FROM docker.io/library/python:3.13.17-slim-bookworm@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530 AS heatshrink
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make git && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+
+FROM docker.io/library/python:3.13.17-slim-bookworm@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530 AS pysbd
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir pytest==8.4.2
+WORKDIR /src
