@@ -12,6 +12,8 @@ config :morphogen,
   work_dir: nil,
   # `morphogen maintain` on a timer, e.g. [root: "/system", every_min: 30]; nil runs none (Morphogen.Maintain)
   maintain: nil,
+  # a page that shows where its questions stand, e.g. [port: 4322, dir: "/state/maintain"]; nil serves none (Morphogen.Page)
+  page: nil,
   # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
   otlp: nil,
   # the container engine's socket (Morphogen.Engine), and where requests for its containers come in (Morphogen.Door)
