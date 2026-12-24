@@ -32,6 +32,8 @@ spec:
   morphogen:
     # The only thing a change to this part may touch: a file, a pattern (prompts/*.md), or one setting (settings.yaml:model.temperature).
     change: {change}
+    # What it should reach, which the author is told. A trial that does not say its own `measure` and `better` takes these.
+    # goal: {{measure: "seconds to an answer, the median of a day", better: lower, target: 2}}
 """
 
 CATALOG = """\
