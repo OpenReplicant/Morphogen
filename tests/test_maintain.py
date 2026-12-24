@@ -421,6 +421,52 @@ class Maintaining(Base):
         self.assertTrue(all("--network none" in c for c in calls if c.startswith("run ")))
         self.assertEqual(list((self.t / "tmp").iterdir()), [])
 
+    BOX = {"sandbox": "podman", "sandbox_image": "x"}
+
+    def test_an_author_that_finds_its_own_way(self):
+        self.script("bin/podman", ENGINE)
+        self.put({"questions/trials/reader.yaml": yaml.safe_dump({"measure": "s", "better": "lower", "run": "sh t.sh", "rounds": 1, "cost_hours": 1,
+                                                                  "practice": "sh practice.sh"})})
+        self.commit()
+        self.author("cat \"$MORPHOGEN_MCP\" > $SEEN/mcp; b=$(sed 's/.*\"\\([^\"]*bench.json\\)\".*/\\1/' \"$MORPHOGEN_MCP\"); cat \"$b\" > $SEEN/bench\n"
+                    "echo x > built; echo short > words.md")
+        self.assertEqual(self.maintain(**self.BOX).bench, None)         # a command that says nothing is asked as before
+        self.maintain(**self.BOX, author_way="harness", trials=str(self.t / "away"))     # trials elsewhere, and the author's own runs here
+        self.step(**self.BOX, author_way="harness")
+        told = (self.seen / "task").read_text()
+        self.assertIn("how you go about it is up to you", told)
+        self.assertNotIn("You can run nothing", told)
+        task = json.loads(told[told.index("The task:") + 9:])
+        self.assertEqual((task["practice"], task["you_have"]), ({"reader": "sh practice.sh"}, {"minutes": 60}))
+        self.assertEqual(len(self.lines("asked")), 1)
+        b = json.loads((self.seen / "bench").read_text())
+        self.assertEqual((b["engine"], b["image"], b["network"]), ("podman", "id", "none"))
+        [patch] = [p for p in self.changed() if p.endswith(".patch")]
+        self.assertNotIn("built", self.there(patch))
+        self.assertIn("+short", self.there(patch))
+        self.assertNotIn("practice", self.there(f"questions/{NAME}.yaml"))
+
+    def test_claude_is_given_the_workbench_or_file_tools(self):
+        self.script("bin/podman", ENGINE)
+        self.script("bin/claude", f"#!/bin/sh\necho \"$@\" > {self.seen}/args\ncat > /dev/null\necho short > words.md\necho '{says()}'\n")
+        for i, (more, free) in enumerate((({}, True), ({"author_way": "constrained"}, False), ({"author_model": "opus", "author_usd": 7}, True))):
+            m = self.maintain(**self.BOX, **more, author="claude", dir=str(self.t / f"o{i}"))
+            m.dir.mkdir()
+            m._sync()
+            m._idea({"question": "a", "asked": {}}, {"reader": ["words.md"]}, [])
+            args = (self.seen / "args").read_text()
+            self.assertIn("--restricted", args)
+            self.assertNotIn("Bash", args)
+            self.assertEqual(("mcp__bench__run" in args, f"--max-budget-usd {more.get('author_usd', 3)}" in args), (free, free))
+            self.assertIn(f"--model {more.get('author_model', 'sonnet')} ", args)
+
+    def test_the_way_of_an_author_has_to_fit(self):
+        for bad, why in (({"author_way": "free"}, "harness. or .constrained"), ({"author_way": "harness"}, "needs a .sandbox"), ({"author_usd": 0}, "above 0"),
+                         ({"author_minutes": "x"}, "above 0"), ({"author_model": "-x"}, "name of a model")):
+            with self.assertRaisesRegex(maintain.MaintainError, why):
+                self.maintain(**bad)
+        self.assertIsNone(self.maintain(author="claude").bench)         # there is no sandbox: it edits files only
+
     def test_an_engine_that_fails_is_no_result(self):
         self.script("bin/podman", ENGINE)
         self.put({"t.sh": 'touch "$SEEN/broken"\n' + TRIAL.replace('git apply "$1"; ', "").replace("git checkout -q words.md ", "")})

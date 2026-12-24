@@ -150,12 +150,13 @@ def _ref(part: str) -> str:
 
 
 def _trial(q: Questions, f: Path, part: str) -> dict:
-    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal."""
+    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal. Its `practice`, a command for the author, is no part
+    of a question."""
     t = yaml.load(f.read_text(), Loader)
     if not isinstance(t, dict) or not isinstance(t.get("run"), str):
         raise QuestionError(f"{f}: it names no command (`run`)")
     goal = goals(q.root).get(part, {})
-    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **t}
+    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **{k: v for k, v in t.items() if k != "practice"}}
 
 
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:

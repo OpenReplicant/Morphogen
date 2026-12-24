@@ -100,6 +100,15 @@ class Sandbox:
             raise SandboxError(f"sandbox: {self.engine} image inspect: {r.stderr.strip()[-400:]}")
         return r.stdout.split()[0]
 
+    def start(self, name: str, label: str, timeout: int, user: str = "0:0") -> list[str]:
+        """What starts a container that reaches nothing, up to its mounts, its variables and its command."""
+        args = [self.engine, "run", "--rm", "--name", name, "--label", label, "--pull", "never", "--log-driver", "none",
+                "--network", self.network, "--memory", self.memory, "--memory-swap", self.memory, "--pids-limit", str(self.processes),
+                "--read-only", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777", "--security-opt", "no-new-privileges", "--user", user, "--cap-drop", "all"]
+        if self.engine == "podman":     # it would pass on the operator's proxy, with its password; and it ends by itself if this program is killed
+            args += ["--http-proxy=false", "--image-volume", "ignore", "--timeout", str(int(timeout) + 60)]
+        return args
+
     @staticmethod
     def _of(root: Path) -> str:
         return f"{LABEL}={hashlib.sha256(str(Path(root).resolve()).encode()).hexdigest()[:16]}"
@@ -178,13 +187,9 @@ class Box:
             f = self.at / self.sub / change
             f.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.root / change, f)
-        args = [s.engine, "run", "--rm", "--name", name, "--label", s._of(self.root), "--pull", "never", "--log-driver", "none",
-                "--network", s.network, "--memory", s.memory, "--memory-swap", s.memory, "--pids-limit", str(s.processes),
-                "--read-only", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,mode=1777", "--security-opt", "no-new-privileges", "--user", "0:0", "--cap-drop", "all"]
+        args = s.start(name, s._of(self.root), timeout)
         for cap in ("CHOWN", "SETUID", "SETGID", "KILL", "DAC_OVERRIDE"):        # the last to read the operator's files, where root is not the operator (Docker)
             args += ["--cap-add", cap]
-        if s.engine == "podman":        # it would pass on the operator's proxy, with its password; and it ends by itself if this program is killed
-            args += ["--http-proxy=false", "--image-volume", "ignore", "--timeout", str(int(timeout) + 60)]
         for here, there in mounts:
             args += ["-v", f"{here}:{there}:ro,Z"]
         for k, v in env.items():

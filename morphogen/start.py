@@ -143,10 +143,15 @@ main(sys.argv[1])
 
 SETTINGS = """\
 maintain:
-  # Who has the ideas: `claude` is Claude Code (2.1.248 or later) with file tools only, on your subscription; it is sent the files of this
-  # repository. Or a command of yours. Left out: nobody is asked.
+  # Who has the ideas: `claude` is Claude Code (2.1.248 or later), on your subscription; it is sent the files of this repository. Or a command of
+  # yours. Left out: nobody is asked.
   author: claude
-  ideas: 2             # changes to try for a question
+  # How it works. `harness`: it finds its own way, and may build, run and measure in the sandbox below. `constrained`: it edits files, one small
+  # change at a time, and runs nothing, for a small model.
+  author_way: harness
+  author_model: sonnet
+  # author_usd: 3      # what one idea may cost at list price, as Claude Code counts it (harness only)
+  # ideas: 1           # changes to try for a question
   author_every_h: 24   # for a goal that is missed it is not asked again sooner (0: at each step); a question of yours does not wait
   # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
