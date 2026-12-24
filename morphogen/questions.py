@@ -47,6 +47,7 @@ from pathlib import Path
 import yaml
 
 from .files import shipped
+from .parts import goals
 from .project import Project, ProjectError, local_config
 from .research import Loader, dump_yaml
 from .sandbox import PATIENCE, Box, Sandbox, SandboxError, named as sandbox_named
@@ -137,6 +138,26 @@ def named(item: dict, q: Questions | None = None) -> str:
     return f"{kpi}-{slug(began[:10])}-{re.sub('[^0-9]', '', began[10:16]) or '0'}"
 
 
+def _part(q: Questions, name: str) -> tuple[Project | None, str]:
+    """The map, and the part of it that goes by this name, or "" when it has none that is measured or may change."""
+    project = Project.load(q.root)
+    part = project.resolve(name) if project else None
+    return project, part if part and part in project.doc.cells else ""
+
+
+def _ref(part: str) -> str:
+    return part if ":" in part else f"component:default/{part}"
+
+
+def _trial(q: Questions, f: Path, part: str) -> dict:
+    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal."""
+    t = yaml.load(f.read_text(), Loader)
+    if not isinstance(t, dict) or not isinstance(t.get("run"), str):
+        raise QuestionError(f"{f}: it names no command (`run`)")
+    goal = goals(q.root).get(part, {})
+    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **t}
+
+
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
     """A question from a work item that Morphogen's system layer writes when a KPI is breached (system/README.md). The same
     breach asks once: None when it is there."""
@@ -148,10 +169,14 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
     if q.path(name).exists():
         return None
     limit = kpi["threshold"]
+    try:
+        of = _part(q, str((item.get("cell") or {}).get("name") or ""))[1]
+    except ProjectError:        # a map that is not right is said by who works with it; what broke is asked all the same
+        of = ""
     over = f"{seen['value']} where {json.dumps(limit)} counts as a breach, over {seen['events']} events"
     q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question",
              "metadata": {"name": name},
-             "spec": {"question": f"Why is {kpi['name']} beyond its limit, and what puts it right?", "kind": "fix",
+             "spec": {"question": f"Why is {kpi['name']} beyond its limit, and what puts it right?", "kind": "fix", **({"of": _ref(of)} if of else {}),
                       "asked": {"at": at or now(), "because": f"kpi.breach since {began}: {over}",
                                 "evidence": {k: Path(str(v)).name if k == "ledger" else str(v)      # not where it is on this machine
                                              for k in ("ledger", "from", "to") if (v := item["evidence"].get(k))}}}})
@@ -293,17 +318,16 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     if s.get("registered") or s.get("answers") or s.get("trial"):
         raise QuestionError(f"{name}: it has its answers")
     try:
-        project = Project.load(q.root)
-        part = project.resolve(str(offer.get("part"))) if project else None
+        project, part = _part(q, str(offer.get("part")))
     except ProjectError as e:
         raise QuestionError(str(e)) from None
-    if not part or part not in project.doc.cells:
+    if not part:
         raise QuestionError(f"{offer.get('part')!r} is not a part that the map lets change")
     short = part.rsplit("/", 1)[-1]
     f = q.dir / "trials" / f"{short}.yaml"
     if not NAME.fullmatch(short) or not f.is_file():
         raise QuestionError(f"{f}: no trial for this part")
-    trial = yaml.load(f.read_text(), Loader)
+    trial = _trial(q, f, part)
     cmd = trial.pop("run")
     answers = [dict(a) for a in offer.get("answers") or []]
     if not answers or len({a.get("name") for a in answers}) != len(answers):
@@ -322,7 +346,7 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
         rel = f"questions/changes/{name}/{a['name']}.patch"
         patches[rel] = patch
         a["change"] = {"file": rel, "sha256": hashlib.sha256(patch.encode()).hexdigest()}
-    s.setdefault("of", part if ":" in part else f"component:default/{part}")
+    s["of"] = _ref(part)      # what is changed, which may be another part than the one that broke
     if offer.get("worth"):
         s.setdefault("worth", offer["worth"])
     s["answers"] = answers
@@ -365,9 +389,10 @@ def try_trial(q: Questions, part: str, sandbox: Sandbox | None = None) -> dict:
     f = q.dir / "trials" / f"{part}.yaml"
     if not NAME.fullmatch(part) or not f.is_file():
         raise QuestionError(f"{f}: no trial for this part")
-    t = yaml.load(f.read_text(), Loader)
-    if not isinstance(t, dict) or not isinstance(t.get("run"), str):
-        raise QuestionError(f"{f}: it names no command (`run`)")
+    try:
+        t = _trial(q, f, _part(q, part)[1])
+    except ProjectError as e:
+        raise QuestionError(str(e)) from None
     cmd = t.pop("run")
     trial = {**t, "now": f"{cmd} now", "tries": {"a": cmd}}
     if errs := schema_errors({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": "a"},

@@ -39,8 +39,8 @@ The goal is written once, in the map.
 - **The system layer** can watch it in use. With `kpi` under the goal (`select`, `aggregate`, `window_s`, `hold_s`, as in
   [its KPI file](../system/lib/morphogen/kpi.ex)), `morphogen structure kpis catalog-info.yaml > config/kpis.json` writes that file, and the limit is the
   goal's `target`. So the target is in the unit of the event, such as microseconds. A goal without a target has no limit, and is left out.
-- **A trial** has its own `measure` and `better`, since it often counts something nearer to hand: what the program does on old cases, for what
-  people see in use. The check says when the two disagree on which way is better.
+- **A trial** may have its own `measure` and `better`; what it leaves out is as in the goal. Its own are for something nearer to hand: what
+  the program does on old cases, for what people see in use. The check says when the two disagree on which way is better.
 
 ## Not built
 

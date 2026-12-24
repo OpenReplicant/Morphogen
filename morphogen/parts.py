@@ -59,6 +59,18 @@ def ordered(questions: list[dict]) -> list[dict]:
     return sorted(questions, key=place)
 
 
+def goals(root: str | Path, file: str = "catalog-info.yaml") -> dict[str, dict]:
+    """The goal of each part of the map at `root` that has one, by the name that the project has for it."""
+    if not (Path(root) / file).is_file():
+        return {}
+    out = {}
+    for e in backstage.read([file], backstage.fs_reader(Path(root)))[0]:
+        md, goal = e["metadata"], ((e.get("spec") or {}).get("morphogen") or {}).get("goal")
+        if goal:
+            out[backstage.ref_name(md["name"], str(e["kind"]).lower(), str(md.get("namespace") or "default").lower())] = goal
+    return out
+
+
 def _has(root: Path, path: str) -> bool:
     if not re.search(r"[*?]|/$", path):
         return (root / path).is_file()
@@ -117,6 +129,8 @@ def check(file: str | Path) -> dict:
                 t = yaml.safe_load((root / rel).read_text())
             except yaml.YAMLError:
                 t = None
+            if isinstance(t, dict) and goal:        # what the trial leaves out is as in the goal
+                t = {**{k: goal[k] for k in ("measure", "better") if k in goal}, **t}
             if not isinstance(t, dict) or not t.get("run") or not t.get("measure") or t.get("better") not in ("higher", "lower"):
                 lacks.append(("part-no-trial", f"{rel} does not say `measure`, `better` and `run`"))
             elif goal and t["better"] != goal.get("better"):

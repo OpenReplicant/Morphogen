@@ -161,6 +161,46 @@ class Proposing(Base):
         self.assertFalse((self.q.dir / "changes").exists())
         self.assertEqual(qs.show(self.q, self.name)["state"], "open")
 
+    def goal(self, **goal):
+        f = self.q.root / "catalog-info.yaml"
+        e = yaml.safe_load(f.read_text())
+        e["spec"]["morphogen"]["goal"] = goal
+        f.write_text(yaml.safe_dump(e))
+
+    def test_what_a_trial_leaves_out_is_as_in_the_goal(self):
+        f = self.q.root / "questions/trials/reader.yaml"
+        f.write_text(yaml.safe_dump({"run": "sh t.sh", "rounds": 1, "cost_hours": 1}))
+        with self.assertRaisesRegex(qs.QuestionError, "measure"):
+            qs.try_trial(self.q, "reader")
+        self.goal(measure="seconds", better="lower", target=5)
+        self.assertEqual({k: qs.try_trial(self.q, "reader")[k] for k in ("measure", "better")}, {"measure": "seconds", "better": "lower"})
+        qs.propose(self.q, self.name, self.offer())
+        t = qs.show(self.q, self.name)["trial"]
+        self.assertEqual((t["measure"], t["better"]), ("seconds", "lower"))
+        self.assertNotIn("target", t)
+
+    def test_the_trials_own_measure_goes_before_the_goals(self):
+        self.goal(measure="right answers in use", better="higher")
+        got = qs.try_trial(self.q, "reader")
+        self.assertEqual((got["measure"], got["better"]), ("s", "lower"))
+
+    def test_a_breach_names_its_part_when_the_map_has_it(self):
+        def of(cell):
+            self.q.path(self.name).unlink()
+            return qs.show(self.q, qs.ask(self.q, {**ITEM, "cell": cell})).get("of")
+        self.assertEqual([of({"name": "reader"}), of({"name": "nobody"}), of(None)], ["component:default/reader", None, None])
+
+    def test_a_change_to_another_part_than_the_one_that_broke_is_of_that_part(self):
+        f = self.q.root / "catalog-info.yaml"
+        e = yaml.safe_load(f.read_text())
+        e2 = {**e, "metadata": {"name": "talker"}, "spec": {**e["spec"], "morphogen": {"change": "other.md"}}}
+        f.write_text(yaml.safe_dump_all([e, e2]))
+        self.q.path(self.name).unlink()
+        qs.ask(self.q, {**ITEM, "cell": {"name": "talker"}})
+        self.assertEqual(qs.show(self.q, self.name)["of"], "component:default/talker")
+        qs.propose(self.q, self.name, self.offer())
+        self.assertEqual(qs.show(self.q, self.name)["of"], "component:default/reader")
+
     def test_a_trial_is_tried_before_it_is_needed(self):
         self.assertEqual(len(qs.try_trial(self.q, "reader")["cases"]), 5)
         f = self.q.root / "questions/trials/reader.yaml"
