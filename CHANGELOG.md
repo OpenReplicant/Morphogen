@@ -26,8 +26,9 @@
 - **Podman is never called with only one of HOME and XDG_RUNTIME_DIR the user's own**, which broke the containers that the user had running. The judge's private runs
   without a container have their own runtime folder (`runner.py`).
 - **Two ways to have an idea** (`author_way:`). `coding-harness`, for a strong model: Claude Code, or another harness, finds its own way, and builds, runs and measures in the
-  sandbox by one MCP tool (`morphogen/bench.py`), within `author_minutes` and `author_usd`. `constrained-harness`, for a small one: one small change by editing files, as
-  before. `author: claude` takes the first where there is a sandbox; `author_model` names the model. What judges a change is the same for both, and for somebody outside, whose
+  sandbox by one MCP tool (`morphogen/bench.py`), within `author_minutes` and `author_usd`. `constrained-harness`, for a small one
+  (`author: model`, `morphogen/constrained.py`): a program asks a model of any OpenAI-compatible server one narrow question at a time, makes the edit, tries it on the part's
+  `practice` and keeps what helps. `author: claude` takes the first where there is a sandbox; `author_model` names the model. What judges a change is the same for both, and for somebody outside, whose
   change `maintain` carries on without an author (`questions propose`). A trial's `practice` measures on cases that the author may see.
 - The pull request says how many lines a change has.
 - A question that a person asked no longer waits for `author_every_h`. `maintain` and `questions run` write their lines at once.

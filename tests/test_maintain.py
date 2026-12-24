@@ -461,6 +461,37 @@ class Maintaining(Base):
             self.assertEqual(("mcp__bench__run" in args, f"--max-budget-usd {more.get('author_usd', 3)}" in args), (free, free))
             self.assertIn(f"--model {more.get('author_model', 'sonnet')} ", args)
 
+    MODEL = {"author": "model", "author_model": "small", "author_url": "http://127.0.0.1:9/v1", "author_key": "K", "author_request": {"a": 1}}
+
+    def test_a_small_model_works_in_morphogens_own_harness(self):
+        self.script("bin/podman", ENGINE)
+        real, seen = maintain._run, {}
+
+        def run(cmd, cwd, timeout=600, what="", **kw):
+            if what != "the author":
+                return real(cmd, cwd, timeout, what, **kw)
+            seen.update(cmd=cmd, env=kw["env"], task=json.loads(kw["input"].split("The task:\n")[1]), minutes=timeout / 60)
+            (Path(cwd) / "words.md").write_text("short\n")
+            return says()
+        with mock.patch.object(maintain, "_run", run), mock.patch.dict(os.environ, {"K": "secret", "OTHER": "x"}):
+            self.assertIn("a change held", self.step(**self.BOX, **self.MODEL, ideas=1))
+        self.assertEqual(seen["cmd"][1:], ["-m", "morphogen.constrained"])
+        self.assertEqual(json.loads(seen["env"]["MORPHOGEN_MODEL"]), {"url": "http://127.0.0.1:9/v1", "model": "small", "key": "K", "request": {"a": 1}})
+        self.assertEqual((seen["env"]["K"], "OTHER" in seen["env"], "MORPHOGEN_BENCH" in seen["env"], seen["minutes"]), ("secret", False, True, 30))
+        self.assertEqual(seen["task"]["measured"], {"reader": {"measure": "s", "better": "lower"}})
+        s = yaml.safe_load(self.there(f"questions/{NAME}.yaml"))["spec"]
+        self.assertEqual(s["answers"][0]["by"], "small")
+        self.assertNotIn("secret", json.dumps(self.prs()) + (self.t / "own/state.json").read_text())
+
+    def test_a_small_model_and_trials_elsewhere(self):
+        away = {**self.MODEL, "trials": str(self.t / "away")}
+        self.assertIsNone(self.maintain(**away).bench)              # nothing is run here, so no sandbox is asked for
+        self.assertIsNotNone(self.maintain(**away, **self.BOX).bench)
+        self.assertIsNone(self.maintain(**away, **self.BOX).sandbox)
+        for bad in ({"author_url": None}, {"author_model": None}, {"author_way": "coding-harness"}, {"author_request": "x"}):
+            with self.assertRaises(maintain.MaintainError):
+                self.maintain(**{**away, **bad})
+
     def test_what_somebody_outside_offers_is_tried_without_an_author(self):
         q = qs.Questions(self.root)
         name = qs.ask_person(q, "Shorter words?")
