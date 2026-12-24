@@ -159,9 +159,9 @@ next step; call it again after each one.
 ## 3. Find what is there, cheapest first
 
 Record each finding as you go: the claim, the source (file and line, URL, command and its output, or
-"operator, interview"), the quoted text, and its trust (`stated` for what a document or person says, `inferred`
-for what you concluded). Write it on the entity as the `morphogen.dev/evidence` annotation (one claim per line,
-`trust | source | "quote"`). Copy a quote from the file (print the lines, do not retype them) and
+"operator, interview"), the quoted text, and its trust (`stated` for what a document or person says, `measured`
+for what a command gave, `inferred` for what you concluded). Write it on the entity as the `morphogen.dev/evidence` annotation (one claim per line,
+`trust | source | "quote"`). Copy a quote from the file (print the lines, do not retype them; quotation marks inside it stay as they are, with no backslash) and
 quote one locator the same way each time. What you cannot cite, leave out or ask about.
 
 - **A source** is `path`, `path:L3` or `path:L3-L5` from the project's root, a URL, or a command. `structure_check`
@@ -250,8 +250,10 @@ spec:
   `structure_check` looks each number up in both.
 
 **The trial** is a command, given `now` or a patch, whose last line is `{"cases": {"ID": number, ...}, "keeps": {...}}`,
-always for the same cases, five at least. `morphogen init FILE --run ... --cases ...` writes one that takes the time; put your
-measure in its place. Look first for answers the system keeps already: what people corrected by hand, what was sent back. See that
+always for the same cases, five at least. It runs in a fresh clone, puts the patch into a copy, and reads the cases and right answers from what is there now, so
+that no change can alter them. It must reach nobody outside: a program that sends mail or orders is tried without that part, or has no trial, and
+`no_trial` says so. `morphogen init FILE --run ... --cases ...` writes a script that does all this and takes the time: put your measure in its place,
+and your owner, type and goal into the entity it writes. Look first for answers the system keeps already: what people corrected by hand, what was sent back. See that
 it works: `morphogen questions try . PART`; that number, when it is the goal's own measure, is `now`. Its `better` is the goal's. A trial may
 count something nearer to hand than the goal (what the program does on old cases, for what people see in use); say so in its `measure`.
 
