@@ -5,7 +5,7 @@
 - **The research loop starts from questions** (`morphogen/questions.py`, `schemas/question.v1.json`, the `research-loop` skill). What is broken or
   unclear becomes a question, from a KPI's work item or by hand; each answer that could be right gets a chance beforehand; the trial and its rule are
   fixed before it runs, once, with what is there now measured twice; what failed is kept, and the predictions are scored. Fixes come first. Reading papers
-  is now one step of it (`skills/research-loop/papers.md`), its commands unchanged. A trial can name what must not get worse (`keeps`), and a run that was cut
+  is now one step of it (`skills/research-loop/papers.md`), its commands unchanged. Any gain that is surely one holds; a least gain (`holds_if`) is for what costs something to keep. A trial can name what must not get worse (`keeps`), and a run that was cut
   off goes on. The judge does not use any of it.
 
 - **The improve loop's author reads how single practice cases went.** It was told totals alone (a gain of 0.06), so it

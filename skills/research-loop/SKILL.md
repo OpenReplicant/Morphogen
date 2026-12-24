@@ -63,10 +63,12 @@ trial:
   better: lower
   now: sh trials/first-word.sh now            # its last line of JSON: {"cases": {"q1": 8.1, "q2": 7.4}}
   tries: {held-in-memory: sh trials/first-word.sh held}
-  holds_if: {at_least_share: 0.3}             # the least gain that would change what we do; or at_least, in the measure's unit
   rounds: 3
   cost_hours: 0.5
 ```
+
+**Any gain that is surely one is enough**: the change is kept, and the next is measured on top of it. Only an answer that costs something to keep, such
+as one more part to run, gets a least gain: `holds_if: {at_least_share: 0.3}`, or `at_least`, in the measure's unit.
 
 `keeps` says what must not get worse meanwhile, such as right answers: `{measure: right answers, better: higher, at_most_loss: 0.06}`; the
 commands then print it too, as `"keeps"`, for the same cases.
@@ -89,8 +91,8 @@ uv run python -I -m morphogen.questions answer ROOT NAME
 ```
 
 `run` measures what is there now twice each round, beside each answer, in an order drawn anew. `answer` says of each: `holds` (the whole 95 %
-interval of the gain is at least what was asked for), `fails` (all of it is below) or `undecided`. When two runs of the same thing differ by as
-much as an answer had to gain, the trial says nothing.
+interval of the gain, against both runs of what is there now, is above nothing, and the gain is more than those two differ by), `fails` (none of it is above)
+or `undecided`. With a least gain it holds when the whole interval is at least that, and when two runs of the same thing differ by as much, the trial says nothing.
 
 ## 6. Report
 

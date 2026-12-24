@@ -60,7 +60,7 @@
         },
         "trial": {
           "type": "object",
-          "required": ["measure", "better", "tries", "holds_if", "cost_hours"],
+          "required": ["measure", "better", "tries", "cost_hours"],
           "additionalProperties": false,
           "properties": {
             "measure": {"type": "string", "description": "What is measured, and its unit."},
@@ -69,6 +69,7 @@
             "tries": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/Name", "not": {"enum": ["now", "again"]}}, "additionalProperties": {"type": "string"}, "description": "For each answer that is tried, the command that measures it, on the same cases; for a trial by hand, what is done."},
             "holds_if": {
               "type": "object",
+              "description": "A least gain, for an answer that costs something to keep, such as one more part to run. Without it any gain is enough that is surely one.",
               "minProperties": 1,
               "maxProperties": 1,
               "additionalProperties": false,

@@ -276,14 +276,14 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
 
 # ------------------------------------------------------------------ answer
 
-def _pairs(rounds: list[dict], a: str, b: str, what: str = "cases") -> list[tuple[float, float]]:
-    """Each case's mean over the rounds, in both. With one case, each round is a pair."""
+def _pairs(rounds: list[dict], a: tuple[str, ...], b: str, what: str = "cases") -> list[tuple[float, float]]:
+    """Each case's mean over the rounds, in both; of the first, over all the runs named. With one case, each round is a pair."""
     seen: dict[str, tuple[list, list]] = {}
     for r in rounds:
-        ca, cb = r["arms"][a][what], r["arms"][b][what]
-        for k in ca:
+        ca, cb = [r["arms"][x][what] for x in a], r["arms"][b][what]
+        for k in cb:
             x, y = seen.setdefault(k, ([], []))
-            x.append(ca[k])
+            x.append(statistics.fmean(c[k] for c in ca))
             y.append(cb[k])
     if len(seen) == 1:
         (x, y), = seen.values()
@@ -327,7 +327,8 @@ def _load(f: Path, sha: str) -> list[dict]:
 def answer(q: Questions, name: str, result: Path | None = None, at: str | None = None) -> dict:
     """By the rule that was registered: an answer `holds` when the whole interval of its gain is at least what was asked
     for, `fails` when all of it is below, and else is `undecided`. When two runs of the same thing differ by as much as was
-    asked for, or one of them fails, the trial says nothing about any. With `keeps`, an answer that loses more of that, in the mean, than was
+    asked for, or one of them fails, the trial says nothing about any. When no least gain was asked for, an answer is compared with both runs of
+    what is there now, and `holds` when the whole interval is above nothing and the gain is more than those two differ by. With `keeps`, an answer that loses more of that, in the mean, than was
     allowed fails, whatever it gains; the interval of the loss is told, since few cases cannot show that nothing is lost. A question is
     answered once."""
     s = _registered(q, name)
@@ -338,34 +339,36 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
     if not f:
         raise QuestionError(f"{name}: no run")
     rounds = _load(Path(f), sha)
-    relative = "at_least_share" in t["holds_if"]
-    least = t["holds_if"]["at_least_share" if relative else "at_least"]
+    asked = t.get("holds_if") or {}
+    relative = "at_least_share" in asked
+    least = next(iter(asked.values()), None)
     out: dict = {"at": at or now(), "run": Path(f).name, "rounds": len(rounds), "answers": {}}
 
     def compare(a, b):
-        bad = [r["arms"].get(x, {}).get("failed") or "not run" for r in rounds for x in (a, b)
+        both = (*a, b)
+        bad = [r["arms"].get(x, {}).get("failed") or "not run" for r in rounds for x in both
                if "cases" not in r["arms"].get(x, {})]
         if bad:
             return {"failed": bad[0]}
-        keys = {frozenset(r["arms"][x]["cases"]) for r in rounds for x in (a, b)}
+        keys = {frozenset(r["arms"][x]["cases"]) for r in rounds for x in both}
         if len(keys) != 1:
             return {"failed": "the runs do not have the same cases"}
         g = _gain(_pairs(rounds, a, b), t["better"], relative)
         if k := t.get("keeps"):
-            if any("keeps" not in r["arms"][x] for r in rounds for x in (a, b)):
+            if any("keeps" not in r["arms"][x] for r in rounds for x in both):
                 return {"failed": "a run does not say what it keeps"}
             loss = _gain(_pairs(rounds, a, b, "keeps"), "lower" if k["better"] == "higher" else "higher", False)
             g["loses"] = {n: loss["gain" if n == "mean" else n] for n in ("mean", "from", "to")}
         return g
 
-    same = out["same"] = compare("now", "again")
-    sound = "failed" not in same and max(abs(same["from"]), abs(same["to"])) < least
+    same = out["same"] = compare(("now",), "again")
+    sound = "failed" not in same and (least is None or max(abs(same["from"]), abs(same["to"])) < least)
     if "failed" in same:
         out["unsound"] = f"what is there now could not be measured twice: {same['failed']}"
     elif not sound:
         out["unsound"] = "two runs of the same thing differ by as much as an answer had to gain"
     for a in t["tries"]:
-        g = compare("now", a)
+        g = compare(("now", "again") if least is None else ("now",), a)
         if not sound:
             v = "undecided"
         elif "failed" in g:
@@ -374,7 +377,12 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
             v = "undecided"
             g["why"] = f"{g['pairs']} pairs; {FEWEST} at least"
         else:
-            v = "holds" if g["from"] >= least else "fails" if g["to"] < least else "undecided"
+            if least is None:
+                v = "holds" if g["from"] > 0 else "fails" if g["to"] <= 0 else "undecided"
+                if v == "holds" and g["gain"] <= abs(same["gain"]):
+                    v, g["why"] = "undecided", "two runs of the same thing differ by as much"
+            else:
+                v = "holds" if g["from"] >= least else "fails" if g["to"] < least else "undecided"
             if "loses" in g and g["loses"]["mean"] > t["keeps"]["at_most_loss"]:
                 v, g["why"] = "fails", f"it loses {g['loses']['mean']:.3g} of {t['keeps']['measure']}"
         out["answers"][a] = {"result": v, **g}
