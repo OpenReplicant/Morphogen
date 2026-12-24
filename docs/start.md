@@ -56,7 +56,7 @@ git commit -m "A question"
 git push origin main
 ```
 
-The first `try` fetches the image that the sample needs, Python and nothing else (17 MB). Then let it work. The author is asked twice, each idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
+The first `try` fetches the image that the sample needs, Python and nothing else (17 MB). Then let it work. The author works on it for some minutes, its idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
 here:
 
 ```sh
@@ -82,9 +82,26 @@ Run `morphogen init` in the top folder of its repository, in the same way. What 
 - **`morphogen init` again**, with nothing after it, says what is still missing. It never overwrites a file.
 - `catalog-info.yaml` was there already? `init` leaves it, and prints what to add.
 
+## Who has the ideas
+
+The judging is the same for everybody: what may change, cases that the author never saw, a second try alone, your yes. How a change comes about is a setting:
+
+| | For | What it does |
+| --- | --- | --- |
+| `author_way: harness` | a strong model in a coding harness: `author: claude`, with `author_model` | it is given the goal, the limits and what was tried before, and finds its own way. It may build, run and measure in the sandbox below, by one MCP tool, `run`. One idea for a question (`ideas`), for at most `author_minutes` (60) and `author_usd` (3, at list price) |
+| `author_way: constrained` | a small model | it is told the way: one small change at a time, by editing files. It runs nothing. Two ideas for a question, 30 minutes each |
+| no `author` | another agent, or you | whoever has a change writes it as an offer, `{"part": "suggest", "answers": [{"name": "keep-distances", "says": "...", "p": 0.6, "because": "...", "by": "me", "patch": "..."}]}`, and `morphogen questions propose . QUESTION offer.json` puts it with the question. Commit and push that: `maintain` tries it, and opens the pull request |
+
+- **Another harness than Claude Code** is a command: `author: my-agent --flags`. The task comes on its standard input and its last line is the JSON that the task
+  asks for. With `author_way: harness`, `MORPHOGEN_MCP` names a file with the MCP configuration of the workbench.
+- **`practice:`** in a part's trial names a command that measures on cases which the author may see. Without one it makes some of its own. Never name the
+  trial's cases there: they are what tells a real gain from a change that was made to fit.
+- **The author's harness runs as you**, and only what it runs with the workbench's tool is in a container. With trials elsewhere (`trials:`), name a `sandbox` too for
+  `author_way: harness`.
+
 ## The sandbox
 
-The author can only edit the files that the map names, but what it writes there is run. `sandbox:` in `morphogen.local.yaml` says where:
+The author can only change the files that the map names, but what it writes there is run. `sandbox:` in `morphogen.local.yaml` says where:
 
 | `sandbox:` | A change that nobody has seen yet can reach |
 | --- | --- |

@@ -765,6 +765,13 @@ class Maintain:
         patch = self._patch(s, s["result"]["put_in"])
         return [x.split("\t", 2)[2] for x in self.git("apply", "--numstat", "-z", str(patch)).split("\0") if x.count("\t") >= 2] if patch else []
 
+    def _size(self, s: dict, answer: str) -> str:
+        """How much there is to read, for whoever has to say yes."""
+        patch = self._patch(s, answer)
+        n = [x.split("\t", 2)[:2] for x in self.git("apply", "--numstat", "-z", str(patch)).split("\0") if x.count("\t") >= 2] if patch else []
+        more, less = (sum(int(x[i]) for x in n if x[i].isdigit()) for i in (0, 1))
+        return f"{more} line{'s' * (more != 1)} more, {less} less, in {len(n)} file{'s' * (len(n) != 1)}"
+
     def _fits(self, q: qs.Questions, s: dict, answer: str, *back: str) -> list[str]:
         """The files that this answer's patch changes here, by what the map lets change, or none when it does not fit (any more)."""
         patch, project = self._patch(s, answer), Project.load(self.tree)
@@ -806,7 +813,7 @@ class Maintain:
             return f"{x['gain']:g} ({x['from']:g} to {x['to']:g})" if "gain" in x else ""
         rows = "".join(f"| {'once more' if r is second else 'first'} | {a} | {x['result']} | {gain(x)} | {_code(w) if (w := x.get('why') or x.get('failed')) else ''} |\n"
                        for r in (s, second) if r for a, x in r["result"]["answers"].items())
-        head = (f"**`{best}` held in the trial, and once more when it was tried by itself**, so this puts it in. What it says: {_code(says)}\n\n"
+        head = (f"**`{best}` held in the trial, and once more when it was tried by itself**, so this puts it in ({self._size(s, best)}). What it says: {_code(says)}\n\n"
                 f"Its gain is {gain(found)}, from the second trial. The first one's is flattered, since it was chosen by it." if applied else
                 f"`{best}` held once, and not when it was tried once more by itself, so it is not put in. This only keeps what was found." if found and not twice else
                 f"`{best}` held, and is not put in: it has no patch that fits within what the map lets change. This only keeps what was found." if best else

@@ -444,6 +444,7 @@ class Maintaining(Base):
         [patch] = [p for p in self.changed() if p.endswith(".patch")]
         self.assertNotIn("built", self.there(patch))
         self.assertIn("+short", self.there(patch))
+        self.assertIn("(1 line more, 1 less, in 1 file)", self.prs()[0]["body"])
         self.assertNotIn("practice", self.there(f"questions/{NAME}.yaml"))
 
     def test_claude_is_given_the_workbench_or_file_tools(self):
@@ -459,6 +460,15 @@ class Maintaining(Base):
             self.assertNotIn("Bash", args)
             self.assertEqual(("mcp__bench__run" in args, f"--max-budget-usd {more.get('author_usd', 3)}" in args), (free, free))
             self.assertIn(f"--model {more.get('author_model', 'sonnet')} ", args)
+
+    def test_what_somebody_outside_offers_is_tried_without_an_author(self):
+        q = qs.Questions(self.root)
+        name = qs.ask_person(q, "Shorter words?")
+        qs.propose(q, name, {"part": "reader", "answers": [{"name": "short", "says": "so", "p": 0.5, "because": "of this", "by": "somebody",
+                                                              "patch": "--- a/words.md\n+++ b/words.md\n@@ -1 +1 @@\n-long\n+short\n"}]})
+        self.commit()
+        self.assertIn("a change held", self.step(author=None, hide=None))
+        self.assertFalse((self.seen / "asked").exists())
 
     def test_the_way_of_an_author_has_to_fit(self):
         for bad, why in (({"author_way": "free"}, "harness. or .constrained"), ({"author_way": "harness"}, "needs a .sandbox"), ({"author_usd": 0}, "above 0"),

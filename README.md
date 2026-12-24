@@ -16,7 +16,8 @@ It is young. The loop is built; parts of the promise are not ([what is missing](
    says how it is measured (`questions/trials/PART.yaml`).
 2. **A goal is missed.** Morphogen's system layer sees it last long enough and writes it down as a work item. You can
    also write a question yourself.
-3. **Changes are proposed** by an author you name: Claude Code with file tools only, or any command. It gets a copy
+3. **Changes are proposed** by an author you name: a strong model in a coding harness, such as Claude Code, which finds its own
+   way and tries things in a sandbox; a small model, which is told the way; or somebody outside ([docs/start.md](docs/start.md#who-has-the-ideas)). It gets a copy
    of the files, without the folders you hide from it. Each change is a patch within what the map allows, with the
    author's own estimate of the chance that it works.
 4. **The trial is fixed** before it runs, so the rule cannot be bent to fit the result.
