@@ -73,7 +73,7 @@ The words, for the judge:
 - **How it is judged:** `run` (the workload), `better` (the primary metric and its direction),
   `tests` (must pass), and optionally `score` (a scorer for outputs that are scored, not timed). A scorer
   on a fixed held-out set gives the same score every round, so it must print each case's result as well
-  (`per_case`, with the document or source each case came from as its `group`; README, "Verdicts score").
+  (`per_case`, with the document or source each case came from as its `group`; docs/judge.md, "Verdicts score").
 - **Intended against observed:** the map you write is the intent. What the running system does
   (traces, imports, calls) is the observed structure, in the same format; laying one over the
   other shows convergence, absence (intended, not there) and divergence (there, not intended).

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **A first run for a system that is not ours** (docs/start.md, demos/first-run). `morphogen init` writes a map with one part, a trial and the settings, each
+  with comments, and says what is missing; it overwrites nothing. `morphogen ask` asks a question of your own; `morphogen questions` has the single steps, with
+  `try` to see that a trial works.
+- **An installed Morphogen needs no checkout** for `maintain`, `questions` and the research commands: the package carries `schemas/`. `morphogen --version`
+  says the commit. `maintain` says at once when `origin` or `gh` is missing.
+- **One thing to start.** The system layer runs `morphogen maintain` on a timer (`maintain:` in the system's configuration, off by default): logged, on the live
+  map, an event for KPIs, ended after a limit, and gone with its children when the BEAM ends. One image holds both (`Containerfile`); docs/run.md says how to
+  run it, in a container or on the host.
+- **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
+  docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds
+  for Morphogen as a whole; it still holds for the judge.
+
+- **`morphogen maintain` looks after a whole system.** One at a time it carries a question from a missed target (a work item of the system layer) to a pull
+  request: an author, such as Claude Code with file tools only, proposes changes to one part; the map says what may change, the part's own trial measures, and what
+  held is put in. It works in a clone of its own, merges nothing, and starts the next once a person has decided; a closed pull request is a no. A step that
+  was cut off is taken up again, and no trial is started twice. Settings: `maintain:` in `morphogen.local.yaml`. Off until it is started, and without an
+  author it asks nobody.
+- **What held is tried once more, alone, before it is offered.** Intervals now take in what a whole run shares, not only the spread over cases: before, two
+  changes that do nothing gave one that held in up to 36 questions of 100. `keeps` can have a floor (`at_least`), against many small losses.
+- **Does a merged change help in use?** `maintain` asks a command of the system's (`live`) once a day, for `live_days` at most, and opens a pull request that
+  takes the change back when it is worse.
+- **What the author gets and gives is held closer.** `hide` has to say what it is not given (`[]` for nothing); it gets few variables (`author_env`) and no
+  repository. Patches keep to the map's ranges, choices and `keep`, and delete no file. Only the question's own files and its change are pushed.
 - **`morphogen/verdict` says who has to act.** Failure is worse, or broke the rules; pending is a person's decision; error is a broken judge. None of them lets
   a required check through. The GitHub judge names private cases that it cannot read as the cause and never judges without them, and a pull request with
   nothing to judge no longer fails for want of them.
@@ -9,7 +32,8 @@
 - **The research loop starts from questions** (`morphogen/questions.py`, `schemas/question.v1.json`, the `research-loop` skill). What is broken or
   unclear becomes a question, from a KPI's work item or by hand; each answer that could be right gets a chance beforehand; the trial and its rule are
   fixed before it runs, once, with what is there now measured twice; what failed is kept, and the predictions are scored. Fixes come first. Reading papers
-  is now one step of it (`skills/research-loop/papers.md`), its commands unchanged. Any gain that is surely one holds; a least gain (`holds_if`) is for what costs something to keep. A trial can name what must not get worse (`keeps`), and a run that was cut
+  is now one step of it (`skills/research-loop/papers.md`), its commands unchanged. Any gain that is surely one holds; a least gain (`holds_if`) is for what costs something to keep. An answer can be a change, a patch (`propose`): within what the map lets
+  change in a part, tried by that part's own trial, and fixed with the question. `show` and `next --json` are for a program that carries questions on. A trial can name what must not get worse (`keeps`), and a run that was cut
   off goes on. The judge does not use any of it.
 
 - **The improve loop's author reads how single practice cases went.** It was told totals alone (a gain of 0.06), so it

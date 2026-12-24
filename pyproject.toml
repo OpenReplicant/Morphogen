@@ -1,7 +1,7 @@
 [project]
 name = "morphogen"
 version = "0.10.0"
-description = "The local morphological drive: improve a system at any scope, behind a judge the improver cannot edit."
+description = "Looks after a system: maps it, watches its goals, tries changes fairly and offers what is better as a pull request."
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
@@ -9,6 +9,8 @@ dependencies = [
   "pydantic==2.13.4",
   # YAML documents. MIT.
   "pyyaml==6.0.3",
+  # The schemas of questions and claims. MIT. The version that mcp brought in until now.
+  "jsonschema==4.26.0",
   # The MCP server. MIT. The version rebuild 6 used and tested (its API: mcp.server.mcpserver).
   "mcp==2.3.0",
 ]
@@ -30,12 +32,17 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["morphogen"]
 
+# What the code reads beside itself (morphogen/files.py), so that an installed Morphogen needs no checkout. Not `site/`: `morphogen site` says so.
+[tool.hatch.build.targets.wheel.force-include]
+"schemas" = "morphogen/schemas"
+"skills/research-loop/research-site.yml" = "morphogen/skills/research-loop/research-site.yml"
+
 [tool.uv]
 # Keep the dependency tree at the versions rebuild 6 locked and tested (checked 2026-11-03).
 constraint-dependencies = [
   "typing-inspection==0.4.4", "anyio==4.16.0", "attrs==26.1.0", "certifi==2026.10.23",
   "cffi==2.1.1", "click==8.5.0", "cryptography==50.0.2", "h11==0.16.0", "httpcore2==2.16.0",
-  "httpx2==2.16.0", "httpx2-jsfetch==1.0", "idna==3.20", "jsonschema==4.26.0",
+  "httpx2==2.16.0", "httpx2-jsfetch==1.0", "idna==3.20",
   "jsonschema-specifications==2025.9.1", "mcp-types==2.3.0", "pycparser==3.12", "pyjwt==2.15.1",
   "python-multipart==0.0.33", "pywin32==312", "referencing==0.37.0", "rpds-py==2026.9.1",
   "sse-starlette==3.6.0", "starlette==1.10.0", "truststore==0.10.5", "uvicorn==0.54.0",

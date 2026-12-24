@@ -4,7 +4,33 @@ How to use the judge that is built, moved here from the README on 2026-12-20 so 
 now. The judge is frozen: it changes only for a bug, or through the escalation gate ([BRIEF.md](../BRIEF.md), the
 first note).
 
-## From the command line: more
+## From the command line
+
+```
+uv sync
+uv run morphogen status                         # where the project stands; the next step
+uv run morphogen structure check catalog-info.yaml
+uv run morphogen measure cell:classify
+uv run morphogen judge cell:classify my-branch
+uv run morphogen change my-branch                # a change that claims no improvement: its cells' tests
+uv run morphogen request /outside/request.yaml   # one document: what to judge, and the operator's settings
+uv run morphogen pr --base main --head HEAD --sandbox podman --local /outside/morphogen.local.yaml --out v.json
+                                                 # a pull request, as the GitHub judge runs it
+uv run morphogen tune cell:classify              # the selector chooses optimizers
+uv run morphogen improve cell:classify           # the loop on the cell's approved optimizers; a proposal file
+uv run morphogen improve cell:classify --optimizer worker --archive --trials 8   # an agent, building on earlier versions
+uv run morphogen improve --events events.jsonl --rules rules.yaml   # events a component wrote, routed to cells
+uv run morphogen optimizers                      # the catalog
+uv run morphogen evidence --verify               # the chain, the JSON Lines file, and any --against anchors
+uv run morphogen evidence --head                 # the latest seq and hash: keep it where the log's writer cannot
+uv run morphogen evidence --export verdicts.jsonl
+```
+
+The MCP server is `morphogen-mcp` (what the plugin starts). It works on the project named by `MORPHOGEN_PROJECT`,
+else Claude Code's `CLAUDE_PROJECT_DIR`, else the current directory, and speaks stdio; `morphogen-mcp --http
+HOST:PORT` (a bare `PORT` binds 127.0.0.1) serves MCP's Streamable HTTP at `/mcp` instead, with no authentication
+of its own: put a reverse proxy that owns it in front. `--tools status,measure,...` serves only the tools named (an
+unknown name stops it), for an agent that may reach the server but not call its verdicts.
 
 ### A request: one document in, one verdict out
 

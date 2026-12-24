@@ -10,6 +10,8 @@ config :morphogen,
   kpi_file: nil,
   # the folder where a breach becomes a work item, a JSON file (Morphogen.Kpi.WorkItem); nil writes none
   work_dir: nil,
+  # `morphogen maintain` on a timer, e.g. [root: "/system", every_min: 30]; nil runs none (Morphogen.Maintain)
+  maintain: nil,
   # where to receive OpenTelemetry traces, e.g. [port: 4318]; nil receives none (Morphogen.Otlp.Receiver)
   otlp: nil,
   # the container engine's socket (Morphogen.Engine), and where requests for its containers come in (Morphogen.Door)

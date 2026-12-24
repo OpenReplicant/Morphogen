@@ -19,12 +19,35 @@ Now it starts from what is broken or unclear in the system itself (Pete: "genera
 - **Order**: a trial that is under way, then fixes, then what is not understood, then improvements; within these by worth (hours a month), times the
   chance that an answer tried is right, over the trial's hours.
 - **The trial is fixed before it runs** (`register` keeps a hash of the question, the answers, their chances and the rule), it runs once, and what is there now is
-  measured twice, so that the noise is known. A trial can also name what must not get worse (`keeps`), such as right answers. An answer holds only when the whole 95 % interval of its gain is above nothing, or above the least gain that was asked for. In a
-  simulation of 300 trials for each case, with a real gain of nothing it never held, and with a real gain exactly at the limit in 3 to 7 of 100.
+  measured twice, so that the noise is known. A trial can also name what must not get worse (`keeps`), such as right answers. An answer holds only when the whole 95 % interval of its gain is above nothing, or above the least gain that was asked for. The interval is
+  the wider of two: over the cases, and over the runs, since a busy hour makes every case of one run slow alike. With what must not get worse, a floor (`at_least`) stops
+  many small losses from adding up.
 - **Predictions are scored** (`scores`), by who made them.
 - **Papers are one place answers come from.** All below is that part, unchanged. Funding and steering through issues stay in the code, unused.
 
-Not built: anything that runs sessions by itself; questions from a graph, a ledger's bad marks or an agent's gaps (a person or an agent writes those); an answer's
+- **An answer can be a change**: a patch to one part, no wider than the map lets that part change, tried by the part's own trial (`questions/trials/PART.yaml`).
+  So whoever has the idea, a person or a coding agent, says neither how it is measured nor when it holds.
+- **`morphogen maintain` runs all of it by itself**, one question at a time, up to a pull request that a person merges (`morphogen/maintain.py`). Closing it is a no,
+  and is not asked again. It merges nothing, and takes up nothing on GitHub that it did not put there. A step that is cut off is taken up by the next.
+- **What held is tried once more, alone,** before it is offered (`QUESTION-again`), and the second gain is the one to go by. The table says why.
+- **After the merge it looks whether the change helps in use**, when the settings name a command for that (`live`): once a day, for a week at most. It helped, it is worse,
+  or it is not known; the question's file keeps which, with the numbers. In 100
+  changes that did nothing, simulated with 2 to 20 cases a day, at most 4 were called either; at five cases a day with a usual spread, a time that halves is found nearly always, one
+  that grows by half in 68 of 100, one that falls by a fifth in 30. When it is worse, a pull request takes the change out again. The next question waits meanwhile.
+
+What two changes that do nothing, and one that does something, come to, in 100 questions (`answer` on simulated trials of ten cases, with noise in each case and in each run as
+a share of what is measured; 500 questions for each number on the left, 300 on the right):
+
+| Noise: case, run | Rounds | One of two idle ones holds | and once more | A real gain of 5 % is found, twice | 10 % | 20 % |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 %, none | 1 / 3 / 5 / 8 | 2 / 3 / 4 / 4 | 0 / 0 / 0 / 0.2 | 0 / 16 / 53 / 79 | 1 / 91 / 99 / 100 | 10 / 100 / 100 / 100 |
+| 10 %, 5 % | 1 / 3 / 5 / 8 | 3 / 5 / 6 / 5 | 0 / 0 / 0 / 0.4 | 0 / 5 / 10 / 16 | 0 / 25 / 66 / 88 | 2 / 92 / 100 / 100 |
+| 5 %, 10 % | 1 / 3 / 5 / 8 | 3 / 4 / 4 / 6 | 0 / 0.2 / 0 / 0.4 | 0 / 1 / 1 / 5 | 1 / 7 / 14 / 29 | 2 / 40 / 82 / 98 |
+
+So one round finds next to nothing, three are the fewest that are of use, and where runs differ much more rounds help and more cases do not. Both trials have the same cases: a change that is
+better on those and not on others is not told apart.
+
+Not built: taking a change back without a person; questions from a graph, a ledger's bad marks or an agent's gaps (a person or an agent writes those); an answer's
 outcome written back to the claim it came from.
 
 ## The problem

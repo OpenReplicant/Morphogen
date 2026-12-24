@@ -54,7 +54,14 @@
               "p": {"type": "number", "minimum": 0, "maximum": 1, "description": "The chance that the trial's rule finds that it holds, given before the trial."},
               "because": {"type": "string"},
               "by": {"type": "string", "description": "Who gives that chance: a person, or a model by its name."},
-              "claim": {"$ref": "#/$defs/Name", "description": "The EvidenceClaim it comes from, if from a paper."}
+              "claim": {"$ref": "#/$defs/Name", "description": "The EvidenceClaim it comes from, if from a paper."},
+              "change": {
+                "type": "object",
+                "required": ["file", "sha256"],
+                "additionalProperties": false,
+                "description": "The change that makes it so, as a patch in this repository: what is tried is what would be adopted.",
+                "properties": {"file": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+              }
             }
           }
         },
@@ -83,7 +90,7 @@
               "required": ["measure", "better", "at_most_loss"],
               "additionalProperties": false,
               "description": "What must not get worse while the measure gets better, such as right answers. The commands then print it as \"keeps\", for the same cases.",
-              "properties": {"measure": {"type": "string"}, "better": {"enum": ["lower", "higher"]}, "at_most_loss": {"type": "number", "minimum": 0, "description": "In its own unit, the mean over the cases."}}
+              "properties": {"measure": {"type": "string"}, "better": {"enum": ["lower", "higher"]}, "at_most_loss": {"type": "number", "minimum": 0, "description": "In its own unit, the mean over the cases. With 30 cases or more the end of the 95 % interval has to be within it too, so 0 asks for the same answers, or surely better ones."}, "at_least": {"type": "number", "description": "The worst level it may ever have, in its own unit (the highest, when lower is better): a floor under many changes that each lose a little."}}
             },
             "rounds": {"type": "integer", "minimum": 1},
             "timeout_s": {"type": "integer", "minimum": 1},
@@ -107,11 +114,34 @@
             "rounds": {"type": "integer"},
             "same": {"type": "object", "description": "How far two runs of what is there now differ."},
             "unsound": {"type": "string", "description": "Why the trial says nothing."},
+            "put_in": {"$ref": "#/$defs/Name", "description": "The answer whose change `morphogen maintain` put in, after it held here and once more in the question NAME-again."},
             "answers": {"type": "object", "additionalProperties": {"type": "object", "required": ["result"], "properties": {"result": {"enum": ["holds", "fails", "undecided"]}}}}
+          }
+        },
+        "live": {
+          "type": "object",
+          "required": ["at", "commit", "measure", "better", "result"],
+          "additionalProperties": false,
+          "description": "What the change that was put in did in use, after a person merged it (morphogen/maintain.py). The cases of use themselves are not kept, only how many and their mean. It comes after the trial, so `register` does not fix it.",
+          "properties": {
+            "at": {"type": "string"},
+            "commit": {"type": "string", "description": "The merge."},
+            "since": {"type": "string", "description": "Since when the change runs, as the system says."},
+            "measure": {"type": "string"},
+            "better": {"enum": ["lower", "higher"]},
+            "result": {"enum": ["helped", "worse", "unknown"]},
+            "why": {"type": "string", "description": "Why it is unknown."},
+            "before": {"$ref": "#/$defs/Side"},
+            "after": {"$ref": "#/$defs/Side"},
+            "gain": {"type": "number", "description": "How much better the mean is after than before."},
+            "from": {"type": "number", "description": "The interval of the gain: 95 % for all the looks at it together."},
+            "to": {"type": "number"},
+            "taken_out": {"type": "boolean", "description": "When it is worse: whether the pull request takes the change out, or a person has to, since the files were changed again."}
           }
         }
       }
     }
   },
-  "$defs": {"Name": {"type": "string", "pattern": "^[a-z0-9]+([-_.][a-z0-9]+)*$", "maxLength": 63}}
+  "$defs": {"Name": {"type": "string", "pattern": "^[a-z0-9]+([-_.][a-z0-9]+)*$", "maxLength": 63},
+            "Side": {"type": "object", "required": ["cases"], "additionalProperties": false, "properties": {"cases": {"type": "integer", "minimum": 0}, "mean": {"type": "number"}}}}
 }

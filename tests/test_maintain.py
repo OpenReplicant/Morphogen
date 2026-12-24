@@ -1,0 +1,717 @@
+"""Morphogen over a system (morphogen/maintain.py): from a breach to a pull request and to what it does in use, one question at a time, with
+stand-ins for the author, the place where trials run and GitHub. Nothing here touches the network or a model."""
+
+import datetime as dt
+import json
+import os
+import random
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import yaml
+
+from morphogen import maintain, questions as qs
+from tests.test_questions import ITEM
+
+NAME = "slow-answers-2026-12-23-1803"
+LIVE = f"{NAME}@live"
+
+
+def says(name="shorter", what="it is shorter", part="reader"):
+    return json.dumps({"part": part, "name": name, "says": what, "p": 0.5, "because": "of this"})
+
+
+AUTHOR = f"""#!/bin/sh
+cat >> "$SEEN/task"; ls -A > "$SEEN/files"
+n=$(cat "$SEEN/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$SEEN/n"
+case $n in 0) echo short > words.md; echo 'I made it short.'; echo '{says()}' ;;
+  *) echo x > other.md; echo '{says("elsewhere")}' ;; esac
+"""
+GH = f"""#!{sys.executable}
+import json, os, sys
+seen, a = os.environ["SEEN"], sys.argv[1:]
+open(seen + "/gh", "a").write(" ".join(a) + "\\n")
+if os.path.exists(seen + "/down"):
+    sys.exit("error connecting to api.github.com")
+f = seen + "/prs.json"
+prs = json.load(open(f)) if os.path.exists(f) else []
+of = lambda k: a[a.index(k) + 1]
+if a[1] == "list":
+    print(json.dumps([p for p in prs if p["head"] == of("--head")]))
+elif a[1] == "view":
+    print(json.dumps(next(p for p in prs if p["url"] == a[2])))
+elif a[1] == "create":
+    if any(p["head"] == of("--head") and p["state"] == "OPEN" and not p["isCrossRepository"] for p in prs):
+        sys.exit("a pull request for this branch already exists")
+    prs.append(dict(url=f"https://forge/pr/{{len(prs) + 1}}", head=of("--head"), title=of("--title"), body=sys.stdin.read(), state="OPEN", mergedAt=None,
+                    mergeCommit=None, isCrossRepository=False))
+    json.dump(prs, open(f, "w"))
+    print(prs[-1]["url"])
+"""
+AWAY = """#!/bin/sh
+echo "$1 $2" >> "$SEEN/away"; echo "$MORPHOGEN" > "$SEEN/commit"
+case $1 in
+  status) cat "$SEEN/where" ;;
+  run) echo running > "$SEEN/where" ;;
+  get) mkdir -p questions/runs; cp -r "$SEEN/runs/$2" questions/runs/ ;;
+esac
+"""
+TRIAL = """echo "$1" >> "$SEEN/trials"
+n=10; case $1 in now) ;; *) git apply "$1"; [ "$(cat words.md)" = short ] && n=5; git checkout -q words.md ;; esac
+printf '{"cases": {"1": %s, "2": %s, "3": %s, "4": %s, "5": %s}}\\n' $n $n $n $n $n
+"""
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.at(Path(tmp.name))
+
+    def at(self, t):
+        self.t = t
+        self.root, self.seen, self.work, self.later = t / "root", t / "seen", t / "work", 0
+        for d in (self.root / "questions/trials", self.root / "cases", self.seen, self.work, t / "bin", t / "tmp"):
+            d.mkdir(parents=True)
+        self.script("bin/gh", GH)
+        self.script("author", AUTHOR)
+        self.script("away", AWAY)
+        self.enterContext(mock.patch.dict(os.environ, {
+            "SEEN": str(self.seen), "PATH": f"{t / 'bin'}:{os.environ['PATH']}", "GIT_CONFIG_GLOBAL": "/dev/null"}))
+        self.enterContext(mock.patch.object(tempfile, "tempdir", str(t / "tmp")))
+        real = time.time
+        self.enterContext(mock.patch.object(maintain.time, "time", lambda: real() + self.later))
+        self.put({"catalog-info.yaml": self.entity("words.md"), "words.md": "long\n", "other.md": "long\n", "cases/key": "no\n", "t.sh": TRIAL,
+                  "questions/trials/reader.yaml": yaml.safe_dump({"measure": "s", "better": "lower", "run": "sh t.sh", "rounds": 1, "cost_hours": 1})})
+        self.git(t, "init", "-q", "--bare", "-b", "main", "origin")
+        self.git(self.root, "init", "-q", "-b", "main")
+        for k, v in (("user.name", "a"), ("user.email", "a@localhost")):
+            self.git(self.root, "config", k, v)
+        self.git(self.root, "remote", "add", "origin", str(t / "origin"))
+        self.commit()
+        self.item()
+
+    def entity(self, *change):
+        return yaml.safe_dump({"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "reader"},
+                               "spec": {"type": "prompt", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": list(change)}}})
+
+    def script(self, name, text):
+        (self.t / name).write_text(text)
+        (self.t / name).chmod(0o755)
+
+    def author(self, body, said=None):
+        self.script("author", f"#!/bin/sh\ncat > $SEEN/task\necho x >> $SEEN/asked\n{body}\ncat <<'E'\n{said or says()}\nE\n")
+
+    def item(self, file="slow-answers.json", **new):
+        (self.work / file).write_text(json.dumps({**ITEM, **new}))
+
+    def put(self, files):
+        for name, text in files.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_bytes(text.encode())
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, **files):
+        self.git(self.root, "add", "-A")
+        self.git(self.root, "commit", "-q", "-m", "x")
+        self.git(self.root, "push", "-q", "origin", "HEAD:main")
+
+    def maintain(self, **settings):
+        c = {"work": str(self.work), "author": str(self.t / "author"), "author_env": ["SEEN"], "dir": str(self.t / "own"), "hide": ["cases"], **settings}
+        return maintain.Maintain(self.root, {"maintain": {k: v for k, v in c.items() if v is not None}})
+
+    def step(self, **settings):
+        return self.maintain(**settings).step()
+
+    def there(self, path, branch=f"maintain/{NAME}"):
+        return self.git(self.t / "origin", "show", f"{branch}:{path}")
+
+    def spec(self, name=NAME, branch=f"maintain/{NAME}"):
+        return yaml.safe_load(self.there(f"questions/{name}.yaml", branch))["spec"]
+
+    def changed(self, branch=f"maintain/{NAME}"):
+        return self.git(self.t / "origin", "diff", "--name-only", f"main...{branch}").split()
+
+    def lines(self, name):
+        f = self.seen / name
+        return f.read_text().splitlines() if f.exists() else []
+
+    def prs(self, new=None):
+        f = self.seen / "prs.json"
+        if new is not None:
+            f.write_text(json.dumps(new))
+        return json.loads(f.read_text()) if f.exists() else []
+
+    def close(self, i=-1):
+        p = self.prs()
+        p[i]["state"] = "CLOSED"
+        self.prs(p)
+
+    def merge(self, i=-1):
+        p = self.prs()
+        self.git(self.root, "fetch", "-q")
+        self.git(self.root, "merge", "-q", "--no-ff", "-m", "merged", f"origin/{p[i]['head']}")
+        self.git(self.root, "push", "-q", "origin", "HEAD:main")
+        p[i].update(state="MERGED", mergeCommit={"oid": self.git(self.root, "rev-parse", "HEAD")},
+                    mergedAt=dt.datetime.fromtimestamp(maintain.time.time(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.prs(p)
+
+
+class Maintaining(Base):
+    def test_from_a_breach_to_a_pull_request_and_on(self):
+        self.assertEqual(self.step(), f"{NAME}: a change held: https://forge/pr/1")
+        self.assertEqual(self.there("words.md"), "short")
+        self.assertEqual(self.there("words.md", "main"), "long")            # nothing is merged
+        self.assertEqual((self.root / "words.md").read_text(), "long\n")    # nor is the operator's checkout touched
+        self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
+        s = self.spec()
+        self.assertEqual(list(s["result"]["answers"]), ["shorter"])         # the second idea was outside the part
+        self.assertEqual((s["result"]["put_in"], s["asked"]["evidence"]["ledger"]), ("shorter", "a.jsonl"))
+        self.assertNotIn("cases", self.lines("files"))
+        self.assertIn('"reader": [\n   "words.md"', (self.seen / "task").read_text())
+
+        self.assertIn("waits for your yes", self.step())
+        self.merge()
+        self.assertIn("nothing is asked on origin/main. `morphogen ask`", self.step())
+        self.assertEqual([f.name for f in self.work.rglob("*.json")], [f"{NAME}.json"])     # moved to done/
+        self.assertEqual(qs.check(qs.Questions(self.root)), [])
+        self.item(began="2026-12-25T01:00:00Z")
+        self.assertRegex(self.step(), "slow-answers-2026-12-25-0100: waits for answers: the author is asked again in 24.0 h, at most once in `author_every_h`")
+
+    def test_what_held_is_tried_once_more_by_itself(self):
+        self.step()
+        s = self.spec(f"{NAME}-again")
+        self.assertEqual((s["result"]["answers"]["shorter"]["result"], s["trial"]["tries"]), ("holds", self.spec()["trial"]["tries"]))
+        self.assertEqual(self.lines("trials").count("now"), 5)              # once before the author is asked, and twice in each trial
+        self.assertIn("Its gain is 5 (5 to 5), from the second trial", self.prs()[0]["body"])
+
+    def test_what_holds_once_only_is_not_put_in(self):
+        self.put({"t.sh": TRIAL.replace("n=5", '[ $(grep -c patch "$SEEN/trials") = 1 ] && n=5')})
+        self.commit()
+        self.assertIn(": answered: https://forge/pr/1", self.step())
+        self.assertEqual(self.there("words.md"), "long")
+        self.assertIn("held once, and not when it was tried once more", self.prs()[0]["body"])
+        self.assertNotIn("put_in", self.spec()["result"])
+
+    def test_nothing_better_is_told_too(self):
+        self.put({"t.sh": TRIAL.replace("n=5", "n=20")})
+        self.commit()
+        self.assertIn(": answered: https://forge/pr/1", self.step())
+        self.assertEqual(self.there("words.md"), "long")
+        self.assertIn("Nothing that was tried is surely better", self.prs()[0]["body"])
+
+    def test_without_an_author_it_asks_nobody(self):
+        self.assertIn("no author is named", self.step(author=None, hide=None))
+        self.assertFalse((self.seen / "task").exists())
+
+    def test_settings_that_are_not_ones_are_refused(self):
+        for bad, why in (({"merge": True}, "unknown settings"), ({"hide": None}, "say in `hide`"), ({"hide": "cases"}, "a list"), ({"hide": ["/etc"]}, "not a path"),
+                         ({"hide": ["../x"]}, "not a path"), ({"hide": ["."]}, "not a path"), ({"live_days": 0}, "live_days"), ({"author_env": "X"}, "a list")):
+            with self.assertRaisesRegex(maintain.MaintainError, why):
+                self.maintain(**bad)
+        self.assertIn("a change held", self.step(hide=[]))
+
+    # ---- trials elsewhere
+
+    def test_a_trial_that_runs_elsewhere_is_fetched_when_it_is_done(self):
+        away = {"trials": str(self.t / "away")}
+        where, tree = self.seen / "where", self.t / "elsewhere"
+        where.write_text("none")
+        self.assertEqual(self.step(**away), f"{NAME}: its trial is started")
+        self.assertEqual(self.lines("commit"), [self.git(Path(maintain.__file__).parent, "rev-parse", "HEAD")])
+        self.assertIn("registered", self.spec())                            # before it runs, and where it is taken from
+        self.assertEqual(self.step(**away), f"{NAME}: its trial runs")
+        self.git(self.t, "clone", "-q", "-b", f"maintain/{NAME}", "origin", str(tree))
+        qs.run(qs.Questions(tree), NAME)
+        (tree / "questions/runs").rename(self.seen / "runs")
+        where.write_text("done")
+        with mock.patch.object(maintain.Maintain, "_offer", side_effect=AssertionError):
+            with self.assertRaises(maintain.MaintainError):                 # the second one is asked for, and this stand-in says that it is done too
+                self.step(**away)
+        where.write_text("none")
+        self.assertEqual(self.step(**away), f"{NAME}: shorter held, and is tried once more by itself: its trial is started")
+        self.git(tree, "pull", "-q")
+        qs.run(qs.Questions(tree), f"{NAME}-again")
+        (tree / f"questions/runs/{NAME}-again").rename(self.seen / f"runs/{NAME}-again")
+        where.write_text("done")
+        self.assertIn("a change held", self.step(**away))
+        self.assertEqual([x for x in self.lines("away") if x.startswith("run")], [f"run {NAME}", f"run {NAME}-again"])
+
+    def test_a_trial_elsewhere_is_never_started_twice(self):
+        self.script("away", '#!/bin/sh\necho "$1" >> $SEEN/away\n[ $1 = status ] && echo none; exit 0\n')
+        said = [self.step(trials=str(self.t / "away")) for _ in range(4)]
+        self.assertEqual(self.lines("away").count("run"), 1)
+        self.assertIn("is not to be seen there", said[-1])
+
+    def test_a_trial_that_failed_or_runs_for_ever_is_said(self):
+        for where, first, later in (("failed", "its trial failed", "its trial failed"), ("running", "its trial runs$", "for 31 h now, and 1 were expected")):
+            (self.seen / "where").write_text(where)
+            self.assertRegex(self.step(trials=str(self.t / "away")), first)
+            self.later += 31 * 3600
+            self.assertRegex(self.step(trials=str(self.t / "away")), later)
+        self.assertEqual([x for x in self.lines("away") if x.startswith("run")], [])
+
+    def test_an_installed_morphogen_of_no_known_commit_says_so(self):
+        with mock.patch.object(maintain.files, "commit", return_value=None), self.assertRaisesRegex(maintain.MaintainError, "not known which commit"):
+            self.step(trials=str(self.t / "away"))
+
+    # ---- a yes, a no, and what others do
+
+    def test_a_no_is_a_no(self):
+        for gone in (False, True):
+            with self.subTest(branch_deleted=gone):
+                self.item()
+                self.step()
+                self.close()
+                if gone:
+                    self.git(self.t / "origin", "update-ref", "-d", f"refs/heads/maintain/{NAME}")
+                    (self.t / "own/state.json").unlink()        # GitHub knows it too
+                    self.item()
+                asked = len(self.lines("trials"))
+                for _ in range(3):
+                    self.assertIn("nothing is asked", self.step(author_every_h=0))
+                self.assertEqual((len(self.prs()), len(self.lines("trials"))), (1, asked))
+                self.assertFalse(list(self.work.glob("*.json")))
+
+    def test_a_strangers_pull_request_of_that_branch_name_is_not_ours(self):
+        self.prs([{"url": f"https://forge/evil/{s}", "head": f"maintain/{NAME}", "state": s, "mergedAt": None, "mergeCommit": None, "isCrossRepository": True}
+                  for s in ("OPEN", "CLOSED", "MERGED")])
+        self.assertEqual(self.step(), f"{NAME}: a change held: https://forge/pr/4")
+
+    def test_a_branch_that_another_pushed_is_not_taken_up(self):
+        o = self.t / "other"
+        self.git(self.t, "clone", "-q", "origin", str(o))
+        self.git(o, "checkout", "-q", "-b", f"maintain/{NAME}")
+        q = qs.Questions(o)
+        qs.ask(q, ITEM)
+        d = q.read(NAME)
+        d["spec"].update(answers=[{"name": "a", "says": "s", "p": .5, "because": "b", "by": "x"}],
+                         trial={"measure": "s", "better": "lower", "now": "touch $SEEN/run", "tries": {"a": "true"}, "cost_hours": 1})
+        q.write(d)
+        qs.register(q, NAME)
+        self.git(o, "add", "-A")
+        self.git(o, "-c", "user.name=e", "-c", "user.email=e", "commit", "-qm", "x")
+        self.git(o, "push", "-q", "origin", "HEAD")
+        self.assertIn("was not made here", self.step())
+        self.assertFalse((self.seen / "run").exists())
+        self.item("zz.json", kpi={**ITEM["kpi"], "name": "zz"})
+        self.assertIn("zz-2026-12-23-1803: a change held", self.step())     # and it holds up no other
+
+    def test_no_github_costs_nothing(self):
+        (self.seen / "down").touch()
+        for _ in range(2):
+            with self.assertRaisesRegex(maintain.MaintainError, "gh pr: exit 1: error connecting"):
+                self.step()
+        self.assertEqual((self.lines("task"), self.lines("trials")), ([], []))
+        (self.seen / "down").unlink()
+        self.assertIn("a change held", self.step())
+
+    def test_a_network_that_fails_at_the_push_loses_nothing(self):
+        self.put({"t.sh": TRIAL + '[ $(wc -l < "$SEEN/trials") = 4 ] && mv "$SEEN/../origin" "$SEEN/../gone"; true\n'})
+        self.commit()
+        with self.assertRaises(maintain.MaintainError):
+            self.step()
+        (self.t / "gone").rename(self.t / "origin")
+        self.assertIn("a change held", self.step())
+        self.assertEqual(len(self.lines("trials")), 1 + 3 + 3)
+
+    def test_one_bad_thing_stops_nothing_else(self):
+        self.put({"questions/old.yaml": "a: [\n"})
+        self.commit()
+        for i, bad in enumerate(("[]", "{", '{"kind": "kpi.breach"}')):
+            (self.work / f"a{i}.json").write_text(bad)
+        said = self.step()
+        self.assertIn("a change held", said)
+        self.assertEqual(said.count("passed over: "), 4)
+
+    def test_the_loop_outlives_whatever_goes_wrong(self):
+        out = []
+        with mock.patch.object(maintain, "Maintain", side_effect=AttributeError("x")):
+            self.assertEqual(maintain.loop(self.root, None, out.append), 2)
+        self.assertIn("error: AttributeError: x", out[0])
+
+    def test_a_question_without_ideas_lets_the_next_one_go_first(self):
+        self.item("zz.json", kpi={**ITEM["kpi"], "name": "zz"})
+        self.author("grep -q '\"question\": \"Why is zz' $SEEN/task && echo short > words.md")
+        self.assertRegex(self.step(), "slow-answers.*no change to try: the author changed nothing")
+        self.assertRegex(self.step(), "zz-.*asked again in 1.0 h, after 1 try that gave nothing")
+        self.later = 3700
+        self.assertRegex(self.step(), "zz-.*a change held")
+        self.assertEqual(len(self.lines("asked")), 4)
+
+    def test_a_trial_that_does_not_work_costs_no_ideas(self):
+        self.put({"t.sh": "echo cannot open the file >&2; exit 3\n"})
+        self.commit()
+        self.assertRegex(self.step(), "the trial of reader does not work: sh t.sh now: exit 3\ncannot open the file")
+        self.assertFalse((self.seen / "task").exists())
+        self.put({"t.sh": TRIAL})
+        self.commit()
+        self.later = 3700
+        self.assertIn("a change held", self.step())
+
+    def test_a_clock_that_was_set_back_does_not_put_the_author_off(self):
+        self.later = 9e6
+        self.author("true")
+        self.step()
+        self.later = 0
+        self.step()
+        self.assertEqual(len(self.lines("asked")), 4)
+
+    def test_the_same_days_second_breach_is_another_question(self):
+        self.step()
+        self.merge()
+        self.step()
+        self.item(began="2026-12-23T23:00:00Z")
+        self.assertIn("slow-answers-2026-12-23-2300: waits", self.step())
+
+    # ---- what the author can reach, and what is pushed
+
+    def test_no_git_setting_of_the_author_is_used(self):
+        for i, (cfg, attr) in enumerate((('[core]\n\tfsmonitor = "touch %s; false"\n', ""), ('[filter "x"]\n\tclean = "touch %s; cat"\n', "words.md filter=x\n"),
+                                         ('[diff "x"]\n\ttextconv = "touch %s; cat"\n', "words.md diff=x\n"))):
+            hit = self.seen / f"hit{i}"
+            self.author(f"echo short > words.md\nmkdir -p .git/info; cat >> .git/config <<'E'\n[core]\n\trepositoryformatversion = 0\n{cfg % hit}\nE\n"
+                        f"printf '{attr}' > .git/info/attributes; printf '{attr}' >> .gitattributes")
+            self.step(ideas=1, dir=str(self.t / f"own{i}"), author_every_h=0)
+            self.assertTrue(self.lines("asked"))
+            self.assertFalse(hit.exists(), cfg)
+            self.git(self.t / "origin", "update-ref", "-d", f"refs/heads/maintain/{NAME}")
+            self.prs([])
+
+    def test_what_a_trial_leaves_is_not_pushed(self):
+        self.put({"t.sh": TRIAL.replace("git checkout -q words.md", "mkdir -p .github/workflows; echo x > .github/workflows/x.yml; echo x > other.md; echo 1 > cases/key"),
+                  ".gitignore": "runs/\n*.patch\n"})
+        self.commit()
+        self.assertIn("a change held", self.step())
+        self.assertEqual({p.split("/")[0] for p in self.changed()}, {"questions", "words.md"})
+        self.assertEqual(sum(p.endswith(".patch") for p in self.changed()), 1)      # nor is what git ignores forgotten
+        self.assertEqual(sum("/runs/" in p for p in self.changed()), 2)
+
+    def test_what_a_trial_commits_is_not_pushed(self):
+        self.put({"t.sh": TRIAL + "echo x > evil; git add evil; git commit -qm x\n"})
+        self.commit()
+        with self.assertRaisesRegex(maintain.MaintainError, "evil was committed on the branch"):
+            self.step()
+        self.assertNotIn("evil", self.changed() if "maintain" in self.git(self.t / "origin", "branch") else [])
+
+    def test_hide_hides_files_and_folders_or_says_that_it_cannot(self):
+        self.put({"key.json": "secret", "a/b/c": "x"})
+        (self.root / "out").symlink_to(self.t)
+        self.commit()
+        self.author("ls -d key.json cases a/b a > $SEEN/ls 2>/dev/null")
+        self.step(hide=["cases", "key.json", "a/b"], ideas=1)
+        self.assertEqual(self.lines("ls"), ["a"])
+        self.prs([])
+        self.git(self.t / "origin", "update-ref", "-d", f"refs/heads/maintain/{NAME}")
+        with self.assertRaisesRegex(maintain.MaintainError, "hide: there is no case in the repository"):
+            self.step(hide=["case"], dir=str(self.t / "o2"))
+        self.assertIn("leads out of the repository", self.step(hide=["out/seen"], ideas=1, dir=str(self.t / "o3")))
+        self.assertTrue(self.seen.exists())
+        self.assertEqual(len(self.lines("asked")), 1)
+
+    def test_the_author_gets_few_variables(self):
+        with mock.patch.dict(os.environ, {"MY_TOKEN": "tok", "OTHER": "yes", "OLDPWD": str(self.root)}):
+            self.author("env > $SEEN/env; pwd >> $SEEN/env")
+            self.step(ideas=1, author_env=["SEEN", "OTHER"])
+        env = (self.seen / "env").read_text()
+        self.assertNotIn("tok", env)
+        self.assertNotIn(str(self.root), env)
+        self.assertIn("OTHER=yes", env)
+        self.assertIn(f"PWD={self.lines('env')[-1]}\n", env)
+
+    def test_the_words_of_others_are_quoted(self):
+        self.author("echo short > words.md", says(what="x`**\n\nFixes #12, closes #3. @some-org/admins | ![i](https://evil/x.png)\n<details>" + "y" * 400))
+        self.step(ideas=1)
+        body = self.prs()[0]["body"]
+        self.assertIn("`x'** Fixes #12, closes #3. @some-org/admins / ![i](https://evil/x.png) <details>yy", body)
+        self.assertNotIn("y" * 300, body)
+
+    def test_what_a_command_wrote_stays_here(self):
+        self.put({"t.sh": 'case $1 in now) ;; *) echo "cannot open /home/someone/acme: token=abc" >&2; exit 1;; esac\n' + TRIAL})
+        self.commit()
+        self.item(evidence={"ledger": "/srv/clients/acme/ledger.jsonl"})
+        self.step(ideas=1)
+        self.assertNotIn("token", self.prs()[0]["body"])
+        for word in ("token=abc", "clients/acme"):
+            r = subprocess.run(["git", "grep", word, f"maintain/{NAME}", "--", "questions"], cwd=self.t / "origin", capture_output=True, text=True)
+            self.assertEqual(r.stdout, "")
+        self.assertIn("token=abc", (self.t / "own/trials.log").read_text())
+
+    def test_a_password_in_the_origins_address_is_not_told(self):
+        self.git(self.root, "remote", "set-url", "origin", "https://user:SECRET@localhost:1/x")
+        with self.assertRaisesRegex(maintain.MaintainError, "git clone: exit") as e:
+            self.step()
+        self.assertNotIn("SECRET", str(e.exception))
+
+    def test_a_carriage_return_is_no_new_line(self):
+        self.author(r"printf 'short\n\r--- a/other.md\r+++ b/other.md\r@@ -1 +1 @@\r-long\r+evil\r' > words.md")
+        self.put({"t.sh": TRIAL.replace('"$(cat words.md)" = short', '"$(head -1 words.md)" = short')})
+        self.commit()
+        self.assertIn("a change held", self.step(ideas=1))
+        self.assertEqual([p for p in self.changed() if not p.startswith("questions/")], ["words.md"])
+
+    def test_a_file_with_crlf_can_be_changed(self):
+        self.put({"words.md": "long\r\n", "t.sh": TRIAL.replace("= short", '= "$(printf "short\\r")"')})
+        self.commit()
+        self.author("printf 'short\\r\\n' > words.md")
+        self.assertIn("a change held", self.step(ideas=1))
+        self.assertEqual(subprocess.run(["git", "show", f"maintain/{NAME}:words.md"], cwd=self.t / "origin", capture_output=True).stdout, b"short\r\n")
+
+    def test_what_is_said_to_be_put_in_is_put_in(self):
+        text = "1\n2\n3\n4\n5\na\nb\nc\nx\nd\ne\nf\n" + "-\n" * 8 + "a\nb\nc\nd\ne\nf\n6\n7\n8\n9\n"      # what is left looks as if it had been put in elsewhere
+        self.put({"words.md": text, "t.sh": 'n=10; case $1 in now) ;; *) git apply "$1"; n=5; git checkout -q words.md;; esac\n' + TRIAL.split("\n", 2)[2]})
+        self.commit()
+        self.author("sed 9d words.md > n; cat n > words.md; rm n")
+        self.assertIn("a change held", self.step(ideas=1))
+        self.assertIn("words.md", self.changed())
+
+    def test_a_base_that_moved_meanwhile_is_said(self):
+        real, me = maintain.Maintain._offer, self
+
+        def offer(self, *a):
+            me.put({"new.md": "x"})
+            me.commit()
+            self.git("fetch", "-q", "origin")
+            return real(self, *a)
+        with mock.patch.object(maintain.Maintain, "_offer", offer):
+            self.step()
+        self.assertIn("has moved on by 1 commits", self.prs()[0]["body"])
+
+
+class InUse(Base):
+    """After the merge: `live` is the system's own command."""
+
+    def setUp(self):
+        super().setUp()
+        self.script("live", '#!/bin/sh\necho "$* $PWD" >> "$SEEN/live"\n[ -e "$SEEN/live-fails" ] && { echo secret >&2; exit 1; }\necho hello; cat "$SEEN/says"\n')
+        self.on = {"live": str(self.t / "live")}
+        self.assertIn("a change held", self.step(**self.on))
+        self.merge()
+
+    def says(self, before=None, after=None, **more):
+        rng = random.Random(1)
+        cases = lambda side, xs: {f"{side}{i} asked by someone": x + rng.random() / 10 for i, x in enumerate(xs)}
+        d = {"live": False} if before is None else {"since": "2026-12-24T18:00:00Z", "before": {"cases": cases("b", before)}, "after": {"cases": cases("a", after)}, **more}
+        (self.seen / "says").write_text(json.dumps(d))
+
+    def day(self, n):
+        self.later = n * maintain.DAY + 60
+        return self.step(**self.on)
+
+    def test_it_helped(self):
+        self.says([10] * 30, [5] * 12)
+        self.assertRegex(self.day(0), f"^{NAME}: is merged, and looked at in use once a day")
+        self.assertFalse(self.lines("live"))
+        self.assertEqual(self.day(1), f"{NAME}: helped in use: https://forge/pr/2")
+        self.assertEqual(self.lines("live"), [f"{NAME} {self.prs()[0]['mergeCommit']['oid']} 7 {self.root}"])
+        live = self.spec(branch=f"maintain/{LIVE}")["live"]
+        self.assertEqual((live["result"], live["before"]["cases"], live["after"]["cases"], live["measure"], live["better"]), ("helped", 30, 12, "s", "lower"))
+        self.assertAlmostEqual(live["gain"], 5, delta=0.1)
+        self.assertEqual(self.changed(f"maintain/{LIVE}"), [f"questions/{NAME}.yaml"])
+        self.assertNotIn("someone", self.there(f"questions/{NAME}.yaml", f"maintain/{LIVE}") + self.prs()[1]["body"])
+        self.assertIn("nothing is asked", self.day(1))              # this waits for nobody
+        self.merge()
+        self.assertEqual(qs.check(qs.Questions(self.root)), [])
+        self.assertIn("nothing is asked", self.day(2))
+        self.assertEqual(len(self.prs()), 2)
+
+    def test_it_is_worse_and_a_person_takes_it_back(self):
+        self.says([10] * 30, [15] * 12)
+        self.assertEqual(self.day(1), f"{NAME}: worse in use, waits for your yes or no: https://forge/pr/2")
+        self.assertEqual((self.there("words.md", "main"), self.there("words.md", f"maintain/{LIVE}")), ("short", "long"))
+        self.assertTrue(self.spec(branch=f"maintain/{LIVE}")["live"]["taken_out"])
+        self.assertEqual(self.prs()[1]["title"], "Take shorter back: it is worse in use")
+        self.assertIn("Gain: -5", self.prs()[1]["body"])
+        self.item("zz.json", kpi={**ITEM["kpi"], "name": "zz"})
+        self.assertIn("worse in use, waits for your yes", self.day(2))      # the next one waits for that
+        self.merge()
+        self.assertEqual(self.there("words.md", "main"), "long")
+        self.assertRegex(self.day(3), "zz-.*no change to try")
+
+    def test_a_no_to_taking_it_back_is_a_no(self):
+        self.says([10] * 30, [15] * 12)
+        self.day(1)
+        self.close()
+        self.assertIn("nothing is asked", self.day(2))
+        self.assertEqual((len(self.prs()), self.there("words.md", "main")), (2, "short"))
+
+    def test_worse_and_changed_again_since_is_left_to_a_person(self):
+        self.put({"words.md": "other\n"})
+        self.commit()
+        self.says([10] * 30, [15] * 12)
+        self.day(1)
+        self.assertFalse(self.spec(branch=f"maintain/{LIVE}")["live"]["taken_out"])
+        self.assertIn("**This does not take it out**", self.prs()[1]["body"])
+        self.assertEqual(self.changed(f"maintain/{LIVE}"), [f"questions/{NAME}.yaml"])
+
+    def test_with_few_cases_it_is_not_known_and_the_loop_goes_on(self):
+        self.says([10] * 30, [1] * 5)
+        for d in range(1, 7):
+            self.assertRegex(self.day(d), f"not sure on day {d} of 7: 30 cases before and 5 after, and 10 of each are the least")
+        self.day(6)
+        self.assertEqual(len(self.lines("live")), 6)                        # one look a day, however often it steps
+        self.assertIn("not known whether it helps in use: https://forge/pr/2", self.day(7))
+        self.assertEqual(self.spec(branch=f"maintain/{LIVE}")["live"]["result"], "unknown")
+        self.assertIn("nothing is asked", self.day(7))
+
+    def test_what_is_never_live_is_not_known(self):
+        self.says()
+        self.assertIn("is merged and not live yet; day 1 of 7", self.day(1))
+        self.assertIn("not known", self.day(8))
+        live = self.spec(branch=f"maintain/{LIVE}")["live"]
+        self.assertEqual((live["why"], "since" in live), ("it was not live 7 days after its merge", False))
+
+    def test_a_command_that_fails_does_not_hold_the_loop_for_ever(self):
+        (self.seen / "live-fails").touch()
+        for d in (1, 7):
+            with self.assertRaisesRegex(maintain.MaintainError, "live: exit 1"):
+                self.day(d)
+        self.assertIn("not known", self.day(8))
+        self.assertNotIn("secret", self.prs()[1]["body"] + self.there(f"questions/{NAME}.yaml", f"maintain/{LIVE}"))
+
+    def test_it_can_name_a_measure_of_its_own(self):
+        self.says([0.1] * 30, [0.9] * 12, measure="answers kept", better="higher")
+        self.assertIn("helped in use", self.day(1))
+        self.assertEqual(self.spec(branch=f"maintain/{LIVE}")["live"]["measure"], "answers kept")
+
+    def test_what_it_says_is_checked(self):
+        good = {"since": "2026-12-24T18:00:00Z", "before": {"cases": {}}, "after": {"cases": {}}}
+        for bad in ("", "[]", "{}", {**good, "since": "yesterday"}, {**good, "after": {"cases": {"a": "1"}}}, {**good, "after": {"cases": {"a": True}}},
+                    '{"since": "2026-12-24", "before": {"cases": {"a": NaN}}, "after": {"cases": {}}}', {**good, "measure": "s"}, {**good, "measure": "s", "better": "up"}):
+            (self.seen / "says").write_text(bad if isinstance(bad, str) else json.dumps(bad))
+            with self.assertRaisesRegex(maintain.MaintainError, "live: its last line"):
+                self.day(1)
+        (self.seen / "says").write_text(json.dumps(good))
+        self.assertIn("0 cases before and 0 after", self.day(1))
+
+    def test_a_person_who_takes_it_back_first_ends_it(self):
+        self.git(self.root, "revert", "-m", "1", "--no-edit", "HEAD")
+        self.git(self.root, "push", "-q", "origin", "HEAD:main")
+        self.says([10] * 30, [15] * 12)
+        self.assertIn("nothing is asked", self.day(1))
+
+    def test_without_it_nothing_is_looked_at(self):
+        self.later = 9e5
+        self.assertIn("nothing is asked", self.step())
+        self.assertEqual((len(self.prs()), self.lines("live")), (1, []))
+
+
+class Sure(unittest.TestCase):
+    def test_by_direction(self):
+        a, b = [10 + i / 10 for i in range(20)], [5 + i / 10 for i in range(20)]
+        self.assertEqual([maintain.in_use(x, y, better, 7)["result"] for x, y, better in ((a, b, "lower"), (b, a, "lower"), (a, b, "higher"), (a, a, "lower"))],
+                         ["helped", "worse", "worse", "unknown"])
+
+    def test_nothing_changed_is_seldom_seen_as_a_change(self):
+        """A look on each of seven days at five cases a day, with a long tail, as times have."""
+        rng, seen, n = random.Random(4), 0, 60
+        with mock.patch.object(qs, "DRAWS", 1200):
+            for _ in range(n):
+                a, b = ([rng.lognormvariate(3, 1) for _ in range(35)] for _ in range(2))
+                seen += any(maintain.in_use(a, b[:5 * d], "lower", 7)["result"] != "unknown" for d in range(2, 8))
+        self.assertLessEqual(seen, 6)
+
+
+class CutOff(Base):
+    """Killed after, or just before, each command that a step gives: the next steps end as if nothing had been, and nothing is done twice.
+    One in five of those places here; MORPHOGEN_TEST_EVERY_CUT=1 takes all, in some four minutes."""
+
+    EVERY = 1 if os.environ.get("MORPHOGEN_TEST_EVERY_CUT") else 5
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.t
+
+    def killed(self, at, before, **settings):
+        """One step in a process of its own, killed at its `at`-th command; whether it came that far."""
+        pid = os.fork()
+        if not pid:
+            n, real = [0], subprocess.run
+
+            def run(*a, **k):
+                n[0] += 1
+                if n[0] == at and before:
+                    os._exit(9)
+                r = real(*a, **k)
+                if n[0] == at:
+                    os._exit(9)
+                return r
+            subprocess.run = run
+            try:
+                self.step(**settings)
+            finally:
+                os._exit(0)
+        return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 9
+
+    def each(self, ready, check, **settings):
+        place, cut = 0, True
+        while cut:
+            place += self.EVERY
+            at, before = place // 2 + 1, bool(place % 2)
+            with self.subTest(at=at, before=before), tempfile.TemporaryDirectory(dir=self.first) as t:
+                self.at(Path(t))
+                self.author("echo short > words.md")
+                settings_ = {"ideas": 1, **{k: v.format(t=t) for k, v in settings.items()}}
+                ready(settings_)
+                cut = self.killed(at, before, **settings_)
+                self.later += 3 * 3600          # an author that was cut off is asked again after an hour
+                for _ in range(2):
+                    self.step(**settings_)
+                check()
+        return at
+
+    def test_up_to_the_pull_request(self):
+        def check():
+            self.assertEqual([p["head"] for p in self.prs()], [f"maintain/{NAME}"])
+            self.assertEqual(self.there("words.md"), "short")
+            self.assertEqual({p for p in self.changed() if not p.startswith("questions/")}, {"words.md"})
+            self.assertEqual(sum("/runs/" in p for p in self.changed()), 2)
+            self.assertLessEqual(len(self.lines("asked")), 2)
+            self.assertLessEqual(len(self.lines("trials")), 1 + 1 + 6)      # the try before the author, perhaps twice, and each command once
+        self.assertGreater(self.each(lambda s: None, check), 60)
+
+    def test_from_the_merge_to_taking_it_back(self):
+        def ready(settings):
+            self.script("live", '#!/bin/sh\ncat "$SEEN/says"\n')
+            side = lambda x, n: {"cases": {str(i): x + i / 100 for i in range(n)}}
+            (self.seen / "says").write_text(json.dumps({"since": "2026-12-24T18:00:00Z", "before": side(10, 30), "after": side(15, 12)}))
+            self.step(**settings)
+            self.merge()
+            self.later = 2 * maintain.DAY
+
+        def check():
+            self.assertEqual([p["head"] for p in self.prs()], [f"maintain/{NAME}", f"maintain/{LIVE}"])
+            self.assertEqual(self.there("words.md", f"maintain/{LIVE}"), "long")
+            self.assertEqual(self.changed(f"maintain/{LIVE}"), [f"questions/{NAME}.yaml", "words.md"])
+        self.assertGreater(self.each(ready, check, live="{t}/live"), 20)
+
+    def test_a_git_that_was_killed_leaves_no_lock_and_a_clone_no_half(self):
+        (self.t / "own/tree.new/.git").mkdir(parents=True)
+        self.step()
+        (self.t / "own/tree/.git/index.lock").touch()
+        self.assertIn("waits for your yes", self.step())
+
+    def test_a_run_goes_on_where_it_was_cut_off(self):
+        self.put({"t.sh": TRIAL + '[ $(wc -l < "$SEEN/trials") = 3 ] && kill -9 $(cat "$SEEN/pid"); true\n'})      # in its second command
+        self.commit()
+        pid = os.fork()
+        if not pid:
+            (self.seen / "pid").write_text(str(os.getpid()))
+            self.step()
+            os._exit(0)
+        os.waitpid(pid, 0)
+        (self.seen / "pid").write_text("")
+        time.sleep(0.2)
+        self.assertIn("a change held", self.step())
+        self.assertEqual(len(self.lines("trials")), 1 + 3 + 3 + 1)          # only the one that was cut off is given again
+
+
+if __name__ == "__main__":
+    unittest.main()

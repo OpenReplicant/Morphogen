@@ -4,13 +4,13 @@
     "name": "OpenReplicant"
   },
   "metadata": {
-    "description": "Morphogen: improve systems at any scope under a judge the agent cannot edit."
+    "description": "Morphogen looks after a system: maps it, watches its goals, tries changes fairly and offers what is better."
   },
   "plugins": [
     {
       "name": "morphogen",
       "source": "./",
-      "description": "Improve a system at any scope, from one cell to the whole, behind a judge the agent cannot edit.",
+      "description": "Looks after a system: map it, try changes to its parts fairly, and offer what is better as a pull request.",
       "version": "0.10.0"
     }
   ]
