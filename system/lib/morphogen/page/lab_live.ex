@@ -378,7 +378,11 @@ defmodule Morphogen.Page.LabLive do
               <td>{o.licence || "licence not known"}<br /><small>{[o.version, o.date] |> Enum.filter(& &1) |> Enum.join(", ")}</small></td>
               <td class="why">
                 <span :if={o.evidence == []}>none yet</span>
-                <ul class="plain"><li :for={e <- o.evidence}><.web url={e.url}>{e.says}</.web></li></ul>
+                <ul class="plain"><li :for={e <- Enum.reject(o.evidence, &source?/1)}><.web url={e.url}>{e.says}</.web></li></ul>
+                <details :if={Enum.any?(o.evidence, &source?/1)}>
+                  <summary>what its source says</summary>
+                  <ul class="plain"><li :for={e <- Enum.filter(o.evidence, &source?/1)}><.web url={e.url}>{String.replace_prefix(e.says, "stated: ", "")}</.web></li></ul>
+                </details>
               </td>
             </tr>
           </tbody>
@@ -639,6 +643,9 @@ defmodule Morphogen.Page.LabLive do
     <a :if={@ok} href={@url} rel="noreferrer">{render_slot(@inner_block)}</a><span :if={!@ok}>{render_slot(@inner_block)}: {@url}</span>
     """
   end
+
+  # a piece of a catalog's answer, and not what a trial or a paper found
+  defp source?(e), do: String.starts_with?(e.says, "stated: ")
 
   attr(:url, :any, required: true)
   slot(:inner_block, required: true)

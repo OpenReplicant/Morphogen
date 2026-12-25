@@ -465,7 +465,11 @@ defmodule Morphogen.PageTest do
 
     write_map(
       dir,
-      [part("embedder", %{"options" => [option], "about" => "vectors"}), part("reader", %{"may_change" => [steps]}), part("lone")],
+      [
+        part("embedder", %{"options" => [option], "about" => "vectors"}),
+        part("reader", %{"may_change" => [steps]}),
+        part("lone")
+      ],
       [],
       %{"roles" => [role, 7, %{}]}
     )
@@ -473,6 +477,9 @@ defmodule Morphogen.PageTest do
     html = page(dir, :options)
     assert html =~ ~s(<a href="https://example.org/other" rel="noreferrer">other-server</a>)
     assert html =~ ~s(href="http://example.org/fast")
+    # what the source says is folded away, and what was found is not
+    [found, source] = html |> String.split("<details") |> Enum.take(2)
+    assert found =~ "it did not hold" and source =~ "fast" and not (source =~ "stated:")
     refute html =~ ~s(href="javascript) or html =~ ~s(href="data) or html =~ "<script>alert"
     assert html =~ "turned down" and html =~ "v2, 2026-12-01" and html =~ "bad link"
     assert html =~ "Memory <small" and html =~ "2 to 10" and html =~ "No options yet."
