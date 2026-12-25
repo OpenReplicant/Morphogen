@@ -14,6 +14,7 @@
   words of the part only, and writes candidate files with licence, version, date and a quote for each fact. `maintain` does it for one part a day
   with `options: true`, and offers them as a pull request; off by default.
 - **New fields** of `spec.morphogen`: `search` on a part or role, and `version` and `date` on an option.
+- The system layer is on Cascode with environments: what a loop senses, may do and forgets, in one file.
 
 ## 0.11.0 (2026-12-24)
 
