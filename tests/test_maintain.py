@@ -504,7 +504,8 @@ class Maintaining(Base):
                 e = maintain.MaintainError(f"the author: exit {does}: no idea helped")
                 e.code = does
                 raise e
-            (Path(cwd) / "words.md").write_text(does)
+            if does:
+                (Path(cwd) / "words.md").write_text(does)
             return json.dumps({**json.loads(says()), **({"ideas_by": "claude opus"} if calls[-1] == "advised" else {})})
         with mock.patch.object(maintain, "_run", run):
             self.said = self.step(**self.BOX, **{**self.MODEL, "ideas": 1, "escalate": self.UP, **(settings or {})}, **more)
@@ -526,7 +527,7 @@ class Maintaining(Base):
         self.assertIn("no idea helped", self.said)
 
     def test_when_nobody_finds_anything_it_is_yours(self):
-        self.ladder(3, 3)
+        self.ladder(3, None)
         self.assertIn("claude found nothing either, so it is yours now", self.said)
 
     def test_each_change_that_did_not_hold_starts_one_step_further_up(self):
