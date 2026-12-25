@@ -4,12 +4,12 @@
   --color-background-primary: light-dark(#ffffff, #14181f);
   --color-background-secondary: light-dark(#f1f4fb, #1b212b);
   --color-background-inverse: light-dark(#11151d, #0c0f14);
-  --color-background-info: light-dark(#1746c7, #2a56cf);
+  --lab-bench: light-dark(#1746c7, #2a56cf);
   --color-background-warning: light-dark(#ffe9dd, #40210f);
   --color-text-primary: light-dark(#11151d, #e8ecf2);
   --color-text-secondary: light-dark(#4a5261, #a7b0c0);
   --color-text-info: light-dark(#1746c7, #9ab6ff);
-  --color-text-danger: light-dark(#b23a06, #ff9d6e);
+  --color-text-danger: light-dark(#b42318, #ff9c92);
   --color-border-primary: light-dark(#7f8aa3, #5a667d);
   --color-border-secondary: light-dark(#d5d9e2, #2c3441);
   --color-ring-info: light-dark(#6f97ff, #9ab6ff);
@@ -49,7 +49,7 @@ main section, .question, .change, .part { display: flex; flex-direction: column;
 .plain { display: grid; gap: 10px; list-style: none; }
 .state { font-weight: 600; }
 
-.bench { gap: 20px !important; padding: 28px 32px; border-radius: 10px; background: var(--color-background-info); color: #fff; }
+.bench { gap: 20px !important; padding: 28px 32px; border-radius: 10px; background: var(--lab-bench); color: #fff; }
 .bench a { color: inherit; text-decoration: none; }
 .bench a:hover { text-decoration: underline; }
 .bench .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; max-width: none; }
@@ -111,7 +111,7 @@ td:first-child { width: 26%; min-width: 190px; } td:nth-child(2) { width: 14%; }
 .chart a:focus-visible { outline: none; }
 .chart a:focus-visible rect { stroke: var(--color-ring-info); stroke-width: 4; }
 .outside rect { stroke-dasharray: 5 4; }
-.tried rect { fill: var(--color-background-info); } .tried text { fill: #fff; }
+.tried rect { fill: var(--lab-bench); } .tried text { fill: #fff; }
 .stops rect { fill: var(--lab-stop); } .stops text { fill: #fff; }
 .chosen rect { stroke: var(--color-text-primary); stroke-width: 3; }
 .part { padding-top: 16px; border-top: 2px solid var(--color-text-primary); }
