@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **What is unsafe, from the map** (docs/security.md). `morphogen security` checks Meta's Rule of Two: which agent reads strangers' text, has private data and
+  acts outside. A part says it with evidence in the new field `spec.morphogen.rule_of_two`; what it does not say, or cannot show, is not known. It also reads
+  what scanners wrote as SARIF 2.1.0; it runs none. `compare` fails on a new finding, and `ask` makes questions, which no author is asked about.
+  `map.json` has `security` on each part, and the lab's map shows it.
+- **A proposed change that brings such a finding is refused**, as when it deletes the words that show why a part is safe.
+- **A trial that attacks an agent** (demos/attack-trial): strangers' text that tries to steer it, scored on what got through and on what work was left, with
+  a guard as the variation point. An attack that was stopped is kept as a proof, for the judge's tests and for the trials of other parts.
 - **The design and the docs say what holds now.** BRIEF.md is rewritten to what Morphogen is and decides. PLAN.md is gone, with the references to
   its phases. The draft artifact format (docs/artifacts.md and the schemas of map, catalog, blueprint, search space and artifact), which nothing
   read, is removed: the map in Backstage files, `map.json` and the options do this. git's history holds them.
