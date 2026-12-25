@@ -48,13 +48,6 @@ function navEntry(x) {
   return { id, href: NAV_PAGES[id][0], text: (typeof x === "object" && x.text) || NAV_PAGES[id][1] };
 }
 
-/** The "fund this" link for an id from `[funding] url_template` (`{id}` is replaced, URL-encoded), or null. */
-export function fundUrl(template, id) {
-  if (!template) return null;
-  const url = template.replaceAll("{id}", encodeURIComponent(String(id)));
-  return /^\/(?!\/)/.test(url) ? url : safeUrl(url);
-}
-
 /** `/research` -> `/research/`; empty -> "" (relative links). */
 export function normalizeBase(base) {
   const b = String(base || "").trim();
@@ -106,11 +99,6 @@ export function loadConfig(file = process.env.MORPHOGEN_SITE_CONFIG || path.join
     if (!ACTIONS.includes(k)) throw new Error(`site: [labels] ${k} is not one of ${ACTIONS.join(", ")}`);
   }
   const nav = list(raw.nav?.pages ?? DEFAULT_NAV).map(navEntry);
-  const f = raw.funding || {};
-  if (f.url_template != null && (typeof f.url_template !== "string" || !f.url_template.includes("{id}") || !fundUrl(f.url_template, "x"))) {
-    throw new Error(`site: [funding] url_template must be an http(s) URL or a /path containing {id}, not ${f.url_template}`);
-  }
-  const funding = { url_template: f.url_template || null, label: f.label || "Fund this" };
   const files = { css: at(theme.css), logo: at(theme.logo) };
   for (const [k, f] of Object.entries(files)) {
     if (f && !fs.existsSync(f)) throw new Error(`site: [theme] ${k} = ${theme[k]}: no such file`);
@@ -139,7 +127,6 @@ export function loadConfig(file = process.env.MORPHOGEN_SITE_CONFIG || path.join
     },
     theme: files,
     nav,
-    funding,
     base: normalizeBase(process.env.MORPHOGEN_SITE_BASE),
   };
 }

@@ -15,6 +15,8 @@
   with `options: true`, and offers them as a pull request; off by default.
 - **New fields** of `spec.morphogen`: `search` on a part or role, and `version` and `date` on an option.
 - The system layer is on Cascode with environments: what a loop senses, may do and forgets, in one file.
+- **Funding is out of the research queue**: `research/funding.yaml`, its part in `rank`, and the price and the "fund this" link on the site.
+  `queue.json` has no `currency`, `cost_money`, `pledged`, `received`, `funded_fraction`, `funding_source` or `ready` any more.
 
 ## 0.11.0 (2026-12-24)
 

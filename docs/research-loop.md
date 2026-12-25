@@ -136,11 +136,6 @@ says what is wanted, and a `research-claim:`, `claim:`, `paper:`, `role:` or `op
 members and collaborators are applied. A day's run does not read issues; `.github/workflows/` can run a session on a schedule
 (`skills/research-loop/research-session.yml`).
 
-### Funding
-
-An optional `research/funding.yaml` (`currency`, `rate_per_hour`, `funds: {claim: {pledged, received, source}}`) moves claims up `rank`'s queue:
-up to four times the score at full funding, and first when what was received covers the trial's cost. It changes no prediction and no result.
-
 ## Where evidence claims live
 
 A claim is a file of its own ([schemas/evidence-claim.v1.json](../schemas/evidence-claim.v1.json), a draft). It is
