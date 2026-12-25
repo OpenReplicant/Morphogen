@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-from . import backstage, options
+from . import backstage, options, security
 from .judge import _read_parameter
 from .project import Project, parse_change
 
@@ -147,8 +147,10 @@ def read(root: str | Path, questions: dict | None = None) -> dict:
                 links[(i, to, "needs", None)] = None
 
     got, roles = options.of_map(root, questions)
+    unsafe = security.by_part(root, entities)
     for p in parts:
         p["options"] = got.get(p["id"], [])
+        p["security"] = [{"kind": f["kind"], "says": cut(f["says"]), "evidence": [cut(e, 500) for e in f["evidence"]]} for f in unsafe.get(p["id"], [])]
 
     systems = sorted((p for p in parts if p["kind"] == "System"),        # the one with the project's settings, else the outermost
                      key=lambda p: (not set(found[p["id"]][0].get("spec", {}).get("morphogen") or {}) & set(backstage.SETTINGS),

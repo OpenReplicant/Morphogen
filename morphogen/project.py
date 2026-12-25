@@ -45,10 +45,10 @@ import json
 import re
 import tomllib
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 
 from . import documents
 from .structure import Structure, StructureError
@@ -180,11 +180,25 @@ class Goal(_Strict):
     kpi: Kpi | None = None
 
 
+Said = Annotated[str, Field(pattern=r'(?s)^\s*(yes|no)\s*\|\s*\S.*\|\s*".+"\s*$')]
+
+
+class RuleOfTwo(_Strict):
+    """What somebody who steers the part with words could use (security.py): each is `yes` or `no`, with its evidence, `yes | FILE | "QUOTE"`. A bare
+    `yes` counts; a bare `no` does not. What is left out is not known, which is not safe."""
+    untrusted_input: Said | StrictBool | None = None      # it reads text that strangers can write
+    private_data: Said | StrictBool | None = None         # it has private data, or access to what is sensitive
+    # it sends something out, or changes something. `asks`: only after a person's yes to each time
+    acts_outside: Annotated[str, Field(pattern=r'(?s)^\s*(yes|no|asks)\s*\|\s*\S.*\|\s*".+"\s*$')] | StrictBool | None = None
+
+
 class PartRules(_Strict):
-    """What a part is to get better at. The judge does not read it: it is for whoever proposes and tries changes, and for the KPIs."""
+    """What a part is to get better at, and what it could be used for. The judge does not read it: it is for whoever proposes and tries changes, for the
+    KPIs and for `morphogen security`."""
     goal: Goal | None = None
     no_trial: str | None = Field(None, min_length=1)      # there is no questions/trials/PART.yaml: why, and what one would need
     search: str | list[str] | None = None      # words to ask the catalogs for options (`morphogen options find`)
+    rule_of_two: RuleOfTwo | None = None
 
 
 class MorphogenSpec(CellRules, InterfaceDoc, SystemRules, OptionRules, PartRules):

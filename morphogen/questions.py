@@ -199,6 +199,31 @@ def ask_person(q: Questions, text: str, because: str | None = None, kind: str = 
     return name
 
 
+FINDING = "security finding "      # how `asked.because` begins of a question that `morphogen security ask` wrote
+
+
+def ask_finding(q: Questions, f: dict, at: str | None = None) -> tuple[str, bool]:
+    """A question from a finding of security.py: its name, and whether it is new. The same finding asks once, whatever became of it."""
+    part = str(f.get("of") or "").rsplit("/", 1)[-1]
+    slug = re.sub(r"[^a-z0-9]+", "-", f"{f['kind']} {part}".lower()).strip("-")[:48].strip("-")
+    name = f"{slug}-{hashlib.sha256(f['id'].encode()).hexdigest()[:8]}"
+    if q.path(name).exists():
+        return name, False
+    what = f"{part or 'the system'}: {f['says']}"
+    q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": name},
+             "spec": {"question": f"{'What is true, and is it safe' if f['kind'].endswith('unknown') else 'What makes this safe'}? {what}",
+                      "kind": "explain" if f["kind"].endswith("unknown") else "fix", **({"of": f["of"]} if f.get("of") else {}),
+                      "asked": {"at": at or now(), "because": f"{FINDING}{f['id']}",
+                                "evidence": {f"{i} {e['about']}".replace("_", " "): e["says"] for i, e in enumerate(f["evidence"], 1)}}}})
+    return name, True
+
+
+def for_a_person(s: dict) -> bool:
+    """Whether a question came from a finding and has no trial yet. No part's own trial measures that, so no author is asked: what a person or
+    `propose` offers is carried on like any other."""
+    return str((s.get("asked") or {}).get("because", "")).startswith(FINDING) and not s.get("trial")
+
+
 # ------------------------------------------------------------------ next
 
 def state(spec: dict) -> str:

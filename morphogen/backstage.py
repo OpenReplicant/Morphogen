@@ -220,8 +220,8 @@ def to_cells(entities: list[dict]) -> tuple[dict, dict, dict[str, str], dict]:
         cells[me] = cell
         kinds[me] = kind
         origin[me] = e["_file"]
-        # the System that only carries settings is no cell with rules, and a goal (parts.py) makes none of anything
-        if set(rules) - {"goal", "no_trial"} or ("morphogen" in spec and not rules and not carries):
+        # the System that only carries settings is no cell with rules, and neither a goal (parts.py) nor what is unsafe (security.py) makes one
+        if set(rules) - {"goal", "no_trial", "rule_of_two"} or ("morphogen" in spec and not rules and not carries):
             blocks[me] = rules
     if len(settings_from) > 1:
         raise CatalogError("more than one System carries the project's settings: " + "; ".join(settings_from)
