@@ -30,6 +30,9 @@
   (`author: model`, `morphogen/constrained.py`): a program asks a model of any OpenAI-compatible server one narrow question at a time, makes the edit, tries it on the part's
   `practice` and keeps what helps. `author: claude` takes the first where there is a sandbox; `author_model` names the model. What judges a change is the same for both, and for somebody outside, whose
   change `maintain` carries on without an author (`questions propose`). A trial's `practice` measures on cases that the author may see.
+- **A second author when the first is stuck** (`escalate:`). A small model that finds nothing gets its ideas from a stronger one, and writes and tries them itself; then the stronger
+  one gets the whole job; then the question is yours. After a change that did not hold in the trial, the next question about that part starts one step further up.
+- What a small model was asked is kept with what came of it (`asked/` in maintain's folder), as examples for something cheaper that could answer.
 - The pull request says how many lines a change has.
 - A question that a person asked no longer waits for `author_every_h`. `maintain` and `questions run` write their lines at once.
 - **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now

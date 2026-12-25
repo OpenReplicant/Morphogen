@@ -4,6 +4,7 @@ comments that say what it is for, and says what is still missing. It never overw
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import shutil
@@ -152,6 +153,8 @@ maintain:
   author_model: sonnet
   # author_usd: 3      # what one idea may cost at list price, as Claude Code counts it (harness only)
   # ideas: 1           # changes to try for a question
+  # Who is asked when the author is stuck: the settings of a second author, such as {{author: claude, author_model: opus}}. docs/start.md
+  # escalate:
   author_every_h: 24   # for a goal that is missed it is not asked again sooner (0: at each step); a question of yours does not wait
   # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
@@ -281,7 +284,10 @@ def _next(root: Path, part: str) -> list[str]:
     author = shlex.split(c.get("author") or "")
     if not author:
         need.append(f"who has the ideas: `author` under `maintain:` in {LOCAL}")
-    elif not shutil.which(author[0]):
+    for a in (c, c.get("escalate") or {}):
+        if a.get("author") == "model" and a.get("author_key") and not os.environ.get(a["author_key"]):
+            need.append(f"the model's key, in the variable {a['author_key']}, where `morphogen maintain` runs")
+    if author and author != ["model"] and not shutil.which(author[0]):
         need.append(f"the author: there is no program {author[0]} here ({LOCAL}, `author`)")
     if not c.get("trials"):
         if not (engine := c.get("sandbox")):

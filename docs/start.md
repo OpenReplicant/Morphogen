@@ -92,6 +92,24 @@ The judging is the same for everybody: what may change, cases that the author ne
 | `author_way: constrained-harness` | a small model, such as one on your own machine: `author: model`, with `author_url` (a server that speaks OpenAI's chat completions), `author_model`, and `author_key` (the variable that holds its key) | a program asks it one narrow question at a time: which file, which idea, which lines instead of which. The program makes the edit, sees whether the map allows it, runs the `practice`, and keeps what helps. The model runs nothing and has nothing to remember. Two ideas for a question, 30 minutes each |
 | no `author` | another agent, or you | whoever has a change writes it as an offer, `{"part": "suggest", "answers": [{"name": "keep-distances", "says": "...", "p": 0.6, "because": "...", "by": "me", "patch": "..."}]}`, and `morphogen questions propose . QUESTION offer.json` puts it with the question. Commit and push that: `maintain` tries it, and opens the pull request |
 
+**A cheap one first, and a better one when it is stuck.** With `escalate`, a second author is asked only when the first found nothing that helps, or what it offered did not
+hold in the trial:
+
+```yaml
+  author: model
+  author_url: http://127.0.0.1:8080/v1
+  author_model: my-small-model
+  escalate: {author: claude, author_model: opus, author_usd: 3}
+```
+
+1. The small model tries by itself. Four ideas in a row that did not help, or half of its time with nothing found, and it is stuck.
+2. The other one has the ideas, knowing what was tried; the small one writes them, and the program measures them.
+3. Still nothing: the other one gets the whole job. `author_usd` holds for step 2 and for step 3, each.
+4. Still nothing: the question is yours. `maintain` says so, and tries again later, less and less often.
+
+When an offered change did not hold in the trial, the next question about that part starts one step further up. Who gave an answer is in the question (`by`). The second author
+is given the part's files, so with `claude` they leave your machine; without `escalate` a small model of your own keeps them here.
+
 - **Another harness than Claude Code** is a command: `author: my-agent --flags`. The task comes on its standard input and its last line is the JSON that the task
   asks for. With `author_way: coding-harness`, `MORPHOGEN_MCP` names a file with the MCP configuration of the workbench.
 - **`practice:`** in a part's trial names a command that measures on cases which the author may see. Without one a coding harness makes some of its own, and the constrained harness

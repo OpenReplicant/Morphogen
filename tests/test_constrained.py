@@ -35,7 +35,11 @@ class Server(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(str(self.headers).encode())
             return
-        out = json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": said if isinstance(said, str) else json.dumps(said)}}]}).encode()
+        if isinstance(said, tuple):
+            said, thought = "", said[0]
+        else:
+            thought = None
+        out = json.dumps({"choices": [{"finish_reason": "length" if thought else "stop", "message": {"reasoning_content": thought, "content": said if isinstance(said, str) else json.dumps(said)}}]}).encode()
         self.send_response(200)
         self.send_header("content-length", str(len(out)))
         self.end_headers()
@@ -92,20 +96,22 @@ class Way(unittest.TestCase):
         (self.t / "catalog-info.yaml").write_text(yaml.safe_dump({"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "slow"},
             "spec": {"type": "library", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": change}}}))
 
-    def work(self, *said, practice=None, **task):
+    def work(self, *said, practice=None, adviser=None, advised=False, until=60, **task):
         self.server.said = list(said)
         task = {"question": "How can it be faster?", "parts": {"slow": ["slow.py"]}, "measured": {"slow": {"measure": "seconds", "better": "lower"}},
                 **({"practice": {"slow": "measure"}} if practice else {}), **task}
         self.kept = self.t / "asked.jsonl"
         self.kept.unlink(missing_ok=True)
+        log = co.Log(self.kept)
         model = co.Model({"url": f"http://127.0.0.1:{self.server.server_port}/v1", "model": "small", "key": "K", "request": {"reasoning_effort": "low"}},
-                         time.time() + 60, self.kept)
+                         time.time() + until, log)
         def execute(c, cmd, t):
             self.assertNotEqual(Path(c["work"]), self.t)
             out = practice((Path(c["work"]) / "slow.py").read_text(), *([Path(c["work"])] if practice.__code__.co_argcount == 2 else []))
             return (*out, 1.0) if isinstance(out, tuple) else (out, 0, 1.0)
         with mock.patch.object(bench, "execute", side_effect=execute), redirect_stderr(io.StringIO()):
-            return co.Author(task, self.t, model, {"a": 1} if practice else None).work()
+            return co.Author(task, self.t, model, {"a": 1} if practice else None,
+                             adviser and co.model_of(adviser, time.time() + until, log), advised).work()
 
     def enterContext(self, cm):
         got = cm.__enter__()
@@ -229,6 +235,68 @@ class Way(unittest.TestCase):
         self.assertNotIn("secret", str(e.exception))
         with mock.patch.dict(os.environ, {"K": ""}), self.assertRaisesRegex(co.Lost, "variable K"):
             self.work()
+
+    def test_what_was_thought_when_it_was_cut_off_is_not_lost(self):
+        self.work(("the wait is the thing",), IDEA, block("wait = 9", "wait = 3"))
+        self.assertIn("how far your thinking came:\n...the wait is the thing", self.server.asked[1][0]["messages"][1]["content"])
+
+    def claude(self, *said, body=""):
+        (self.t / "bin").mkdir()
+        f = self.t / "bin/claude"
+        for i, x in enumerate(said, 1):
+            (self.t / f"bin/said{i}").write_text(json.dumps({"result": f"Here: {json.dumps(x)}", "total_cost_usd": 0.4, "usage": {"output_tokens": 7}}))
+        f.write_text(f'#!/bin/sh\necho "$@" >> {self.t}/bin/args\nn=$(wc -l < {self.t}/bin/args)\ncat > {self.t}/bin/task$n\nls -A > {self.t}/bin/files\n{body or f"cat {self.t}/bin/said$n"}\n')
+        f.chmod(0o755)
+        self.enterContext(mock.patch.dict(os.environ, {"PATH": f"{self.t}/bin:{os.environ['PATH']}"}))
+        return {"claude": "opus", "usd": 1}
+
+    SAME = staticmethod(lambda t: '{"cases": {"a": %s}}' % t.split()[2])
+
+    def test_when_stuck_the_stronger_one_has_the_ideas_and_the_small_one_writes_them(self):
+        miss = [IDEA, block("wait = 9", "wait = 12")]
+        got = self.work(*miss * co.IDEAS, block("wait = 9", "wait = 1"), practice=self.SAME, adviser=self.claude({**IDEA, "change": "wait once"}))
+        self.assertEqual((self.t / "slow.py").read_text(), "wait = 1\nprint(wait)\n")
+        self.assertEqual((got["says"], got["ideas_by"]), ("wait once", "claude opus"))
+        task = (self.t / "bin/task1").read_text()
+        for said in ("wait = 9", "not better: 9 became 12", "A small model", "JSON of this schema"):
+            self.assertIn(said, task)
+        self.assertEqual((self.t / "bin/files").read_text(), "")
+        self.assertNotIn("wait", (self.t / "bin/args").read_text())
+        kept = [json.loads(x) for x in self.kept.read_text().splitlines()]
+        self.assertEqual([x for x in kept if x["kind"] == "escalated"][0]["why"], f"{co.IDEAS} ideas in a row did not help")
+        self.assertEqual([(x["n"], x.get("usd")) for x in kept if x.get("model") == "claude opus"][0], (2 * co.IDEAS + 1, 0.4))
+
+    def test_no_stronger_one_is_asked_when_the_small_one_found_something(self):
+        miss = [IDEA, block("wait = 5", "wait = 12")]
+        got = self.work(IDEA, block("wait = 9", "wait = 5"), *miss * co.IDEAS, practice=self.SAME, adviser=self.claude(IDEA))
+        self.assertNotIn("ideas_by", got)
+        self.assertFalse((self.t / "bin/args").exists())
+
+    def test_the_stronger_one_is_asked_first_after_a_change_that_did_not_hold(self):
+        got = self.work(block("wait = 9", "wait = 1"), adviser=self.claude(IDEA), advised=True)
+        self.assertEqual(got["ideas_by"], "claude opus")
+
+    def test_the_stronger_one_may_be_a_model_too(self):
+        up = {"url": f"http://127.0.0.1:{self.server.server_port}/v1", "model": "big"}
+        got = self.work(IDEA, block("wait = 9", "wait = 1"), adviser=up, advised=True)
+        self.assertEqual((got["ideas_by"], [b["model"] for b, _ in self.server.asked], self.server.asked[0][1]), ("big", ["big", "small"], None))
+
+    def test_the_money_and_what_goes_wrong(self):
+        miss = [IDEA, IDEA, IDEA]
+        with self.assertRaisesRegex(co.Stuck, "money for it is spent"):
+            self.work(*[block("wait = 9", "wait = 12")] * 9, practice=self.SAME, adviser=self.claude(*miss), advised=True)
+        self.assertEqual(len((self.t / "bin/args").read_text().splitlines()), 3)
+        (self.t / "bin/claude").write_text("#!/bin/sh\necho 'Not logged in' >&2; exit 1\n")
+        with self.assertRaisesRegex(co.Lost, "Not logged in") as e:
+            self.work(practice=self.SAME, adviser={"claude": "opus"}, advised=True)
+        self.assertNotIsInstance(e.exception, co.Stuck)
+
+    def test_time_over_is_stuck_and_a_dead_server_is_not(self):
+        with self.assertRaises(co.Stuck):
+            self.work(until=4)
+        with self.assertRaises(co.Lost) as e:
+            self.work(500)
+        self.assertNotIsInstance(e.exception, co.Stuck)
 
     def test_a_thought_in_front_is_no_answer(self):
         self.work("<think>{\"cause\": 1}</think>" + json.dumps(IDEA), block("wait = 9", "wait = 3"))

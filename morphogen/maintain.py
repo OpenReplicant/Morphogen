@@ -21,6 +21,9 @@ operator's settings, in morphogen.local.yaml, which no commit can change:
       author_key: MY_KEY         # for `model`: the variable that holds its key, if it needs one; and `author_request: {...}`, more for each request
       author_usd: 3              # what `claude` may spend on one idea at list price, in the way `coding-harness`
       author_minutes: 60         # for one idea; 30 in the way `constrained-harness`
+      escalate:                  # who is asked when the author is stuck (below): the settings of an author again. Left out: nobody
+        author: claude
+        author_model: opus
       hide: [cases]              # files and folders the author is not given, beside earlier runs; needed with an author, [] for none
       author_env: [MY_KEY]       # variables that its command needs, beside HOME, PATH and the like
       ideas: 2                   # changes for a question; 1 in the way `coding-harness`, which tries more than one by itself
@@ -63,6 +66,17 @@ there. A week is the price of that where little happens; where much does, it is 
 nobody's yes, only whether it is taken back does.
 
 It cannot see what else changed in those days. A question is asked when a number was bad, so part of a gain in use may be that passing.
+
+**When the author is stuck.** With `escalate`, a cheap author goes first and a better one is asked only on evidence, not when the first one thinks that it should be: it
+found nothing that helps, or what it offered did not hold in the trial. One step at a time:
+
+1. `author: model` is stuck in its own run, and the other one gives it the ideas, which it writes and tries (`constrained.py`). Any other author goes to 2 at once.
+2. Nothing came of that either: the other one gets the whole job, in its own way and within its own limits.
+3. Still nothing: the question waits, and says that it is yours.
+
+Each time in a row that an offered change to a part did not hold, the next question about that part starts one step further up, and from the first step again
+once one held. An answer says who gave it (`by`), so `morphogen questions scores` tells what each is worth. A server that is down is no reason to escalate. What the other
+one is asked holds the part's files: with a small model on your own machine, this is what would leave it.
 
 **Two ways to have an idea.** What a strong model does best is measure, try and try again, so in the way `coding-harness` it gets the goal, the limits, what was tried
 before and a workbench (`bench.py`), and nobody tells it how. A small model needs the way told: in the way `constrained-harness` a program
@@ -113,6 +127,10 @@ class MaintainError(RuntimeError):
     pass
 
 
+class Stuck(MaintainError):
+    """The author worked, and found nothing."""
+
+
 class Waits(Exception):
     """A question that cannot go on now, and holds up no other."""
 
@@ -123,12 +141,16 @@ def _run(cmd: list[str], cwd: Path, timeout: int = 600, what: str = "", **kw) ->
     try:
         r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, **kw)
     except subprocess.TimeoutExpired:
-        raise MaintainError(f"{what}: no end in {timeout} s") from None
+        e = MaintainError(f"{what}: no end in {timeout} s")
+        e.code = None
+        raise e from None
     except OSError as e:
         raise MaintainError(f"{what}: {e.strerror}") from None
     if r.returncode:
         said = re.sub(r"(\w://)[^/\s]*@", r"\1", (r.stderr or r.stdout).strip())
-        raise MaintainError(f"{what}: exit {r.returncode}: {said[-400:]}")
+        e = MaintainError(f"{what}: exit {r.returncode}: {said[-400:]}")
+        e.code = r.returncode
+        raise e
     return r.stdout.strip()
 
 
@@ -174,7 +196,7 @@ class Maintain:
         self.root = Path(root).resolve()
         c = (local_config(self.root) if cfg is None else cfg).get("maintain") or {}
         known = {"work", "author", "author_env", "ideas", "author_every_h", "author_way", "author_model", "author_usd", "author_minutes", "author_url", "author_key",
-                 "author_request", "trials", "hide", "dir", "base", "live", "live_days", *SANDBOX}
+                 "author_request", "escalate", "trials", "hide", "dir", "base", "live", "live_days", *SANDBOX}
         if set(c) - known:
             raise MaintainError(f"maintain: unknown settings {sorted(set(c) - known)}")
         self.c = c
@@ -203,6 +225,12 @@ class Maintain:
                 raise MaintainError(f"maintain: {k} is a number above 0")
         if "author_model" in c and not re.fullmatch(r"\w\S*", str(c["author_model"])):
             raise MaintainError("maintain: author_model is the name of a model")
+        self.higher = None
+        if "escalate" in c:
+            up = c["escalate"]
+            if not c.get("author") or not isinstance(up, dict) or not up.get("author") or any(not k.startswith("author") or k == "author_every_h" for k in up):
+                raise MaintainError("maintain: escalate has the settings of a second author, `author` and `author_...`, beside a first one")
+            self.higher = Maintain(root, {"maintain": {k: v for k, v in c.items() if not k.startswith("author") and k not in ("escalate", "ideas")} | up})
         self.days = c.get("live_days", 7)
         if type(self.days) is not int or self.days < 1:
             raise MaintainError("maintain: live_days is a whole number of days, 1 at least")
@@ -579,20 +607,15 @@ class Maintain:
             # counted before it is asked, so that one that never comes back is not asked at each step either
             self._state(failed={"at": time.time(), "n": failed["n"] + 1}, empty={**state.get("empty", {}), name: state.get("empty", {}).get(name, 0) + 1})
             parts, why = self._parts(q, name)
-            for _ in range(int(self.c.get("ideas", 1 if self.free else 2)) if parts else 0):
-                try:
-                    a = self._idea(s, parts, got)
-                    if got and a["part"] != got[0]["part"]:
-                        raise qs.QuestionError("a second idea has to be about the same part")
-                    if a["name"] in {x["name"] for x in got}:
-                        raise qs.QuestionError(f"two ideas named {a['name']}")
-                    if a["part"] not in parts:
-                        raise qs.QuestionError(f"{a['part']} is not one of the parts it was given")
-                    qs._patched(q, Project.load(q.root), a["part"], a["patch"])
-                    got.append(a)
-                    self._state(ideas={"question": name, "got": got}, failed=None, **({"author_at": time.time()} if raised else {}))
-                except (MaintainError, qs.QuestionError, ProjectError, KeyError, TypeError, ValueError) as e:
-                    why = str(e) or type(e).__name__
+            steps = self._steps(q, s, parts) if parts else []
+            for i, (who, advised) in enumerate(steps):
+                got, why, stuck = self._ask(q, s, parts, who, advised, raised)
+                if got or not stuck:
+                    break
+                if i + 1 < len(steps):
+                    self._escalated(name, why)
+                elif self.higher:
+                    why = f"{who._by()} found nothing either, so it is yours now (`morphogen questions propose`): {why}"
         if got:
             try:
                 qs.propose(q, name, {"part": got[0]["part"], "answers": [{k: v for k, v in a.items() if k != "part"} for a in got]})
@@ -601,6 +624,57 @@ class Maintain:
                 why = str(e)
                 self._state(ideas=None)
         raise Waits(f"no change to try: {why}")
+
+    def _ask(self, q: qs.Questions, s: dict, parts: dict, who: Maintain, advised: bool, raised: bool) -> tuple[list[dict], str, bool]:
+        """One author's changes; why there are no more; and whether that is since it found none, and not since something does not work."""
+        got, why, stuck = [], "", True
+        for _ in range(int(who.c.get("ideas", 1 if who.free else 2))):
+            try:
+                a = who._idea(s, parts, got, *([self.higher, advised] if who is self else []))
+                if got and a["part"] != got[0]["part"]:
+                    raise qs.QuestionError("a second idea has to be about the same part")
+                if a["name"] in {x["name"] for x in got}:
+                    raise qs.QuestionError(f"two ideas named {a['name']}")
+                if a["part"] not in parts:
+                    raise qs.QuestionError(f"{a['part']} is not one of the parts it was given")
+                qs._patched(q, Project.load(q.root), a["part"], a["patch"])
+                got.append(a)
+                self._state(ideas={"question": s["name"], "got": got}, failed=None, **({"author_at": time.time()} if raised else {}))
+            except (MaintainError, qs.QuestionError, ProjectError, KeyError, TypeError, ValueError) as e:
+                why, stuck = str(e) or type(e).__name__, not isinstance(e, MaintainError) or isinstance(e, Stuck)
+        return got, why, stuck
+
+    def _steps(self, q: qs.Questions, s: dict, parts: dict) -> list[tuple[Maintain, bool]]:
+        """Who is asked, one after the other, and whether the first has the other one's ideas from the start."""
+        if not self.higher:
+            return [(self, False)]
+        about = str(s.get("of", "")).rsplit("/", 1)[-1] or (next(iter(parts)) if len(parts) == 1 else "")
+        missed = 0
+        for e in sorted((qs.show(q, n) for n in q.names()), key=lambda e: str(e["asked"]["at"])):
+            if e["name"] != s["name"] and e["state"] == "answered" and str(e.get("of", "")).rsplit("/", 1)[-1] == about:
+                held = any(x["result"] == "holds" for x in ((e.get("result") or {}).get("answers") or {}).values())
+                missed = 0 if held else missed + 1
+        ladder = [(self, False), *([(self, True)] if self._advice() else []), (self.higher, False)]
+        first = ladder[min(missed, len(ladder) - 1)]
+        return [first] if first[0] is self.higher else [first, ladder[-1]]
+
+    def _advice(self) -> dict | None:
+        """The other author as one that only answers questions, when it is a model or `claude`, and this one's harness can ask it."""
+        if not self.higher or self.c["author"] != "model":
+            return None
+        c = self.higher.c
+        return {"claude": str(c.get("author_model", "sonnet")), "usd": c.get("author_usd", 3)} if c["author"] == "claude" else self.higher._server() if c["author"] == "model" else None
+
+    def _server(self) -> dict:
+        return {"url": self.c["author_url"], "model": self.c["author_model"], "key": self.c.get("author_key"), "request": self.c.get("author_request", {})}
+
+    def _by(self) -> str:
+        return str(self.c["author_model"]) if self.c["author"] == "model" else Path(shlex.split(self.c["author"])[0]).name
+
+    def _escalated(self, name: str, why: str) -> None:
+        if (asked := self.dir / "asked" / f"{name}.jsonl").exists():
+            with asked.open("a") as f:
+                print(json.dumps({"kind": "escalated", "why": why[-1000:], "to": self.higher._by(), "whole": True}), file=f)
 
     @staticmethod
     def _left(at: float, hours: float) -> float:
@@ -638,10 +712,10 @@ class Maintain:
         project, goals = Project.load(self.tree), part_goals(self.tree)
         return {p: {k: v for k, v in g.items() if k != "kpi"} for p in parts if project and (g := goals.get(project.resolve(p)))}
 
-    def _idea(self, s: dict, parts: dict, got: list[dict]) -> dict:
+    def _idea(self, s: dict, parts: dict, got: list[dict], higher: Maintain | None = None, advised: bool = False) -> dict:
         """One change from the author, made in a copy of the system without its history, what is hidden and earlier runs."""
         cmd, minutes = shlex.split(self.c["author"]), float(self.c.get("author_minutes", 60 if self.free else 30))
-        by = Path(cmd[0]).name
+        by, small = self._by(), cmd == ["model"]
         if cmd == ["claude"]:
             cmd = [*shlex.split(DEFAULT_WORKER), "--restricted"]
             cmd[cmd.index("--model") + 1] = str(self.c.get("author_model", "sonnet"))
@@ -691,15 +765,20 @@ class Maintain:
                 if self.c["author"] == "claude":
                     cmd += ["--mcp-config", str(tools), "--allowedTools", "mcp__bench__run", "--max-budget-usd", str(self.c.get("author_usd", 3))]
             if cmd == ["model"]:
-                cmd, by, key = [sys.executable, "-m", "morphogen.constrained"], str(self.c["author_model"]), self.c.get("author_key")
+                cmd, keys = [sys.executable, "-m", "morphogen.constrained"], [self.c.get("author_key"), higher and higher.c.get("author_key")]
                 # its program is Morphogen's own, and calls the engine itself
-                env |= {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "DOCKER_HOST", *([key] if key else [])) if k in os.environ}
+                env |= {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "DOCKER_HOST", *filter(None, keys)) if k in os.environ}
                 asked = self.dir / "asked"
                 asked.mkdir(mode=0o700, exist_ok=True)
-                env |= {"MORPHOGEN_ASKED": str((asked / f"{s['name']}.jsonl").resolve()), "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "MORPHOGEN_MODEL": json.dumps({
-                    "url": self.c["author_url"], "model": self.c["author_model"], "key": key, "request": self.c.get("author_request", {})})}
-            said = _run(cmd, work, timeout=60 * minutes, what="the author", env={**env, "PWD": str(work)},
-                        input=(FREE if self.free else PROMPT) + TASK + json.dumps(task, indent=1, ensure_ascii=False))
+                env |= {"MORPHOGEN_ASKED": str((asked / f"{s['name']}.jsonl").resolve()), "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "MORPHOGEN_MODEL": json.dumps(self._server()),
+                        **({"MORPHOGEN_ADVISER": json.dumps(more)} if (more := higher and self._advice()) else {}), **({"MORPHOGEN_ADVISED": "1"} if advised else {})}
+            try:
+                said = _run(cmd, work, timeout=60 * minutes, what="the author", env={**env, "PWD": str(work)},
+                            input=(FREE if self.free else PROMPT) + TASK + json.dumps(task, indent=1, ensure_ascii=False))
+            except MaintainError as e:
+                if getattr(e, "code", 1) is None or small and e.code == 3:
+                    raise Stuck(str(e)) from None
+                raise
             # The repository it is compared in is made only now and elsewhere, and reads nobody's settings: git runs commands that a setting, a
             # filter or a hook names, and the author can write any file in its copy.
             alone = {"PATH": os.environ.get("PATH", ""), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -719,7 +798,7 @@ class Maintain:
                 git(work, "add", "-A", "-f")
             patch = git(work, "diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", tree).decode()
         if not patch:
-            raise MaintainError("the author changed nothing")
+            raise Stuck("the author changed nothing")
         for line in reversed(said.splitlines()):
             try:
                 a = json.loads(line.strip().strip("`"))
@@ -729,7 +808,7 @@ class Maintain:
                 if not qs.NAME.fullmatch(str(a["name"])) or a["name"] in ("now", "again") or not 0 <= float(a["p"]) <= 1:
                     raise MaintainError(f"the author's name or chance for it is not one: {a['name']!r}, {a['p']!r}")
                 return {"part": str(a["part"]), "name": str(a["name"]), "says": str(a["says"]), "p": float(a["p"]), "because": str(a["because"]),
-                        "by": by, "patch": patch}
+                        "by": f"{by}, with ideas of {a['ideas_by']}" if small and a.get("ideas_by") else by, "patch": patch}
         raise MaintainError("the author did not say what its change is")
 
     # ---- the trial, and what comes of it

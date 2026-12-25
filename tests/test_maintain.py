@@ -486,6 +486,71 @@ class Maintaining(Base):
         self.assertEqual([(x["trial"], x["result"]) for x in asked[1:]], [(NAME, "holds"), (f"{NAME}-again", "holds")])
         self.assertNotIn("secret", json.dumps(self.prs()) + (self.t / "own/state.json").read_text())
 
+    UP = {"author": "claude", "author_model": "opus", "author_usd": 2}
+
+    def ladder(self, *what, settings=None, **more):
+        """Steps with stand-ins for the authors: what each call does, in turn. Gives what was called."""
+        self.script("bin/podman", ENGINE)
+        real, calls, what = maintain._run, [], list(what)
+
+        def run(cmd, cwd, timeout=600, what_="", **kw):
+            what_ = kw.pop("what", what_)
+            if what_ != "the author":
+                return real(cmd, cwd, timeout, what_, **kw)
+            env, does = kw["env"], what.pop(0)
+            calls.append("whole" if cmd[0] == "claude" else "advised" if env.get("MORPHOGEN_ADVISED") else "alone")
+            self.adviser = env.get("MORPHOGEN_ADVISER")
+            if isinstance(does, int):
+                e = maintain.MaintainError(f"the author: exit {does}: no idea helped")
+                e.code = does
+                raise e
+            (Path(cwd) / "words.md").write_text(does)
+            return json.dumps({**json.loads(says()), **({"ideas_by": "claude opus"} if calls[-1] == "advised" else {})})
+        with mock.patch.object(maintain, "_run", run):
+            self.said = self.step(**self.BOX, **{**self.MODEL, "ideas": 1, "escalate": self.UP, **(settings or {})}, **more)
+        return calls
+
+    def test_the_other_author_gets_the_whole_job_when_the_first_is_stuck(self):
+        self.assertEqual(self.ladder(3, "short\n"), ["alone", "whole"])
+        self.assertIn("a change held", self.said)
+        self.assertEqual(json.loads(self.adviser) if self.adviser else None, None)
+        self.assertEqual(self.spec()["answers"][0]["by"], "claude")
+
+    def test_the_first_author_can_ask_the_other_one(self):
+        self.ladder("short\n")
+        self.assertEqual(json.loads(self.adviser), {"claude": "opus", "usd": 2})
+        self.assertEqual(self.spec()["answers"][0]["by"], "small")
+
+    def test_a_server_that_is_down_is_no_reason_to_ask_the_other_one(self):
+        self.assertEqual(self.ladder(1), ["alone"])
+        self.assertIn("no idea helped", self.said)
+
+    def test_when_nobody_finds_anything_it_is_yours(self):
+        self.ladder(3, 3)
+        self.assertIn("claude found nothing either, so it is yours now", self.said)
+
+    def test_each_change_that_did_not_hold_starts_one_step_further_up(self):
+        m = self.maintain(**self.BOX, **self.MODEL, escalate=self.UP)
+
+        def steps(*results, m=m):
+            got = {f"q{i}": {"name": f"q{i}", "state": "answered", "of": "component:default/reader", "asked": {"at": f"2026-12-0{i + 1}"},
+                             "result": {"answers": {"a": {"result": r}}}} for i, r in enumerate(results)}
+            with mock.patch.object(maintain.qs, "show", lambda q, n: got[n]):
+                return [("up" if w is m.higher else "first", a) for w, a in m._steps(mock.Mock(names=lambda: list(got)), {"name": "new"}, {"reader": []})]
+        self.assertEqual(steps(), [("first", False), ("up", False)])
+        self.assertEqual(steps("fails"), [("first", True), ("up", False)])
+        self.assertEqual(steps("fails", "fails"), [("up", False)])
+        self.assertEqual(steps("fails", "fails", "holds"), [("first", False), ("up", False)])
+        m = self.maintain(**self.BOX, escalate=self.UP)      # a command as the first author
+        self.assertEqual(steps("fails", m=m), [("up", False)])
+
+    def test_what_escalate_may_say(self):
+        for bad in ("claude", {}, {"author_model": "opus"}, {"author": "claude", "hide": []}, {"author": "claude", "escalate": self.UP}, {"author": "model"}):
+            with self.subTest(bad), self.assertRaises(maintain.MaintainError):
+                self.maintain(**self.BOX, escalate=bad)
+        with self.assertRaises(maintain.MaintainError):
+            self.maintain(**self.BOX, author=None, escalate=self.UP)
+
     def test_a_small_model_and_trials_elsewhere(self):
         away = {**self.MODEL, "trials": str(self.t / "away")}
         self.assertIsNone(self.maintain(**away).bench)              # nothing is run here, so no sandbox is asked for
