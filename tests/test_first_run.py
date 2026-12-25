@@ -1,5 +1,6 @@
-"""The first run: the commands of docs/start.md, as they are written there, on demos/first-run, with stand-ins for GitHub (`gh`) and for the
-author (`claude`). Nothing here touches the network or a model. MORPHOGEN_BIN=FOLDER runs an installed `morphogen` in place of this checkout's."""
+"""The first run: the commands of docs/start.md, as they are written there, on demos/first-run, with stand-ins for GitHub (`gh`), for the
+author (`claude`) and for `podman`. Nothing here touches the network or a model. MORPHOGEN_BIN=FOLDER runs an installed `morphogen` in place of this
+checkout's, and MORPHOGEN_TEST_SANDBOX=podman the container engine itself, which fetches the image."""
 
 import json
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from morphogen import files, questions as qs
+from tests.test_maintain import ENGINE
 
 ROOT = Path(__file__).resolve().parents[1]
 GH = """#!/bin/sh
@@ -49,12 +51,15 @@ class Base(unittest.TestCase):
         mine = f'#!/bin/sh\nPYTHONPATH="{ROOT}" exec "{sys.executable}" -m morphogen "$@"\n'
         if there := os.environ.get("MORPHOGEN_BIN"):
             mine = f'#!/bin/sh\nexec "{there}/morphogen" "$@"\n'
-        for name, text in (("gh", GH), ("claude", CLAUDE), ("morphogen", mine)):
+        self.real = os.environ.get("MORPHOGEN_TEST_SANDBOX", "none") != "none"
+        for name, text in (("gh", GH), ("claude", CLAUDE), ("morphogen", mine), *([] if self.real else [("podman", ENGINE)])):
             (bin / name).write_text(text.replace("$SEEN", str(self.seen)))      # an author is given few variables
             (bin / name).chmod(0o755)
         (self.t / "gitconfig").write_text("[user]\nname = a\nemail = a@localhost\n")
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "MORPHOGEN"))}, "PATH": f"{bin}:{os.environ['PATH']}",
-                    "SEEN": str(self.seen), "GIT_CONFIG_GLOBAL": str(self.t / "gitconfig"), "HOME": str(self.t)}
+                    "SEEN": str(self.seen), "GIT_CONFIG_GLOBAL": str(self.t / "gitconfig"), "HOME": os.environ["HOME"] if self.real else str(self.t)}
+        if not self.real:       # never the user's own beside another HOME: a Podman that is called by mistake would harm what they have running
+            self.env["XDG_RUNTIME_DIR"] = str(self.t / "run")
 
     def sh(self, script, cwd, code=0):
         r = subprocess.run(["sh", "-e", "-c", script], cwd=cwd, env=self.env, capture_output=True, text=True)
@@ -78,6 +83,7 @@ class FirstRun(Base):
         self.assertIn("wrote  questions/trials/suggest.py", said[0])
         self.assertNotIn("Missing", said[0])
         self.assertIn("it works: 6 cases", said[1])
+        self.assertNotIn("rights", said[1])
         for _ in range(5):                                  # a step may stop on the way to the pull request, and is taken again
             if "https://forge/pr/1" in said[-1]:
                 break
@@ -86,6 +92,7 @@ class FirstRun(Base):
         self.assertIn("first-letter", (self.seen / "pr").read_text())
         self.assertNotIn("cases", (self.seen / "files").read_text().split())
         show = lambda b: self.sh(f"git show {b}:suggest.py", self.seen / "origin.git")
+        self.assertNotIn("without a sandbox", said[-1])
         self.assertIn("lru_cache", show("maintain/how-can-suggest-be-faster"))
         self.assertNotIn("lru_cache", show("main"))
         self.assertEqual(self.sh("git status --porcelain", self.t / "spelling"), "")
@@ -110,6 +117,29 @@ class Init(Base):
         self.assertIn("a part named suggest", said)
         self.sh(self.INIT, d)
         self.assertEqual((d / ".gitignore").read_text(), "x\nmorphogen.local.yaml\n.morphogen/\n")
+
+    def test_without_an_engine_it_says_so_and_what_the_choice_is(self):
+        d = self.project()
+        bare = self.t / "few"
+        bare.mkdir()
+        for x in ("sh", "git", "gh", "claude", "morphogen"):
+            (bare / x).symlink_to(shutil.which(x, path=self.env["PATH"]))
+        (bare / "python3").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+        (bare / "python3").chmod(0o755)
+        self.env["PATH"] = str(bare)
+        said = self.sh(self.INIT, d)
+        self.assertIn("  - podman, which runs the trials apart from your machine: https://", said)
+        self.assertIn("Or say `sandbox: none`", said)
+        local = d / "morphogen.local.yaml"
+        self.assertEqual(yaml.safe_load(local.read_text())["maintain"]["sandbox"], "podman")
+        self.assertIn("there is no program podman here", self.sh("morphogen questions try . suggest", d, 2))
+        local.write_text(local.read_text().replace("sandbox: podman", "sandbox: none"))
+        self.sh("git add . && git commit -qm x", d)
+        self.assertNotIn("podman", self.sh("morphogen init", d))
+        self.assertIn("it works", self.sh("morphogen questions try . suggest", d))
+        local.write_text(local.read_text().replace("  sandbox: none", "  #"))
+        self.assertIn("where a trial runs: `sandbox`", self.sh("morphogen init", d))
+        self.assertIn("runs with all your rights", self.sh("morphogen questions try . suggest", d))
 
     def test_the_cases_are_kept_from_the_author(self):
         d = self.project()

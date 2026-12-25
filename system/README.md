@@ -146,6 +146,36 @@ that a KPI can select, here for three that did not go well in four hours:
 When Morphogen ends, however it ends, the program and its children do, too. It merges nothing. [docs/run.md](../docs/run.md) has the whole, in one container
 or on the host.
 
+## A page of the questions
+
+With `page:`, a web page shows where the questions of `maintain` stand (`Morphogen.Page`): what waits for your yes, what was asked and why,
+what was proposed and with what chance, the trial and since when, what came out the first and second time, what was merged and whether it
+helped in use, and how good the predictions were. It only shows; it has no buttons.
+
+```elixir
+config :morphogen, page: [port: 4322, dir: "/state/maintain"]
+```
+
+| Setting | Default | |
+| --- | --- | --- |
+| `port:` | | where it listens |
+| `dir:` | | `maintain`'s folder (`dir` in morphogen.local.yaml). Only read: mount it read-only if `maintain` runs elsewhere. Mount the folder, not the file, which is replaced |
+| `bind:` | `{127, 0, 0, 1}` | the address. Any but this machine needs a password |
+| `password:` | none | at least 12 bytes, or a function that returns it; HTTP's Basic scheme, any name. Without one, only requests for `127.0.0.1` or `localhost` are answered |
+
+```elixir
+config :morphogen,
+  page: [port: 4322, bind: {0, 0, 0, 0}, dir: "/state/maintain", password: fn -> System.fetch_env!("PAGE_PASSWORD") end]
+```
+
+It reads one file, `status.json` in that folder, which `maintain` replaces as a whole after each step and whenever it pushes. So the page
+needs no git, Python or YAML where it runs, and is as old as the last step. The form: `{"version": 1, "written": TIME, "said": "the last
+step's words", "questions": [...], "scores": {...}}`. A question has `name` and, as in its file, `question`, `asked`, `of`, `answers`,
+`trial`, `registered`, `result` and `live`; and `again_of` (the second try of that one), `started` (its trial elsewhere), `pr`, `merged`,
+`closed`, `live_pr` and `live_pr_open`. `scores` is what `morphogen.questions scores` prints, over the first tries.
+
+Not seen there: a pull request that was merged or closed since the last step, and a breach for which no question is written yet.
+
 ## Where it came from, and its tests
 
 It started as part of build step 2 in Cascode (Substrate `docs/replan-2026-12-18.md`) and moved here on 2026-12-19,

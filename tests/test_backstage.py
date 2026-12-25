@@ -194,6 +194,12 @@ class Settings(unittest.TestCase):
             with self.assertRaises(ProjectError, msg=str(rules)):
                 load({ROOT: entity("System", "app", {}, rules)})
 
+    def test_a_goal_makes_no_cell_with_rules(self):
+        goal = {"goal": {"measure": "seconds", "better": "lower"}, "no_trial": "no cases yet"}
+        p = load({ROOT: [entity("System", "app", {}, {"defaults": {"run": "python bench.py"}, **goal}),
+                         entity("Component", "part", {"system": "app"}, goal), entity("Component", "cell", {"system": "app"}, {**goal, "change": "x"})]})
+        self.assertEqual({n: c.run for n, c in p.doc.cells.items()}, {"app": None, "part": None, "cell": "python bench.py"})
+
     def test_defaults_are_inherited_unless_the_cell_sets_its_own(self):
         p = load({ROOT: [
             entity("System", "app", {}, {"defaults": {"tests": "python -m unittest -q", "timeout": 60,

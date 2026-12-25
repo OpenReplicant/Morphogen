@@ -65,6 +65,20 @@ TRIAL = """echo "$1" >> "$SEEN/trials"
 n=10; case $1 in now) ;; *) git apply "$1"; [ "$(cat words.md)" = short ] && n=5; git checkout -q words.md ;; esac
 printf '{"cases": {"1": %s, "2": %s, "3": %s, "4": %s, "5": %s}}\\n' $n $n $n $n $n
 """
+ENGINE = f"""#!{sys.executable}
+import os, subprocess, sys
+seen, a = os.environ["SEEN"], sys.argv[1:]
+open(seen + "/engine", "a").write(" ".join(a).replace("\\n", " ") + "\\n")
+if a[0] == "image":
+    print("id")
+if a[0] == "run":
+    if os.path.exists(seen + "/broken"):
+        sys.exit(print("cannot", file=sys.stderr) or 125)
+    of = lambda k: [a[i + 1] for i, x in enumerate(a) if x == k]
+    at = {{there: here for here, there, _ in (m.split(":") for m in of("-v"))}}
+    env = {{k: at.get(v, v) for k, v in (e.split("=", 1) for e in of("-e"))}}
+    sys.exit(subprocess.run(["sh", "-c", a[-1]], cwd=at["/w"], env={{**os.environ, **env}}).returncode)
+"""
 
 
 class Base(unittest.TestCase):
@@ -124,11 +138,12 @@ class Base(unittest.TestCase):
         self.git(self.root, "push", "-q", "origin", "HEAD:main")
 
     def maintain(self, **settings):
-        c = {"work": str(self.work), "author": str(self.t / "author"), "author_env": ["SEEN"], "dir": str(self.t / "own"), "hide": ["cases"], **settings}
+        c = {"work": str(self.work), "author": str(self.t / "author"), "author_env": ["SEEN"], "dir": str(self.t / "own"), "hide": ["cases"],
+             "sandbox": None if settings.get("trials") else "none", **settings}
         return maintain.Maintain(self.root, {"maintain": {k: v for k, v in c.items() if v is not None}})
 
     def step(self, **settings):
-        return self.maintain(**settings).step()
+        return self.maintain(**settings).step().removesuffix("\n(trials run here without a sandbox)")
 
     def there(self, path, branch=f"maintain/{NAME}"):
         return self.git(self.t / "origin", "show", f"{branch}:{path}")
@@ -184,6 +199,30 @@ class Maintaining(Base):
         self.assertEqual(qs.check(qs.Questions(self.root)), [])
         self.item(began="2026-12-25T01:00:00Z")
         self.assertRegex(self.step(), "slow-answers-2026-12-25-0100: waits for answers: the author is asked again in 24.0 h, at most once in `author_every_h`")
+
+    def test_where_it_stands_is_written_for_a_page(self):
+        def status():
+            d = json.loads((self.t / "own/status.json").read_text())
+            return d, {e["name"]: e for e in d["questions"]}
+        self.step()
+        d, q = status()
+        self.assertEqual((d["version"], q[NAME]["pr"], q[NAME]["merged"], q[NAME]["under_way"]), (1, "https://forge/pr/1", False, True))
+        self.assertEqual((q[NAME]["result"]["put_in"], q[f"{NAME}-again"]["again_of"], d["scores"]["settled"]), ("shorter", NAME, 1))
+        self.assertIn("a change held", d["said"])
+        self.merge()
+        self.step()
+        d, q = status()
+        self.assertEqual((q[NAME]["merged"], q[NAME]["closed"]), (True, False))
+
+    def test_a_question_that_was_closed_or_waits_for_ideas_is_still_told(self):
+        self.step(author=None, hide=None)
+        status = lambda: {e["name"]: e for e in json.loads((self.t / "own/status.json").read_text())["questions"]}
+        self.assertNotIn("answers", status()[NAME])
+        self.step()
+        self.close()
+        for _ in range(2):
+            self.step(author_every_h=0)
+        self.assertEqual((status()[NAME]["closed"], status()[NAME]["result"]["put_in"]), (True, "shorter"))
 
     def test_what_held_is_tried_once_more_by_itself(self):
         self.step()
@@ -337,6 +376,63 @@ class Maintaining(Base):
             self.assertEqual(maintain.loop(self.root, None, out.append), 2)
         self.assertIn("error: AttributeError: x", out[0])
 
+    # ---- the sandbox (what it keeps out: tests/test_sandbox.py)
+
+    def test_where_a_trial_runs_has_to_be_said(self):
+        for bad, why in (({"sandbox": None}, "say in `sandbox` where a trial runs.*or `none`, with all your rights"), ({"sandbox": "auto"}, "not 'auto'"),
+                         ({"sandbox": "podman"}, "`sandbox_image` names the image"), ({"trials": "x", "sandbox": "podman"}, "leave one of them out"),
+                         ({"sandbox": "podman", "sandbox_image": "-v/:/x"}, "names the image"), ({"sandbox": "podman", "sandbox_image": "x", "sandbox_memory": 2}, "number with b"),
+                         ({"sandbox": "podman", "sandbox_image": "x", "sandbox_processes": True}, "whole number")):
+            with self.assertRaisesRegex(maintain.MaintainError, why):
+                self.maintain(**bad)
+        self.assertIsNone(self.maintain(trials="x").sandbox)
+
+    def test_that_nothing_protects_is_told_at_the_start_and_with_each_step(self):
+        for c, box, told in (({}, None, 1), ({"trials": "x"}, None, 0), ({}, "one", 0)):
+            out, m = [], mock.Mock(sandbox=box, c=c, step=lambda: "a step")
+            with mock.patch.object(maintain, "Maintain", return_value=m), mock.patch.object(maintain.time, "sleep", side_effect=[None, KeyboardInterrupt]):
+                with self.assertRaises(KeyboardInterrupt):
+                    maintain.loop(self.root, 1, out.append)
+            self.assertEqual(["with all the rights and secrets of this user" in x for x in out], [True] * told + [False] * 2)
+        self.assertTrue(self.maintain().step().endswith("\n(trials run here without a sandbox)"))
+        self.assertIn("without a sandbox", json.loads((self.t / "own/status.json").read_text())["said"])
+        (self.seen / "where").write_text("none")
+        self.assertNotIn("sandbox", self.maintain(trials=str(self.t / "away"), dir=str(self.t / "o2")).step())
+
+    def test_without_the_engine_it_stops_before_anybody_is_asked(self):
+        with mock.patch.dict(os.environ, {"PATH": str(self.t / "bin")}), self.assertRaisesRegex(Exception, "there is no program podman here. Install it; or say"):
+            self.step(sandbox="podman", sandbox_image="x")
+        self.assertFalse((self.t / "own/tree").exists())
+
+    def test_the_whole_way_in_a_sandbox(self):
+        """With a stand-in for the engine, which runs the command here, in the folder that the container would be given."""
+        self.script("bin/podman", ENGINE)
+        self.put({"t.sh": 'echo "$1" >> "$SEEN/trials"; n=10; [ "$1" = now ] || { [ -f "$1" ] && n=$(cat "$MORPHOGEN_WITH/words.md"); }; [ "$n" = short ] && n=5\n'
+                          "ls -A . questions questions/* > \"$SEEN/there\"\n" + TRIAL.split("\n", 2)[2]})
+        self.commit()
+        box = {"sandbox": "podman", "sandbox_image": "x"}
+        self.assertIn("a change held", self.step(**box))
+        run = json.loads(self.there(next(p for p in self.changed() if p.endswith(".json"))))
+        self.assertEqual(run["sandbox"], {"engine": "podman", "image": "id"})
+        self.assertFalse({".git", "runs", f"{NAME}.yaml"} & set(self.lines("there")))
+        calls = self.lines("engine")
+        self.assertEqual([c.split()[0] for c in calls[:3]], ["image", "ps", "image"])       # what is there, what was left, and then the trial
+        self.assertEqual(sum(c.startswith("run ") for c in calls), 1 + 2 * 3)
+        self.assertTrue(all("--network none" in c for c in calls if c.startswith("run ")))
+        self.assertEqual(list((self.t / "tmp").iterdir()), [])
+
+    def test_an_engine_that_fails_is_no_result(self):
+        self.script("bin/podman", ENGINE)
+        self.put({"t.sh": 'touch "$SEEN/broken"\n' + TRIAL.replace('git apply "$1"; ', "").replace("git checkout -q words.md ", "")})
+        self.commit()
+        box = {"sandbox": "podman", "sandbox_image": "x"}
+        for _ in range(2):          # its first container starts, and none after it
+            with self.assertRaisesRegex(Exception, "no container starts: cannot"):
+                self.step(**box, author_every_h=0)
+                self.step(**box, author_every_h=0)
+            (self.seen / "broken").unlink()
+        self.assertEqual(self.prs(), [])
+
     def test_a_question_without_ideas_lets_the_next_one_go_first(self):
         self.item("zz.json", kpi={**ITEM["kpi"], "name": "zz"})
         self.author("grep -q '\"question\": \"Why is zz' $SEEN/task && echo short > words.md")
@@ -345,6 +441,33 @@ class Maintaining(Base):
         self.later = 3700
         self.assertRegex(self.step(), "zz-.*a change held")
         self.assertEqual(len(self.lines("asked")), 4)
+
+    def test_what_a_person_asks_does_not_wait_for_the_day(self):
+        self.put({"t.sh": TRIAL.replace("n=5", "n=20")})
+        self.commit()
+        self.assertIn(f"{NAME}: answered", self.step(ideas=1))
+        self.close()
+        self.step(ideas=1)
+
+        def asks(text):
+            name = qs.ask_person(qs.Questions(self.root), text)
+            self.commit()
+            return name
+        one = asks("Can it be shorter?")
+        self.author("echo short > words.md")
+        self.assertIn(f"{one}: answered", self.step(ideas=1))               # on the same day
+        self.close()
+        self.author("true")
+        two = asks("And shorter still?")
+        self.assertIn(f"{two}: no change to try", self.step(ideas=1))
+        self.assertIn(f"{two}: waits for answers: the author is asked again in 1.0 h, after 1 try", self.step(ideas=1))     # its own try gave nothing
+        three, n = asks("Or longer?"), len(self.lines("asked"))
+        self.step(ideas=1)
+        self.assertEqual(len(self.lines("asked")), n + 1)                   # which does not hold up another
+        self.assertEqual(self.maintain()._state()["empty"], {two: 1, three: 1})
+        self.item(began="2026-12-25T01:00:00Z")
+        self.step(ideas=1)
+        self.assertEqual(len(self.lines("asked")), n + 1)                   # but a missed goal waits
 
     def test_a_trial_that_does_not_work_costs_no_ideas(self):
         self.put({"t.sh": "echo cannot open the file >&2; exit 3\n"})

@@ -1,0 +1,144 @@
+# The map of something that is not built, drafted with the `map` skill from the owner's mail (notes/2026-12-24-spec.md).
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: bookings
+  description: A bicycle workshop's repairs, booked by the customers themselves, so that the stand is not empty because somebody did not come. Not built.
+  annotations:
+    morphogen.dev/evidence: |
+      stated | notes/2026-12-24-spec.md:L8 | "The main thing is people who don't turn up. I'd say one in six, I never counted."
+      stated | notes/2026-12-24-spec.md:L9 | "If we could halve that I'd be happy."
+      stated | notes/2026-12-24-spec.md:L21 | "People can book up to six weeks ahead."
+      stated | notes/2026-12-24-spec.md:L27 | "PS: four weeks ahead is enough, thinking about it"
+      stated | notes/2026-12-24-spec.md:L23 | "No paying online, I don't want that."
+      stated | notes/2026-12-24-spec.md:L19 | "it shouldn't cost me anything every month, or not much."
+      stated | https://www.twilio.com/en-us/sms/pricing/gb | "$0.056" "$0.0075" "$2.5"
+    morphogen.dev/assumptions: |
+      One in six is 0.17. It is the owner's guess, not a count.
+      Four weeks ahead, not six: the PS comes later in the same mail and says why.
+      The website it is put into does not matter to the map: the page can stand by itself with a link to it.
+      The price of a text message is one supplier's for the United Kingdom, as an order of size; the mail does not say which country it is.
+    morphogen.dev/questions: |
+      1. How many of this year's booked repairs did nobody come to? You offered to have the book typed in: date, job, came or not is enough. "Halve it" becomes a number with that; until then one in six stands as a guess.
+      4. Is a cost of about 9 dollars a month for 100 repairs "not much"? One supplier takes 5.6 cents for a text message, and 2.50 a month for the number that people answer to. If not, it has to be e-mail.
+spec:
+  owner: group:default/workshop
+  lifecycle: experimental
+  morphogen:
+    goal:
+      measure: share of a month's booked repairs that nobody came to and nobody cancelled
+      better: lower
+      now: 0.17
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: reminders
+  description: Reminds people of their repair the day before, and lets them move or cancel it by an answer, so that the slot can go to somebody else. Not built.
+  annotations:
+    morphogen.dev/evidence: |
+      stated | notes/2026-12-24-spec.md:L9-L10 | "a reminder the day before, by text message, and they can answer it to move the booking or cancel"
+      stated | notes/2026-12-24-spec.md:L12 | "It must never remind anybody twice, and not at night."
+      stated | https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ext_id:27798006&resultType=core&format=json | "Those receiving notifications were 25% less likely to 'no show' for appointments (risk ratio=.75, 15% vs 21%)."
+    morphogen.dev/assumptions: |
+      Never twice and not at night are no goals but tests of `reminder`, whatever else gets better. Night is from 20 to 8 o'clock.
+    morphogen.dev/questions: |
+      2. What share of the people reminded may still stay away without a word? In clinics one reminder made it a quarter less (15 % against 21 %), not half. If half it has to be, may a second message go out that says something else, or is "never twice" the rule for that too? Until you say, there is only one.
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/workshop
+  system: bookings
+  providesApis: [reminder]
+  consumesApis: [booking]
+  morphogen:
+    goal:
+      measure: share of a month's reminded customers who neither came nor answered
+      better: lower
+    no_trial: >-
+      not built. What a message does to people shows only in use, so it needs months with two wordings or two times, and for each reminder whether
+      the customer came. That its answers are understood can be tried before, on 30 written answers with what each asks for.
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: job-finder
+  description: Finds the job on the price list that a customer's own words mean, so that the right time is kept free. Not built.
+  annotations:
+    morphogen.dev/evidence: |
+      stated | notes/2026-12-24-spec.md:L15-L16 | "it should work out which job from our list that is, so the right time is kept free. That is the hard bit I think."
+      stated | notes/2026-12-24-spec.md:L16-L17 | "My mechanics' own guesses are often off as well."
+      stated | notes/2026-12-24-spec.md:L23 | "the price list is mine, nobody touches that but me"
+    morphogen.dev/assumptions: |
+      The right job is the one that was done and paid in the end, not the one a mechanic would have guessed.
+      It reads the price list with its times, and changes neither.
+    morphogen.dev/questions: |
+      3. Of ten customers, for how many may it keep the wrong time free? And do the book or the till say what the customer wrote or said, and which job it was in the end? With about 100 of those it can be tried before anybody uses it. Until then it asks the customer whether it understood.
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/workshop
+  system: bookings
+  providesApis: [job]
+  dependsOn: [resource:price-list]
+  morphogen:
+    goal:
+      measure: share of requests put to the job that was done in the end
+      better: higher
+    no_trial: not built, and it needs about 100 requests in customers' own words, each with the job that was done in the end.
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: booking-page
+  description: The page on which people book a repair themselves, mostly on a phone, and the diary behind it, which gives a slot that was cancelled to whoever is waiting. Not built.
+  annotations:
+    morphogen.dev/evidence: |
+      stated | notes/2026-12-24-spec.md:L5-L6 | "I want a page where they book a repair themselves, on the phone mostly"
+      stated | notes/2026-12-24-spec.md:L10 | "When somebody cancels, the slot should go to whoever is waiting."
+      stated | notes/2026-12-24-spec.md:L19 | "It should be quick."
+      stated | notes/2026-12-24-spec.md:L21 | "Saturdays only the short jobs."
+    morphogen.dev/assumptions: |
+      "Quick" is about the customer, who gives up when it takes long, and not about the days until a repair.
+    morphogen.dev/questions: |
+      5. "Quick": how long may it take somebody on the phone, from opening the page to a booked repair? Until you say, it is only timed. If you meant something else, such as a slot within a few days, say so, since the goal is then another one.
+spec:
+  type: website
+  lifecycle: experimental
+  owner: group:default/workshop
+  system: bookings
+  providesApis: [booking]
+  consumesApis: [job]
+  morphogen:
+    goal:
+      measure: seconds from opening the page to a booked repair, the median of a month, on a phone
+      better: lower
+    no_trial: not built. It needs five or more bookings played by a script on a small screen, each timed; the page's own log says it in use.
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata: {name: booking, description: "A repair that is booked: who, when, which job, and whether they came, cancelled or moved it."}
+spec: {type: openapi, lifecycle: experimental, owner: group:default/workshop, system: bookings, definition: not written yet}
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata: {name: job, description: "A customer's words in; a job of the price list out, with its minutes, or none."}
+spec: {type: openapi, lifecycle: experimental, owner: group:default/workshop, system: bookings, definition: not written yet}
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: reminder
+  description: "One message for one booking, the day before, never a second one and never at night; and what the answer to it means."
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:default/workshop
+  system: bookings
+  definition: not written yet
+  morphogen: {external: consumes}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata: {name: price-list, description: "The owner's jobs, prices and times. Nobody else changes it."}
+spec: {type: document, owner: group:default/workshop, system: bookings}

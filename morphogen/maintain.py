@@ -16,9 +16,12 @@ operator's settings, in morphogen.local.yaml, which no commit can change:
       hide: [cases]              # files and folders the author is not given, beside earlier runs; needed with an author, [] for none
       author_env: [MY_KEY]       # variables that its command needs, beside HOME, PATH and the like
       ideas: 2                   # changes for a question
-      author_every_h: 24         # not asked again sooner; after a try that gave nothing sooner, an hour at first
+      author_every_h: 24         # for a missed goal it is not asked again sooner; after a try that gave nothing sooner, an hour at first. A question
+                                 # that a person asked goes ahead at once, and waits only after a try of its own that gave nothing
       trials: sh trials/away.sh  # where trials run, a command: `run NAME`, `status NAME` (none, running, done or failed), `get NAME`,
                                  # which puts the run into questions/runs/NAME/. Left out: here, one after the other
+      sandbox: podman            # what a trial runs in here, or docker, or none; needed without `trials`
+      sandbox_image: IMAGE       # with what the trial needs; sandbox.py says what else can be set
       live: sh scripts/live.sh   # what is measured in use, a command (below). Left out: nobody looks after a merge
       live_days: 7               # for how long after a merge it is looked at, at most
       base: main                 # the branch that changes go to
@@ -54,7 +57,9 @@ nobody's yes, only whether it is taken back does.
 It cannot see what else changed in those days. A question is asked when a number was bad, so part of a gain in use may be that passing.
 
 The author never learns how a change is measured beyond the question, sees no trial's cases, and cannot change what the map does not
-let it (`questions.propose`). What it writes is data here: it is applied to files, and run only by the part's trial.
+let it (`questions.propose`). What it writes is data here: it is applied to files, and run only by the part's trial, in a container without
+network and with nothing of the operator's (`sandbox.py`). With `sandbox: none` it is run with all the operator's rights before anybody has seen it. That has
+to be said in the settings, and is told at each start; with neither that nor an engine nor `trials`, nothing is begun.
 """
 
 from __future__ import annotations
@@ -70,6 +75,7 @@ import shlex
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Iterator
@@ -79,7 +85,9 @@ import yaml
 
 from . import files, questions as qs
 from .improve import DEFAULT_WORKER
+from .parts import goals as part_goals
 from .project import Project, ProjectError, local_config
+from .sandbox import SETTINGS as SANDBOX, SandboxError, named as sandbox_named
 
 DAY = 86400
 ENOUGH = 10             # cases in use, before and after each: with fewer, chance alone looks sure too often
@@ -151,10 +159,16 @@ class Maintain:
     def __init__(self, root: Path, cfg: dict | None = None):
         self.root = Path(root).resolve()
         c = (local_config(self.root) if cfg is None else cfg).get("maintain") or {}
-        known = {"work", "author", "author_env", "ideas", "author_every_h", "trials", "hide", "dir", "base", "live", "live_days"}
+        known = {"work", "author", "author_env", "ideas", "author_every_h", "trials", "hide", "dir", "base", "live", "live_days", *SANDBOX}
         if set(c) - known:
             raise MaintainError(f"maintain: unknown settings {sorted(set(c) - known)}")
         self.c = c
+        if c.get("trials") and any(k in c for k in SANDBOX):
+            raise MaintainError("maintain: `sandbox` is for trials that run here, and `trials` runs them elsewhere, where it has no say: leave one of them out")
+        try:
+            self.sandbox = None if c.get("trials") else sandbox_named(c)
+        except SandboxError as e:
+            raise MaintainError(str(e)) from None
         self.days = c.get("live_days", 7)
         if type(self.days) is not int or self.days < 1:
             raise MaintainError("maintain: live_days is a whole number of days, 1 at least")
@@ -190,22 +204,35 @@ class Maintain:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return "another step is under way"
-            self._sync()
-            seen, waits, broken, said = set(), [], [], ""
-            for name in self._order(broken):
-                if name in seen:
-                    continue
-                seen.add(name)
-                try:
-                    if said := self._go(name):
-                        said = f"{name}: {said}"
-                        break
-                except Waits as e:
-                    waits.append(f"{name}: {e}")
-                except (qs.QuestionError, ProjectError, yaml.YAMLError) as e:       # it stays so until somebody mends it: the others go on
-                    broken.append(f"{name}: {e}")
-            said = said or (waits[0] if waits else f"nothing is asked on origin/{self.base}. `morphogen ask` writes a question; commit and push it")
-            return "\n".join([*(f"passed over: {b}" for b in broken), said])
+            try:
+                if self.sandbox:                        # now, and not when an author was asked for nothing
+                    self.sandbox.ready()
+                    self.sandbox.sweep(self.tree)       # of a step that was killed: no other works here
+                said = self._step()
+            except Exception as e:
+                self._status(f"error: {type(e).__name__}: {e}")
+                raise
+            self._status(said)
+            return said
+
+    def _step(self) -> str:
+        self._sync()
+        seen, waits, broken, said = set(), [], [], ""
+        for name in self._order(broken):
+            if name in seen:
+                continue
+            seen.add(name)
+            try:
+                if said := self._go(name):
+                    said = f"{name}: {said}"
+                    break
+            except Waits as e:
+                waits.append(f"{name}: {e}")
+            except (qs.QuestionError, ProjectError, yaml.YAMLError) as e:       # it stays so until somebody mends it: the others go on
+                broken.append(f"{name}: {e}")
+        said = said or (waits[0] if waits else f"nothing is asked on origin/{self.base}. `morphogen ask` writes a question; commit and push it")
+        bare = [] if self.sandbox or self.c.get("trials") else ["(trials run here without a sandbox)"]
+        return "\n".join([*(f"passed over: {b}" for b in broken), said, *bare])
 
     def _state(self, **new) -> dict:
         """What only this clone knows: the question under way (`question`), the day of the last look at it in use (`looked`), when its
@@ -218,6 +245,85 @@ class Maintain:
             f.write_text(json.dumps(s, indent=1) + "\n")
             f.replace(self.kept)
         return s
+
+    # ---- where the questions stand, for whoever shows them
+
+    def _status(self, said: str | None = None) -> None:
+        """Writes DIR/status.json (system/README.md has its form): the questions as this clone has them, their pull requests as the last steps
+        left them, and the scores. It only reads, asks nobody, and a failure is said and stops nothing. Without `said` the last one stays."""
+        try:
+            f = self.dir / "status.json"
+            try:
+                old = json.loads(f.read_text())
+                old = {**old, "questions": {e["name"]: e for e in old["questions"]}}
+            except (OSError, ValueError, KeyError, TypeError):
+                old = {"questions": {}}
+            status = {"version": 1, "written": qs.now(), "said": old.get("said") if said is None else said, **self._questions(old["questions"])}
+            new = f.with_suffix(".json.new")
+            new.write_text(json.dumps(status, ensure_ascii=False, default=str) + "\n")
+            new.replace(f)
+        except Exception as e:
+            print(f"status.json is not written: {type(e).__name__}: {e}", file=sys.stderr)
+
+    def _questions(self, old: dict) -> dict:
+        if not (self.tree / ".git").exists():                     # the first step could not clone
+            return {"questions": [], "scores": {"settled": 0}}
+        state, base = self._state(), f"origin/{self.base}"
+        prs, started = state.get("prs", {}), state.get("started", {})
+        docs, merged = {}, set()
+
+        def take(text: str, name: str) -> dict | None:
+            try:
+                d = yaml.load(text, qs.Loader)
+                return None if qs.schema_errors(d) or d["metadata"]["name"] != name else d["spec"]
+            except (yaml.YAMLError, ValueError):
+                return None
+
+        def at(ref: str, name: str) -> dict | None:
+            text = subprocess.run(["git", "show", f"{ref}:questions/{name}.yaml"], cwd=self.tree, capture_output=True, text=True, errors="replace")
+            return take(text.stdout, name) if not text.returncode else None
+
+        for f in (self.tree / "questions").glob("*.yaml"):        # one that waits for its ideas is in no commit yet
+            if s := take(f.read_text(errors="replace"), f.stem):
+                docs[f.stem] = s
+        for line in self.git("ls-tree", "--name-only", base, "questions/").splitlines():
+            name = PurePosixPath(line).stem
+            if line.endswith(".yaml") and (s := at(base, name)):
+                docs[name] = s
+                if "result" in s:
+                    merged.add(name)
+        # a question's own branch is ahead of the base while it is under way; after the merge, the one about its use
+        for b in sorted(self.git("for-each-ref", "--format=%(refname:short)", "refs/heads/maintain/").splitlines()):
+            name, _, live = b.removeprefix("maintain/").partition("@")
+            for n in (name,) if live else (name, self._again(name)):
+                if (s := at(b, n)) and (live or n not in merged):
+                    docs[n] = s
+
+        closed = {b.removeprefix("maintain/") for b in prs if "@" not in b and not self._ref(f"refs/heads/{b}")} - merged
+        for name in closed - set(docs):                           # its branch is gone: what was last known of it stays
+            for n in (name, self._again(name)):
+                if n in old:
+                    docs[n] = old[n]
+        again = {self._again(n): n for n in docs if self._again(n) in docs}
+        out = []
+        for name, s in docs.items():
+            e = {k: s[k] for k in ("question", "kind", "of", "asked", "answers", "trial", "registered", "result", "live") if k in s}
+            if "trial" in e:
+                e["trial"] = {k: e["trial"][k] for k in ("measure", "better", "cost_hours") if k in e["trial"]}
+            e["name"] = name
+            if name in again:
+                e["again_of"] = again[name]
+            if name == state.get("question"):
+                e["under_way"] = True
+            if name in started:
+                e["started"] = dt.datetime.fromtimestamp(started[name], dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if url := prs.get(f"maintain/{name}"):
+                e.update(pr=url, merged=name in merged, closed=name in closed)
+            if url := prs.get(f"maintain/{name}@live"):
+                e.update(live_pr=url, live_pr_open=bool(self._ref(f"refs/heads/maintain/{name}@live")) and "live" not in (at(base, name) or {}))
+            out.append(e)
+        # the chance of a second try is not the author's, so it is not counted
+        return {"questions": out, "scores": qs.scores(qs.Questions(self.tree), [s for n, s in docs.items() if n not in again])}
 
     def _pin(self, name: str) -> None:
         """This is the question under way, until it is decided."""
@@ -306,6 +412,7 @@ class Maintain:
             if p and p not in change and not (p in own or p.startswith(tuple(x for x in own if x.endswith("/")))):
                 raise MaintainError(f"{p} was committed on the branch of {name} and is not of it, so nothing is pushed")
         self.git("push", "-q", "origin", "HEAD")
+        self._status()                  # a trial that runs here keeps the step for hours
 
     def _pr(self, name: str) -> dict | None:
         """The pull request of its branch, in whatever state: the one that was opened here, or else one that GitHub has for the branch, but none
@@ -421,7 +528,9 @@ class Maintain:
                 raise Waits("waits for answers: no author is named in morphogen.local.yaml")
             every = float(self.c.get("author_every_h", 24))
             failed = state.get("failed", {"n": 0, "at": 0})
-            wait = max(self._left(state.get("author_at", 0), every), self._left(failed["at"], min(every, 2.0 ** min(failed["n"] - 1, 9))) if failed["n"] else 0)
+            raised = s["asked"]["because"].startswith("kpi.breach since ")          # by a missed goal, and not by a person
+            wait = self._left(failed["at"], min(every, 2.0 ** min(failed["n"] - 1, 9))) if failed["n"] and (raised or name in state.get("empty", {})) else 0
+            wait = max(wait, self._left(state.get("author_at", 0), every)) if raised else wait
             if wait > 0:
                 raise Waits(f"waits for answers: the author is asked again in {wait:.1f} h, " + (
                     f"after {failed['n']} tr{'y' if failed['n'] == 1 else 'ies'} that gave nothing" if failed["n"] else "at most once in `author_every_h`"))
@@ -442,7 +551,7 @@ class Maintain:
                         raise qs.QuestionError(f"{a['part']} is not one of the parts it was given")
                     qs._patched(q, Project.load(q.root), a["part"], a["patch"])
                     got.append(a)
-                    self._state(ideas={"question": name, "got": got}, author_at=time.time(), failed=None)
+                    self._state(ideas={"question": name, "got": got}, failed=None, **({"author_at": time.time()} if raised else {}))
                 except (MaintainError, qs.QuestionError, ProjectError, KeyError, TypeError, ValueError) as e:
                     why = str(e) or type(e).__name__
         if got:
@@ -473,7 +582,7 @@ class Maintain:
             if not self.c.get("trials"):
                 its = q.path(name).read_bytes()
                 try:
-                    qs.try_trial(q, f.stem)
+                    qs.try_trial(q, f.stem, self.sandbox)
                 except qs.QuestionError as e:
                     why = f"the trial of {f.stem} does not work: {e}"
                     continue
@@ -484,6 +593,11 @@ class Maintain:
             c = project.doc.cells[part].change
             out[f.stem] = [c] if isinstance(c, str) else list(c)
         return out, why
+
+    def _goals(self, parts: dict) -> dict[str, dict]:
+        """What each part is to get better at, where the map says so."""
+        project, goals = Project.load(self.tree), part_goals(self.tree)
+        return {p: {k: v for k, v in g.items() if k != "kpi"} for p in parts if project and (g := goals.get(project.resolve(p)))}
 
     def _idea(self, s: dict, parts: dict, got: list[dict]) -> dict:
         """One change from the author, made in a copy of the system without its history, what is hidden and earlier runs."""
@@ -499,7 +613,8 @@ class Maintain:
                 if x := ((e.get("result") or {}).get("answers") or {}).get(a["name"]):
                     tried.append({"question": r, "says": a["says"], "result": x["result"], **{k: x[k] for k in ("gain", "from", "to", "why") if k in x},
                                   **({"in_use": e["live"]["result"]} if "live" in e and e["result"].get("put_in") == a["name"] else {})})
-        task = {"question": s["question"], "seen": s["asked"], "parts": parts, "tried_before": tried,
+        task = {"question": s["question"], "seen": s["asked"], "parts": parts, "goals": self._goals(parts), "tried_before": tried,
+                **({"about": s["of"]} if "of" in s else {}),
                 "tried_beside_yours": [{k: a[k] for k in ("part", "name", "says")} for a in got]}
         env = {k: os.environ[k] for k in (*AUTHOR_ENV, *self.c.get("author_env", [])) if k in os.environ}
         tar = subprocess.run(["git", "archive", "HEAD"], cwd=self.tree, capture_output=True, check=True).stdout
@@ -558,7 +673,7 @@ class Maintain:
             return ""
         if not self.c.get("trials"):
             with (self.dir / "trials.log").open("a") as log:        # what its commands say may be private: it stays here
-                qs.run(q, trial, lambda line: print(f"{qs.now()} {trial}: {line}", file=log, flush=True))
+                qs.run(q, trial, lambda line: print(f"{qs.now()} {trial}: {line}", file=log, flush=True), self.sandbox)
             self._keep(name, f"{trial}: its run")
             return ""
         if not (commit := files.commit()):
@@ -790,11 +905,20 @@ The task:
 """
 
 
-def loop(root: Path, every_min: float | None, say=print) -> int:
+BARE = ("trials run here without a sandbox (`sandbox: none`): what the author writes is run with all the rights and secrets of this user, before "
+        "anybody has seen it")
+
+
+def loop(root: Path, every_min: float | None, say=lambda s: print(s, flush=True)) -> int:
+    told = False
     while True:
         at = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
         try:
-            say(f"{at} {Maintain(root).step()}")
+            m = Maintain(root)
+            if not (told or m.sandbox or m.c.get("trials")):
+                say(f"{at} {BARE}")
+                told = True
+            say(f"{at} {m.step()}")
             code = 0
         except Exception as e:      # whatever it is, the next step takes it up again
             say(f"{at} error: {type(e).__name__}: {e}")

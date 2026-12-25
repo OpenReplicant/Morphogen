@@ -32,6 +32,7 @@ maintain:
   dir: /state/maintain         # /system is read-only
   author: claude               # not in the image: the Containerfile says how to add it. Left out, it asks nobody
   hide: [cases]                # what the author is not given, such as the trials' cases; [] when there is nothing
+  sandbox: none                # there is no Podman in this container: a trial runs as Morphogen's own user. Or `trials:` (below)
 ```
 
 ```sh
@@ -42,13 +43,26 @@ podman run -d --name morphogen --read-only --tmpfs /tmp --cap-drop all --securit
 podman logs -f morphogen
 ```
 
+**The system layer alone**, to run and watch with no `maintain` in that container: `podman build --target system`. It has no kit, git, gh or
+Python, so less sits next to the keys that the system is given (45 MB of layers instead of 175). Do not set `maintain:` in its configuration: its
+program is not there, and the start would stop. A compose file can build it from this repository by a commit:
+
+```yaml
+build: {context: "https://github.com/OpenReplicant/Morphogen.git#COMMIT", dockerfile: Containerfile, target: system}
+```
+
 `-e GH_TOKEN` takes the value from your shell; `podman inspect` shows it. The kit's other commands are there too, for the clone that `maintain`
 works in: `podman exec -w /state/maintain/tree morphogen morphogen status`. A trial that runs here needs its programs in the image; add them as
 you add the author.
 
-The author and the trials are given only the variables that `env:` names. That is no wall: they run as Morphogen's own user, so a program that looks for
-them can read `/config`, `/state` and Morphogen's environment. Where the system has secrets that they must not have, run trials elsewhere (`trials:`)
-and give Morphogen for `maintain` a container of its own, sharing only the folder of work items.
+**There is no sandbox for trials in this container.** Podman is not in it, and `sandbox: podman` there stops each step at its start and says so.
+`sandbox: none` has to be written, and means this: a change that an author wrote is run, before anybody has seen it, as Morphogen's own user. The author and
+the trials are given only the variables that `env:` names, but that is no wall: a program that looks for them can read `/config`, `/state` and Morphogen's
+environment, with `GH_TOKEN`, and has the network. Your machine outside the container is what it does not reach. Where that is too much, one of these:
+
+- `maintain` on the host, with `sandbox: podman` and the same folder of work items as `work:`; the container then runs the system alone
+  (`--target system`).
+- trials elsewhere, by a command of yours (`trials:`), with no `sandbox` here: what holds there is up to that place.
 
 ## On the host, with a release
 
@@ -62,12 +76,22 @@ MORPHOGEN_CONFIG=~/config/system.exs MORPHOGEN_LOCAL=~/config/morphogen.local.ya
 ```
 
 The files are the same, with the host's paths. Both programs are called `morphogen`: do not put `~/morphogen/bin` in your `PATH`. If `gh` is
-signed in, no `GH_TOKEN` is needed; what else git needs there, such as `SSH_AUTH_SOCK`, goes into `env:`.
+signed in, no `GH_TOKEN` is needed; what else git needs there, such as `SSH_AUTH_SOCK`, goes into `env:`. There trials can run in the
+[sandbox](start.md#the-sandbox): `sandbox: podman` and a `sandbox_image`, with `"XDG_RUNTIME_DIR"` and `"DBUS_SESSION_BUS_ADDRESS"` in `env:`, by which rootless
+Podman finds its place and its limits.
+
+**Never start Podman with another `HOME` beside your own running containers**, unless `XDG_RUNTIME_DIR` is another too: a second store in the same
+runtime folder can cost all of them their files. Morphogen calls the engine with your environment as it is, and refuses when only one of the two is yours. A
+trial of yours that calls Podman itself (`sandbox: none`, `trials:`) gets your environment unchanged too: leave `HOME` and `XDG_*` alone in it.
 
 ## Is it working?
 
 The log has a line for each step, such as `maintain: ... nothing is asked` or `... waits for your yes: URL`. A step that fails says why, and the
 next turn tries again. [system/README.md](../system/README.md) says how a KPI can watch that.
 
-**Not built:** a published image, a page that shows where the questions stand, signing in to a forge other than github.com, and following a system whose
+**Not built:** a published image, signing in to a forge other than github.com, and following a system whose
 checkout nobody updates (`maintain` fetches its own clone, but what Morphogen runs is what `/config` says).
+
+**A page of the questions.** To see where they stand without reading the log, add `page: [port: 4322, dir: "/state/maintain"]` to the
+configuration ([system/README.md](../system/README.md)). On the host that is `http://127.0.0.1:4322`, with your `maintain` folder as `dir:`. In the container
+it also needs `bind: {0, 0, 0, 0}`, a `password:` and `-p 127.0.0.1:4322:4322`.

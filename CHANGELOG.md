@@ -10,6 +10,22 @@
 - **One thing to start.** The system layer runs `morphogen maintain` on a timer (`maintain:` in the system's configuration, off by default): logged, on the live
   map, an event for KPIs, ended after a limit, and gone with its children when the BEAM ends. One image holds both (`Containerfile`); docs/run.md says how to
   run it, in a container or on the host.
+- **The system layer alone** is a target of the Containerfile (`--target system`, 45 MB), for a system that runs `maintain` elsewhere or not at all.
+- **A page shows where the questions stand** (`page:`, system/README.md): what waits for your yes, trials and gains, use, and how good the predictions were. It
+  reads `status.json`, which `morphogen maintain` writes in its folder.
+- **From a spec to a map with goals** (docs/from-a-spec.md, demos/intake). The map skill takes a spec, or a system without documents, to a map in which each part has a
+  purpose, a measurable goal, what may change and a trial, or what one would need; what is open is a short, ordered list of questions. `spec.morphogen` takes `goal`
+  and `no_trial`; assumptions go in `morphogen.dev/assumptions`. `structure check` and `status` say what each part lacks, and report a goal's number that no quote
+  or assumption has. `morphogen structure kpis FILE` writes the system layer's KPI file from the goals. `status` no longer asks for a `run` where a trial exists.
+  A target nobody knows may wait: an assumption that begins "No target" says why. The skill ends with a message to the person in their own words.
+  `morphogen questions --help` works, and `structure_check` over MCP returns each part's four things and the questions in order.
+  The goal reaches the work: the author is told it, a trial that does not say `measure` or `better` takes the goal's, and a missed target's question names its part.
+- **Trials that run here run in a sandbox** (`sandbox:`, `sandbox_image:` under `maintain:`): a Podman or Docker container for each command, without a network or
+  anything of yours. `none` has to be said; a setup that has no `trials:` has to choose. `morphogen init` writes the setting, and a script that runs each copy as
+  a user of its own, with `BUILD` for a program that is built first. What a change can still do to its own measurement is in docs/start.md.
+- **Podman is never called with only one of HOME and XDG_RUNTIME_DIR the user's own**, which broke the containers that the user had running. The judge's private runs
+  without a container have their own runtime folder (`runner.py`).
+- A question that a person asked no longer waits for `author_every_h`. `maintain` and `questions run` write their lines at once.
 - **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
   docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds
   for Morphogen as a whole; it still holds for the judge.

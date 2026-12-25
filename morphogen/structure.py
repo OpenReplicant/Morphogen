@@ -85,7 +85,7 @@ class StructureError(ValueError):
 @dataclass(frozen=True)
 class Finding:
     severity: Literal["error", "warning"]
-    kind: str            # cycle | unknown-parent | unknown-interface | gap | unused | unattached | untested | evidence-* (quotes.py)
+    kind: str            # cycle | unknown-parent | unknown-interface | gap | unused | unattached | untested | evidence-* (quotes.py) | part-* (parts.py)
     subject: str
     message: str
 
@@ -100,6 +100,8 @@ class Structure:
     _children: dict[str, list[str]] = field(default_factory=dict, repr=False)
     # Where each cell and interface came from (its catalog file): set when compiled from the catalog.
     origins: dict[str, str] = field(default_factory=dict)
+    # What its parts still lack (parts.py): set when loaded from a catalog's file.
+    lacks: list[Finding] = field(default_factory=list, repr=False)
 
     def __post_init__(self):
         self._children = {c: [] for c in self.doc.cells}
@@ -123,11 +125,14 @@ class Structure:
     @classmethod
     def load(cls, path: str | Path) -> Structure:
         path = Path(path)
+        from . import parts
         from .project import Project, ProjectError   # a structure file is a catalog; the cell format compiles to this
         if not path.exists():
             raise StructureError(str(path), ["cannot read: no such file"])
         try:
-            return Project.load(path.parent, path.name).structure()
+            s = Project.load(path.parent, path.name).structure()
+            s.lacks = parts.check(path)["findings"]
+            return s
         except ProjectError as e:
             raise StructureError(str(path), [str(e)]) from None
 
@@ -237,7 +242,7 @@ class Structure:
     # checks
 
     def check(self) -> list[Finding]:
-        f: list[Finding] = []
+        f: list[Finding] = list(self.lacks)
         for cid, cell in self.cells.items():
             if cell.parent is not None and cell.parent not in self.cells:
                 f.append(Finding("error", "unknown-parent", cid, f"parent {cell.parent!r} is not a cell"))
@@ -264,20 +269,28 @@ class Structure:
                 f.append(Finding("error", "gap", i, f"consumed by {', '.join(cons)} but nothing provides it"))
             if not cons and spec.external != "consumes":
                 f.append(Finding("warning", "unused", i, f"provided by {', '.join(prov)} but nothing consumes it"))
-            if not spec.tests:
+            if i in self.untested():
                 f.append(Finding("warning", "untested", i, "no tests: what it promises is not enforced"))
         return sorted(f, key=lambda x: (x.severity != "error", x.kind, x.subject))
 
     def coverage(self) -> dict:
         """Intent coverage: interfaces whose promises are backed by tests."""
-        tested = [i for i, s in self.interfaces.items() if s.tests]
-        n = len(self.interfaces)
-        return {"interfaces": n, "tested": len(tested), "share": round(len(tested) / n, 3) if n else None,
-                "untested": sorted(set(self.interfaces) - set(tested))}
+        untested = self.untested()
+        n = sum(not _outside(i) for i in self.interfaces)
+        return {"interfaces": n, "tested": n - len(untested), "share": round((n - len(untested)) / n, 3) if n else None,
+                "untested": untested}
+
+    def untested(self) -> list[str]:
+        """The interfaces without tests. A Resource that something depends on is no interface: nobody here says what it promises."""
+        return sorted(i for i, s in self.interfaces.items() if not s.tests and not _outside(i))
 
     def _known(self, cell: str) -> None:
         if cell not in self.cells:
             raise KeyError(f"unknown cell {cell!r}")
+
+
+def _outside(interface: str) -> bool:
+    return interface.startswith("resource:")
 
 
 # --- intended against observed

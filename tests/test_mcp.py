@@ -68,6 +68,11 @@ class Tools(unittest.TestCase):
         self.assertEqual([c["cell"] for c in s["cells"] if c.get("ready")], ["classify"])
         self.assertIn("next", s)
 
+    def test_structure_check_says_what_each_part_lacks(self):
+        r = call("structure_check", {})
+        self.assertEqual([p["part"] for p in r["parts"]], ["classify"])
+        self.assertEqual(r["questions"], [])
+
     def test_errors_come_back_as_results(self):
         self.assertIn("error", call("structure_check", {"file": "missing.yaml"}))
         self.assertIn("error", call("judge", {"target": "nowhere", "candidate": "main"}))

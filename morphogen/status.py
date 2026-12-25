@@ -4,6 +4,9 @@ It reads; it never writes. The judge reads the rules from the base commit (the t
 `trunk`), so status compares the trunk with the working tree: a cell counts once it is on the trunk.
 Each cell on the trunk is checked with the judge's own checks, so status and the judge agree on what
 is ready. The next step follows the map skill's order: one cell first, measured, then improved.
+
+A part needs no `run` for `morphogen maintain`: it is measured by its trial (`questions/trials/PART.yaml`). So `parts` says of each part of the
+working tree which of the four things it still lacks (parts.py), and `questions` what a person is asked, in order.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ import datetime
 import subprocess
 from pathlib import Path
 
-from . import gitsafe, judge as judge_mod
+from . import gitsafe, judge as judge_mod, parts, quotes
 from .project import FILE, LOCAL, Project, ProjectError, local_path
 
 CATALOG_NAMES = ("catalog-info.yaml", "catalog-info.yml")
@@ -47,6 +50,9 @@ def _cell_report(proj: Project, name: str, local: dict, tree: Path | None = None
     if not c.run:
         out["ready"] = False
         out["role"] = "container" if any(proj.resolve(x.in_ or "") == name for x in proj.doc.cells.values()) else "part"
+        if proj.changes[name]:
+            out["change"] = [c.change] if isinstance(c.change, str) else list(c.change)
+            out["notes"] = ["no `run`, so the judge does not measure it; `morphogen maintain` works on it with its trial"]
         return out
     problems, notes = [], []
     lc = next((v for k, v in (local.get("cells") or {}).items() if proj.resolve(k) == name), None)
@@ -182,10 +188,12 @@ def status(start: Path, cfg: dict | None = None, evidence=None) -> dict:
     elif work and work.errors():
         missing.append(f"the catalog in the working tree has errors: {'; '.join(work.errors())}")
     if base:
-        untested = [i for i, spec in base.structure().interfaces.items() if not spec.tests]
-        if untested:
-            missing.append(f"interfaces without tests: {', '.join(sorted(untested))}")
+        if untested := base.structure().untested():
+            missing.append(f"interfaces without tests: {', '.join(untested)}")
     out["missing"] = missing
+    if work:
+        out["parts"] = parts.check(repo / FILE)["parts"]
+        out["questions"] = parts.ordered(quotes.check(repo / FILE)["questions"])
     out["next"] = _next(out, work, base, catalogs, unread)
     return out
 
@@ -199,21 +207,22 @@ def _next(out: dict, work: Project | None, base: Project | None, catalogs: list[
     if base is None:
         if work is not None:
             return (f"the catalog ({FILE}) is drafted but not on `{trunk}`: commit it on a branch and open a pull "
-                    "request; the operator merges it. Until then `probe` can practise against it; no verdict rests on it")
+                    "request; the operator merges it. Until then `probe` can practise against it; no verdict rests on it"
+                + _still(out))
         if catalogs:
             return (f"{', '.join(catalogs)} is not the project's catalog root: the root is {FILE} at the repository "
-                    "root (a Location may name this file as a target). Add `spec.morphogen` with `change`, `run`, "
-                    "`better` and `tests` to the one part to improve (the map skill, step 2)")
+                    "root (a Location may name this file as a target). Add `spec.morphogen` with a `goal` and `change` "
+                    "to the one part to improve, and a trial (the map skill, sections 2 and 4)")
         return ("no catalog yet: ask the operator what to improve and how they would know it improved, then write "
-                f"{FILE} with one Component whose `spec.morphogen` has `change`, `run`, `better` and `tests` "
-                "(the map skill)")
+                f"{FILE} with one Component whose `spec.morphogen` has a `goal` and `change`, and a trial (the map skill; "
+                "`morphogen init` writes these for one file)")
     ready = [c for c in out["cells"] if c.get("ready")]
     if not ready:
         broken = [c for c in out["cells"] if c.get("problems")]
         if broken:
             c = broken[0]
             return f"cell {c['cell']} is not ready to judge: {c['problems'][0]}"
-        return f"no cell on `{trunk}` has a `run`: give the part to improve `change`, `run`, `better` and `tests`"
+        return _maintained(out, trunk)
     if out.get("drafted"):
         return (f"cells drafted but not on `{trunk}`: {', '.join(out['drafted'])}; commit them on a branch for "
                 "the operator to merge")
@@ -230,3 +239,28 @@ def _next(out: dict, work: Project | None, base: Project | None, catalogs: list[
                 "or tune it if its `change` has settings with ranges")
     return ("every cell on the trunk has a verdict; pick the next to improve, or map the cells around one "
             "a change could break (the map skill, step 2)")
+
+
+def _still(out: dict) -> str:
+    """What the parts lack and what is to be asked, for the end of a next step."""
+    lacks = [f"{p['part']}: {m}" for p in out.get("parts", []) for m in p["missing"]]
+    ask = out.get("questions") or []
+    return (f". Still missing: {lacks[0]}" + (f" (and {len(lacks) - 1} more under `parts`)" if len(lacks) > 1 else "") if lacks else "") + (
+        f". To ask a person, first: {ask[0]['ask']}" if ask else "")
+
+
+def _maintained(out: dict, trunk: str) -> str:
+    """The next step where the judge measures no cell: `morphogen maintain` needs none, only a part with a trial."""
+    if out.get("drafted"):
+        return f"parts drafted but not on `{trunk}`: {', '.join(out['drafted'])}; commit them on a branch for the operator to merge" + _still(out)
+    known = out.get("parts", [])
+    tried = [p["part"] for p in known if p["change"] and (p["trial"] or "").startswith("questions/")]
+    if tried:
+        name = tried[0].rsplit("/", 1)[-1]
+        asked = any((Path(out["project"]) / "questions").glob("*.yaml"))
+        return ("`morphogen maintain` carries the questions on, one at a time" if asked else
+                f"`morphogen questions try . {name}` says whether its trial works; then `morphogen ask \"...\"` and `morphogen maintain`") + _still(out)
+    if known:
+        return "no part has a trial yet, and `morphogen maintain` begins with the first (the map skill, section 4)" + _still(out)
+    return ("no part says what may change: give the part to improve a `goal` and `change` (the map skill), and a trial for `morphogen maintain`, "
+            "or `run`, `better` and `tests` for the judge") + _still(out)

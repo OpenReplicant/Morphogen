@@ -33,10 +33,11 @@ It is young. The loop is built; parts of the promise are not ([what is missing](
 ## Install and first run
 
 - [docs/start.md](docs/start.md): install, map your first part, give it a trial, get a first pull request.
+- [docs/from-a-spec.md](docs/from-a-spec.md): from a spec, or a program nobody wrote down, to a map with goals.
 - [docs/run.md](docs/run.md): keep it running.
 
 You need git and [uv](https://docs.astral.sh/uv/). `maintain` also needs a repository on GitHub and the `gh`
-command, since what it offers is a pull request.
+command, since what it offers is a pull request, and Podman or Docker, to run a change apart from your machine.
 
 ### In Claude Code
 
@@ -56,8 +57,8 @@ and it says where the project stands and what the next step is.
 
 ## The parts
 
-- **Map.** Backstage catalog files (`catalog-info.yaml`): parts, interfaces, what may change. The `map` skill drafts
-  it with you, and you approve it. [skills/map](skills/map/SKILL.md), [cell format](docs/judge.md#the-cell-format).
+- **Map.** Backstage catalog files (`catalog-info.yaml`): parts, interfaces, each part's goal, what may change. The `map` skill
+  drafts it from a spec or from what is there, asks you the rest, and you approve it. [skills/map](skills/map/SKILL.md), [cell format](docs/judge.md#the-cell-format).
 - **System layer** (`system/`, Elixir). Runs components under supervision, watches their goals, and writes a missed
   one down as work. [system/README.md](system/README.md).
 - **Maintain** (`morphogen/maintain.py`). Carries one question at a time from a missed goal to a pull request. Its
@@ -92,9 +93,10 @@ through **by hand**, before `maintain` existed. Sources:
 
 - Taking a change back by itself: when one is worse in use, a pull request does it, and you merge that too.
 - `maintain` has been run with a real author, Claude Code, on the sample alone, and with a stand-in for GitHub.
-- A trial's commands run as you, without a sandbox, with the proposed change applied. Read what a part allows to
-  change. Hidden folders are left out of the author's copy, which is not a wall on one machine.
-- The map and the trials are written with you; nothing makes them by itself, or compares the map with what runs.
+- A trial that runs here runs each change in a container without network or your files (`sandbox:`, Podman or Docker), or, if you say
+  `none`, as you. What a change can still do to its own measurement is in [docs/start.md](docs/start.md#the-sandbox). The author itself is in
+  no container: hidden folders are left out of its copy, which is not a wall on one machine.
+- An agent drafts the map and the trials, and you approve them. Nothing builds what a spec asks for, or compares the map with what runs.
 - Questions come from a missed goal or from a person. The system layer deploys and rolls back nothing.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
 

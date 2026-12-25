@@ -17,8 +17,9 @@ A question is a file, ROOT/questions/NAME.yaml (schemas/question.v1.json); its r
 The judgement in between, which answers are worth a trial and what the trial is, is that of whoever asks: a person, or an
 agent with the `research-loop` skill.
 
-`run` executes the commands a question names, in ROOT, as the user who calls it. Read them first, as any script: they are
-for commands of this project, never for code or a command out of a paper. What `answer` says is evidence, not a verdict:
+`try` and `run` execute the commands that a trial or a question names, in the sandbox that ROOT's morphogen.local.yaml names (`maintain:`, as sandbox.py
+says). Where it names none they run in ROOT, as the user who calls this, and that is said. Read them first, as any script: they are for commands of
+this project, never for code or a command out of a paper. What `answer` says is evidence, not a verdict:
 nothing is merged on it, and the judge does not read it.
 """
 
@@ -32,6 +33,7 @@ import math
 import os
 import random
 import re
+import selectors
 import signal
 import statistics
 import subprocess
@@ -39,13 +41,16 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import yaml
 
 from .files import shipped
-from .project import Project, ProjectError
+from .parts import goals
+from .project import Project, ProjectError, local_config
 from .research import Loader, dump_yaml
+from .sandbox import PATIENCE, Box, Sandbox, SandboxError, named as sandbox_named
 
 SCHEMA = shipped("schemas/question.v1.json")
 NAME = re.compile(r"^[a-z0-9]+([-_.][a-z0-9]+)*$")
@@ -55,6 +60,7 @@ FEWEST = 5                                 # with fewer pairs than this an inter
 DRAWS = 4000
 MANY = 30                                  # with as many pairs, what is lost is judged by the end of its interval, not by its mean
 LOG = 2000                                 # characters of what a command that fails wrote, told to whoever runs it, and never kept
+MOST = 4 << 20                             # bytes of what a command writes, the last ones, that are looked at
 T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228)      # Student's t for 95 %, by degrees of freedom from 1
 
 
@@ -132,6 +138,26 @@ def named(item: dict, q: Questions | None = None) -> str:
     return f"{kpi}-{slug(began[:10])}-{re.sub('[^0-9]', '', began[10:16]) or '0'}"
 
 
+def _part(q: Questions, name: str) -> tuple[Project | None, str]:
+    """The map, and the part of it that goes by this name, or "" when it has none that is measured or may change."""
+    project = Project.load(q.root)
+    part = project.resolve(name) if project else None
+    return project, part if part and part in project.doc.cells else ""
+
+
+def _ref(part: str) -> str:
+    return part if ":" in part else f"component:default/{part}"
+
+
+def _trial(q: Questions, f: Path, part: str) -> dict:
+    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal."""
+    t = yaml.load(f.read_text(), Loader)
+    if not isinstance(t, dict) or not isinstance(t.get("run"), str):
+        raise QuestionError(f"{f}: it names no command (`run`)")
+    goal = goals(q.root).get(part, {})
+    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **t}
+
+
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
     """A question from a work item that Morphogen's system layer writes when a KPI is breached (system/README.md). The same
     breach asks once: None when it is there."""
@@ -143,10 +169,14 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
     if q.path(name).exists():
         return None
     limit = kpi["threshold"]
+    try:
+        of = _part(q, str((item.get("cell") or {}).get("name") or ""))[1]
+    except ProjectError:        # a map that is not right is said by who works with it; what broke is asked all the same
+        of = ""
     over = f"{seen['value']} where {json.dumps(limit)} counts as a breach, over {seen['events']} events"
     q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question",
              "metadata": {"name": name},
-             "spec": {"question": f"Why is {kpi['name']} beyond its limit, and what puts it right?", "kind": "fix",
+             "spec": {"question": f"Why is {kpi['name']} beyond its limit, and what puts it right?", "kind": "fix", **({"of": _ref(of)} if of else {}),
                       "asked": {"at": at or now(), "because": f"kpi.breach since {began}: {over}",
                                 "evidence": {k: Path(str(v)).name if k == "ledger" else str(v)      # not where it is on this machine
                                              for k in ("ledger", "from", "to") if (v := item["evidence"].get(k))}}}})
@@ -288,17 +318,16 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     if s.get("registered") or s.get("answers") or s.get("trial"):
         raise QuestionError(f"{name}: it has its answers")
     try:
-        project = Project.load(q.root)
-        part = project.resolve(str(offer.get("part"))) if project else None
+        project, part = _part(q, str(offer.get("part")))
     except ProjectError as e:
         raise QuestionError(str(e)) from None
-    if not part or part not in project.doc.cells:
+    if not part:
         raise QuestionError(f"{offer.get('part')!r} is not a part that the map lets change")
     short = part.rsplit("/", 1)[-1]
     f = q.dir / "trials" / f"{short}.yaml"
     if not NAME.fullmatch(short) or not f.is_file():
         raise QuestionError(f"{f}: no trial for this part")
-    trial = yaml.load(f.read_text(), Loader)
+    trial = _trial(q, f, part)
     cmd = trial.pop("run")
     answers = [dict(a) for a in offer.get("answers") or []]
     if not answers or len({a.get("name") for a in answers}) != len(answers):
@@ -317,7 +346,7 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
         rel = f"questions/changes/{name}/{a['name']}.patch"
         patches[rel] = patch
         a["change"] = {"file": rel, "sha256": hashlib.sha256(patch.encode()).hexdigest()}
-    s.setdefault("of", part if ":" in part else f"component:default/{part}")
+    s["of"] = _ref(part)      # what is changed, which may be another part than the one that broke
     if offer.get("worth"):
         s.setdefault("worth", offer["worth"])
     s["answers"] = answers
@@ -355,20 +384,22 @@ def again(q: Questions, name: str, answer: str) -> str:
     return new
 
 
-def try_trial(q: Questions, part: str) -> dict:
+def try_trial(q: Questions, part: str, sandbox: Sandbox | None = None) -> dict:
     """Runs a part's trial once on what is there now, before a question or an author is spent on it: its cases, and what the numbers are."""
     f = q.dir / "trials" / f"{part}.yaml"
     if not NAME.fullmatch(part) or not f.is_file():
         raise QuestionError(f"{f}: no trial for this part")
-    t = yaml.load(f.read_text(), Loader)
-    if not isinstance(t, dict) or not isinstance(t.get("run"), str):
-        raise QuestionError(f"{f}: it names no command (`run`)")
+    try:
+        t = _trial(q, f, _part(q, part)[1])
+    except ProjectError as e:
+        raise QuestionError(str(e)) from None
     cmd = t.pop("run")
     trial = {**t, "now": f"{cmd} now", "tries": {"a": cmd}}
     if errs := schema_errors({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": "a"},
                               "spec": {"question": "a", "kind": "improve", "asked": {"at": "a", "because": "a"}, "trial": trial}}):
         raise QuestionError(f"{f}: " + "; ".join(errs))
-    got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t)
+    with sandbox.open(q.root) if sandbox else nullcontext() as box:
+        got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t, box)
     if "failed" in got:
         raise QuestionError(f"{cmd} now: {got['failed']}" + (f"\n{got['said']}" if got.get("said") else ""))
     return {**got, "measure": t["measure"], "better": t["better"]}
@@ -420,55 +451,105 @@ def _cases(out: str, keeps: bool = False) -> dict[str, dict[str, float]]:
     for line in reversed(out.strip().splitlines()):
         try:
             d = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         got = [d.get(k) for k in (("cases", "keeps") if keeps else ("cases",))] if isinstance(d, dict) else [None]
-        if all(map(numbers, got)) and all(set(c) == set(got[0]) for c in got):
-            return {k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)}
+        try:
+            if all(map(numbers, got)) and all(set(c) == set(got[0]) for c in got):
+                return {k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)}
+        except OverflowError:       # a whole number that is too large for one with a point
+            pass
         break
     raise QuestionError('the last line of JSON is not {"cases": {"ID": number, ...}'
                         + (', "keeps": the same}' if keeps else "}"))
 
 
-def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False) -> dict:
-    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. When it is over its
-    time, or this program is told to end, all that it started is ended too."""
+def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False, box: Box | None = None, change: str | None = None) -> dict:
+    """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. It runs in `box`,
+    which is given the file `change` too, or else in `cwd`. When it is over its time, or this program is told to end, all that it started is ended too."""
     def told(*_):
         raise SystemExit(143)
     main = threading.current_thread() is threading.main_thread()
-    before = signal.signal(signal.SIGTERM, told) if main else None
+    before = {s: signal.signal(s, told) for s in (signal.SIGTERM, signal.SIGHUP) if main and signal.getsignal(s) is not signal.SIG_IGN}
     try:
-        return _measured(cmd, cwd, timeout, keeps)
+        return _measured(cmd, cwd, timeout, keeps, box, change)
     finally:
-        if main:
-            signal.signal(signal.SIGTERM, before if before is not None else signal.SIG_DFL)
+        for s, was in before.items():
+            signal.signal(s, was if was is not None else signal.SIG_DFL)
 
 
-def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool) -> dict:
-    t0 = time.monotonic()
-    p = subprocess.Popen(["sh", "-c", cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                         errors="replace", start_new_session=True)
-    try:
-        out, err = p.communicate(timeout=timeout)
-    except BaseException as e:
-        os.killpg(p.pid, signal.SIGKILL)
-        p.communicate()
-        if not isinstance(e, subprocess.TimeoutExpired):
-            raise
-        return {"seconds": round(time.monotonic() - t0, 3), "failed": f"no end in {timeout} s"}
+def _wrote(p: subprocess.Popen, timeout: float, boxed: bool) -> tuple[float, list[str]]:
+    """When it began, and what it wrote until its end, to its output and to its errors: the last MOST bytes of each, so that one that writes without end
+    fills no memory here. A container says a first word when it is there; until then its time does not run, since an engine that is busy with
+    something else can let it wait for longer than the command takes."""
+    began = time.monotonic()
+    end, got = began + (PATIENCE if boxed else timeout), {p.stdout: bytearray(), p.stderr: bytearray()}
+    with selectors.DefaultSelector() as sel:
+        for f in got:
+            sel.register(f, selectors.EVENT_READ)
+        while sel.get_map():
+            left = end - time.monotonic()
+            if left <= 0:
+                if boxed:
+                    raise SandboxError(f"sandbox: no container was there after {PATIENCE} s")
+                raise subprocess.TimeoutExpired(p.args, timeout)
+            for key, _ in sel.select(left):
+                if not (more := os.read(key.fd, 65536)):
+                    sel.unregister(key.fileobj)
+                elif boxed:
+                    began, boxed = time.monotonic(), False
+                    end = began + timeout
+                got[key.fileobj] += more
+                del got[key.fileobj][:-MOST]
+    p.wait(max(0.0, end - time.monotonic()))
+    return began, [b.decode(errors="replace") for b in got.values()]
+
+
+def _stop(p: subprocess.Popen, box: Box, name: str) -> None:
+    """Ends the container, on which the engine's own program ends by itself: that one is not killed in the middle of its books, unless it does not end."""
+    box.sandbox.end(name)
+    for sign in (None, signal.SIGTERM, signal.SIGKILL):
+        if sign:
+            os.killpg(p.pid, sign)
+        try:
+            p.communicate(timeout=20)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    box.sandbox.end(name)       # it may have come only now
+
+
+def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, change: str | None) -> dict:
+    name, args = box.command(cmd, timeout, change) if box else ("", ["sh", "-c", cmd])
+    p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    with p.stdout, p.stderr:
+        try:
+            t0, (out, err) = _wrote(p, timeout, bool(box))
+        except BaseException as e:
+            if box:
+                _stop(p, box, name)
+            else:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+            if not isinstance(e, subprocess.TimeoutExpired):
+                raise
+            return {"seconds": timeout, "failed": f"no end in {timeout} s"}
     r = {"seconds": round(time.monotonic() - t0, 3)}
     if p.returncode:
-        return {**r, "failed": f"exit {p.returncode}", "said": err.strip()[-LOG:]}
+        if box and p.returncode in (125, 126, 127):
+            box.works()     # or else it was the sandbox that failed, and not what was tried
+        said = "".join(c if c.isprintable() or c in "\n\t" else "?" for c in err.strip()[-LOG:])        # it may go to a terminal
+        return {**r, "failed": f"exit {p.returncode}", "said": said}
     try:
         return {**r, **_cases(out, keeps)}
     except QuestionError as e:
         return {**r, "failed": str(e)}
 
 
-def run(q: Questions, name: str, say=lambda *_: None) -> Path:
+def run(q: Questions, name: str, say=lambda *_: None, sandbox: Sandbox | None = None) -> Path:
     """Each round runs what is there now twice (`now`, `again`: how far two runs of one thing differ) and each answer once,
     in an order drawn anew each round, so that a machine that warms up or fills favours none. All of it is kept, after each
-    command; a run that was cut off goes on from there when it is called again."""
+    command; a run that was cut off goes on from there when it is called again, in the same sandbox."""
     s = _registered(q, name)
     d = q.dir / "runs" / name
     there = next(iter(q.runs(name)), None)
@@ -480,6 +561,7 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
     if not t.get("now"):
         raise QuestionError(f"{name}: the trial names no command (`now`); do it by hand and give its result to `answer`")
     arms = {"now": t["now"], "again": t["now"], **t["tries"]}
+    changes = {a["name"]: a["change"]["file"] for a in s.get("answers") or [] if "change" in a}
     order = random.Random(s["registered"]["sha256"])
     kept = kept or {"question": name, "registered": s["registered"]["sha256"], "began": now(), "ended": None, "rounds": []}
     d.mkdir(parents=True, exist_ok=True)
@@ -489,6 +571,20 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
         new = f.with_suffix(".new")
         new.write_text(json.dumps(kept, indent=1, ensure_ascii=False) + "\n")
         new.replace(f)
+    with sandbox.open(q.root) if sandbox else nullcontext() as box:
+        its = {"engine": sandbox.engine, "image": box.image} if box else None
+        if there and kept.get("sandbox") != its:
+            raise QuestionError(f"{name}: its run began {'in ' + str(kept['sandbox']) if kept.get('sandbox') else 'without a sandbox'}, and numbers from two places are "
+                                f"not compared: set that again, or remove {f} to begin anew")
+        if its:
+            kept["sandbox"] = its
+        _rounds(t, arms, changes, order, kept, box, q.root, keep, say)
+    kept["ended"] = now()
+    keep()
+    return f
+
+
+def _rounds(t: dict, arms: dict, changes: dict, order: random.Random, kept: dict, box: Box | None, root: Path, keep, say) -> None:
     for i in range(t.get("rounds", 1)):
         names = sorted(arms)
         order.shuffle(names)
@@ -498,14 +594,11 @@ def run(q: Questions, name: str, say=lambda *_: None) -> Path:
         for arm in names:
             if arm in got:
                 continue
-            got[arm] = _once(arms[arm], q.root, t.get("timeout_s", 600), "keeps" in t)
+            got[arm] = _once(arms[arm], root, t.get("timeout_s", 600), "keeps" in t, box, changes.get(arm))
             said = got[arm].pop("said", "")
             keep()
             say(f"round {i + 1} {arm}: {got[arm].get('failed') or str(len(got[arm]['cases'])) + ' cases'}, "
                 f"{got[arm]['seconds']} s" + (f"\n{said}" if said else ""))
-    kept["ended"] = now()
-    keep()
-    return f
 
 
 # ------------------------------------------------------------------ answer
@@ -659,12 +752,11 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
 
 # ------------------------------------------------------------------ scores, check
 
-def scores(q: Questions) -> dict:
+def scores(q: Questions, specs: list[dict] | None = None) -> dict:
     """How good the predictions were, over all answers that were tried and are not undecided: the Brier score (0 is perfect, 0.25 is
     what saying 0.5 of everything gives), and for each band how often those in it held."""
     seen = []
-    for name in q.names():
-        s = q.read(name)["spec"]
+    for s in [q.read(n)["spec"] for n in q.names()] if specs is None else specs:
         found = (s.get("result") or {}).get("answers") or {}
         seen += [(a["p"], found[a["name"]]["result"] == "holds", a["by"]) for a in tried(s)
                  if found.get(a["name"], {}).get("result") in ("holds", "fails")]
@@ -699,6 +791,15 @@ def check(q: Questions) -> list[str]:
     return errs
 
 
+def _sandbox(root: Path) -> Sandbox | None:
+    """The one that the operator names for `maintain`. By hand it can be left out, as on a machine that is there for this one run."""
+    c = local_config(root).get("maintain") or {}
+    if c.get("sandbox") is None:
+        print("note: no sandbox is named (`sandbox`, under `maintain:` in morphogen.local.yaml), so this runs with all your rights", file=sys.stderr)
+        return None
+    return sandbox_named(c)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.questions", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -729,7 +830,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "show":
             print(json.dumps(show(q, a.name), ensure_ascii=False))
         elif a.cmd == "try":
-            t = try_trial(q, a.part)
+            t = try_trial(q, a.part, _sandbox(a.root))
             n = len(t["cases"])
             print(f"it works: {n} case{'s' * (n != 1)}, {statistics.fmean(t['cases'].values()):.4g} in the mean ({t['measure']}; {t['better']} is better), "
                   f"in {t['seconds']} s" + (f"\nbut with fewer than {FEWEST} cases no change can be shown to be better" if 1 < n < FEWEST else ""))
@@ -742,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "register":
             print(register(q, a.name))
         elif a.cmd == "run":
-            print(run(q, a.name, print))
+            print(run(q, a.name, lambda line: print(line, flush=True), _sandbox(a.root)))
         elif a.cmd == "answer":
             print(json.dumps(answer(q, a.name, a.result), indent=1, ensure_ascii=False))
         elif a.cmd == "scores":
@@ -753,7 +854,7 @@ def main(argv: list[str] | None = None) -> int:
                 print("ERROR", e)
             print("FAILED" if errs else f"{len(q.names())} questions, all checks pass")
             return 1 if errs else 0
-    except (QuestionError, OSError, ValueError, KeyError) as e:
+    except (QuestionError, SandboxError, ProjectError, OSError, ValueError, KeyError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     return 0

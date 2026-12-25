@@ -66,6 +66,7 @@ proxies, OTLP intake, KPI windows and the live map.
 The two halves are not joined. In the order the pilot needs them:
 
 1. **Intake:** a spec into a map with measurable goals; look up what it leaves out, and ask the person only the rest.
+   *2026-12-24: built, as the `map` skill and a check ([from-a-spec.md](from-a-spec.md)); tried on made-up specs only.*
 2. **Map to work:** a part of the map becomes a piece of work as in section 3, with its tests written before the code,
    and not by the builder.
 3. **Observed against intended:** the live map and KPIs compared with the map in git.
