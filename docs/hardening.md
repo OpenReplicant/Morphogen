@@ -17,7 +17,8 @@ fork) is what this page is about.
 | Wait some days before a new version of a package is taken, except to mend a flaw | most poisoned releases are found within days | Elixir: a week (`hex: [cooldown: "7d"]`), or what `HEX_COOLDOWN` says; Python: open |
 | Give the paper reader, the researcher and the author no more than two of: strangers' text, private data, acting outside | nothing yet stops prompt injection for certain | the check is there ([security.md](security.md)); these three are on no map yet, so: to be checked for each |
 | Attack trials: strangers' text that tries to steer each agent that reads it | a rule that is not tried is a hope | the trial is there and works on a stand-in ([security.md](security.md#attack-trials)); on each agent: open |
-| Read `judge.yml` again as an attacker: it runs on `pull_request_target`, beside secrets | that event runs with the rights of the repository | open |
+| Read `judge.yml` again as an attacker: it runs on `pull_request_target`, beside secrets | that event runs with the rights of the repository | done on 2026-12-25. What was open is mended, with a test for each ([CHANGELOG.md](../CHANGELOG.md)); what is left, and how to set it up, is in [judge.md](judge.md#pull-requests-from-strangers) |
+| Install the packages that were tested | `uv tool install` takes the newest that fit, not those of `uv.lock`; the plugin and the judge on GitHub take the locked ones | open |
 | Signed releases, with a list of what is in them | whoever installs can check what they got | open |
 
 ### Settings on GitHub
@@ -42,7 +43,7 @@ Each is a trial or a check like the others, and a finding can be made a question
 | 4 | **No worse than before.** A change that brings a new finding does not pass | a proposed change is refused when it brings a finding of 1; proofs of 3 stay as tests, by the judge's own rules; for 2 there is `morphogen security compare`, which nothing runs by itself yet |
 | 5 | **Finding and mending bugs** with a model and a fuzzer | later: the open tools come from a contest on C and Java |
 
-Proposed on 2026-12-25 and not settled: a finding counts only with a test that proves it, the proof stays as a test, a patch never merges itself, and only
+Agreed on 2026-12-25: a finding counts only with a test that proves it, the proof stays as a test, a patch never merges itself, and only
 isolated copies of one's own systems are attacked. What is built keeps to the last three. The Rule of Two does not fit the first: it finds what could
 happen, by evidence, and proves no attack.
 

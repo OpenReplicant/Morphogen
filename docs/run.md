@@ -35,6 +35,8 @@ maintain:
   sandbox: none                # there is no Podman in this container: a trial runs as Morphogen's own user. Or `trials:` (below)
 ```
 
+In a clone of this repository, with the folder `config` in it:
+
 ```sh
 podman build -t morphogen --build-arg COMMIT="$(git rev-parse HEAD)" .
 podman run -d --name morphogen --read-only --tmpfs /tmp --cap-drop all --security-opt no-new-privileges \
@@ -66,7 +68,7 @@ environment, with `GH_TOKEN`, and has the network. Your machine outside the cont
 
 ## On the host, with a release
 
-This needs Elixir 1.18.4 on OTP 27 to build, and uv, git and gh. The release runs on the Linux that it was built on.
+In a clone of this repository. This needs Elixir 1.18.4 on OTP 27 to build, and uv, git and gh. The release runs on the Linux that it was built on.
 
 ```sh
 uv sync --frozen --no-dev                                                  # the kit: .venv/bin/morphogen

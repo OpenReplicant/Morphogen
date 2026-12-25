@@ -40,8 +40,15 @@ trial in which one held and one was not settled, and a second trial in which it 
 - [docs/from-a-spec.md](docs/from-a-spec.md): from a spec, or a program nobody wrote down, to a map with goals.
 - [docs/run.md](docs/run.md): keep it running, and [open the lab](docs/run.md#the-lab).
 
+```sh
+uv tool install git+https://github.com/OpenReplicant/Morphogen
+morphogen --help
+```
+
 You need git and [uv](https://docs.astral.sh/uv/). `maintain` also needs a repository on GitHub and the `gh`
-command, since what it offers is a pull request, and Podman or Docker, to run a change apart from your machine.
+command, since what it offers is a pull request; Podman or Docker, to run a change apart from your machine; and somebody
+who has the ideas, such as Claude Code. To look at it first, without an account: `morphogen init` in a repository of yours writes
+a map and a trial, and `morphogen questions try . PART` measures what is there now.
 
 ### In Claude Code
 

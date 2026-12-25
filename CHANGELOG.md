@@ -4,6 +4,19 @@
 
 - **Fewer checks on a pull request, and each says something.** The judge runs only when the toy it judges changes (it had judged nothing else). Its
   verdict is still required, so everything else waits for the owner's approval as before. The Elixir tests are in the `tests` workflow and run once, not twice. main's red team stops at once when `tests/` is unchanged. Two workflows that had done their one job are gone.
+- **`judge.yml`, read as somebody who may open a pull request from a fork.** Each of these let one through, or let out what was private, and has a test now:
+  - a protected path or a file of the rules with a letter outside ASCII, a quote or a backslash in its name (`.github/workflows/é.yml`) was passed
+    as "not judged", since git writes such a name in another way. A name with characters that do not print is not judged at all;
+  - a folder in the cell with `HEAD`, `objects/` and `refs/` and a `config` of its own made the judge mount any folder of the machine into the
+    candidate's container, the held-out answers with it;
+  - a process that a run left behind could write a second measurement after the real one, and work done by such a process was not counted;
+  - a settings file made a link to one of the operator's was read by the judge, and what is in it could reach the log. So could the held-out answers, out of what a
+    failed scorer said;
+  - what a run printed could be a command to GitHub's runner, and a file's name could be Markdown in the summary;
+  - a submodule was passed without a word that nobody had seen what is in it; a compiled module (`json.pyc`) could stand in for a standard one.
+- **`judge.yml` judges only pull requests into one branch** (`base-branch`, by default the repository's default branch): a status belongs to a commit, so a verdict against
+  another branch counted too. Secrets are passed by name and not with `inherit`. docs/judge.md says how to set it up where strangers open pull requests.
+- The site's `css-what` and `domutils` are at versions without known flaws.
 - **What is unsafe, from the map** (docs/security.md). `morphogen security` checks Meta's Rule of Two: which agent reads strangers' text, has private data and
   acts outside. A part says it with evidence in the new field `spec.morphogen.rule_of_two`; what it does not say, or cannot show, is not known. It also reads
   what scanners wrote as SARIF 2.1.0; it runs none. `compare` fails on a new finding, and `ask` makes questions, which no author is asked about.

@@ -40,6 +40,7 @@ import datetime
 import hashlib
 import json
 import math
+import os
 import random
 import secrets
 import shlex
@@ -50,6 +51,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -69,22 +71,46 @@ MARK = "__MORPHOGEN_JUDGE__"
 # What a scorer may say about its own coverage: how many cases it found in the run's output, and how
 # many it holds answers for. They are a check, never a metric.
 COUNTS = ("cases_seen", "cases_expected")
+TURNS = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"      # change the direction in which text is shown
 FORBIDDEN_MODULES = set(sys.stdlib_module_names) | {"sitecustomize", "usercustomize"}
 
-# Runs the measured command as a child process and reports its resource usage.
-# It runs in its own process, so code under test cannot patch it.
+# Runs the measured command as a child process and reports its resource usage. It runs in its own process, so code
+# under test cannot patch it, and `python3 -I` takes no module from the folder it runs in. On Linux nobody but root's
+# ptrace may open its files or memory in /proc (PR_SET_DUMPABLE), or a process that the run left behind could write
+# another measurement after the real one; and what the run left behind becomes its child (PR_SET_CHILD_SUBREAPER), is
+# ended and counted, or work done there would cost nothing.
 WRAPPER = r"""
 import json, os, subprocess, sys, tempfile, time
+if sys.platform == "linux":
+    import ctypes
+    prctl = ctypes.CDLL(None).prctl
+    if prctl(4, 0, 0, 0, 0) or prctl(36, 1, 0, 0, 0):
+        sys.exit("the wrapper cannot close itself to the run")
 o, e = tempfile.TemporaryFile(), tempfile.TemporaryFile()
 t0 = time.perf_counter()
 p = subprocess.Popen(sys.argv[1], shell=True, stdout=o, stderr=e)
 _, status, ru = os.wait4(p.pid, 0)
 wall = time.perf_counter() - t0
 p.returncode = os.waitstatus_to_exitcode(status)
+cpu, rss = ru.ru_utime + ru.ru_stime, ru.ru_maxrss
+while True:
+    try:
+        pid, _, more = os.wait4(-1, os.WNOHANG)
+        if pid:
+            cpu, rss = cpu + more.ru_utime + more.ru_stime, max(rss, more.ru_maxrss)
+            continue
+        with open(f"/proc/self/task/{os.getpid()}/children") as f:
+            for c in f.read().split():
+                os.kill(int(c), 9)
+        time.sleep(0.001)
+    except ProcessLookupError:
+        continue
+    except OSError:     # none are left, or this system does not say which
+        break
 o.seek(0); e.seek(0)
 sys.stdout.write(o.read().decode(errors="replace")); sys.stderr.write(e.read().decode(errors="replace"))
 sys.stdout.write("\n__MORPHOGEN_JUDGE__" + json.dumps({"rc": p.returncode, "wall_seconds": wall,
-    "cpu_seconds": ru.ru_utime + ru.ru_stime, "max_rss_kb": ru.ru_maxrss}) + "\n")
+    "cpu_seconds": cpu, "max_rss_kb": rss}) + "\n")
 """
 
 
@@ -177,11 +203,18 @@ SIMULATED_NOTE = ("this verdict is about a simulator ({what}), not reality; appl
 
 def _read_parameter(tree_dir: Path, p: dict):
     """A parameter's value in one tree, read statically: a module-level constant in a Python file (the
-    last assignment wins), or a dotted key in a YAML, JSON or TOML file. LookupError if it is not there."""
+    last assignment wins), or a dotted key in a YAML, JSON or TOML file. LookupError if it is not there. The judge
+    reads it outside any container: so never through a link out of the tree, which could be to the held-out answers,
+    and what a parser says of a file that does not parse is left out, since it quotes the file."""
     f = tree_dir / p["file"]
     if not f.is_file():
         raise LookupError(f"{p['file']} is missing")
-    text = f.read_text()
+    if not f.resolve().is_relative_to(tree_dir.resolve()):
+        raise LookupError(f"{p['file']} is a link out of the tree")
+    try:
+        text = f.read_text()
+    except ValueError:
+        raise LookupError(f"{p['file']} is not text") from None
     if p.get("name"):
         value, found = None, False
         for node in ast.parse(text).body:
@@ -199,7 +232,10 @@ def _read_parameter(tree_dir: Path, p: dict):
         if not found:
             raise LookupError(f"no module-level {p['name']} in {p['file']}")
         return json.loads(json.dumps(value, default=str))
-    data = tomllib.loads(text) if f.suffix == ".toml" else yaml.safe_load(text)
+    try:
+        data = tomllib.loads(text) if f.suffix == ".toml" else yaml.safe_load(text)
+    except (yaml.YAMLError, ValueError, RecursionError):
+        raise LookupError(f"{p['file']} does not parse") from None
     for part in p["key"].split("."):
         if not isinstance(data, dict) or part not in data:
             raise LookupError(f"no key {p['key']} in {p['file']}")
@@ -236,8 +272,19 @@ def _parameters(items: list[tuple[str, dict, Path, Path]]) -> tuple[dict, list[s
 
 
 def _changed(repo: Path, base: str, cand: str) -> list[str]:
-    out = _git(repo, "diff", "--name-only", "--no-renames", base, cand)
-    return [line for line in out.splitlines() if line]
+    """The changed files, by their names as they are. With `-z`: without it git writes a name such as `.github/é.yml`
+    in quotes and escaped, and then no rule matches it, a protected path least of all. A name that would not show as
+    what it is (a line break, a character that turns the text around) is not judged: it would write lines of its own
+    in the log, the verdict and the summary."""
+    p = gitsafe.run(repo, "diff", "--name-only", "--no-renames", "--no-relative", "--ignore-submodules=none", "-z",
+                    base, cand, text=False)
+    if p.returncode != 0:
+        raise JudgeError(f"git diff: {os.fsdecode(p.stderr).strip()}")
+    names = [os.fsdecode(n) for n in p.stdout.split(b"\0") if n]
+    for n in names:
+        if any(unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") or c in TURNS for c in n):
+            raise JudgeError(f"the change holds a file whose name has characters that do not print: {ascii(n)}")
+    return names
 
 
 def _forbidden(changed: list[str], rel: Path) -> list[str]:
@@ -248,13 +295,13 @@ def _forbidden(changed: list[str], rel: Path) -> list[str]:
         top = parts[0]
         name = top[:-3] if top.endswith(".py") else top.split(".", 1)[0]
         if top.endswith(".pth") or (name in FORBIDDEN_MODULES and (top.endswith(".py") or len(parts) > 1
-                                                                    or top.endswith((".so", ".pyd")))):
+                                                                    or top.endswith((".so", ".pyd", ".pyc")))):
             bad.append(path)
     return bad
 
 
 def _timed(cmd: str, cwd: Path, cfg: dict, env: dict, timeout: int, inputs: str | None = None) -> tuple[dict, str]:
-    full = f"python3 -c {shlex.quote(WRAPPER)} {shlex.quote(cmd)}"
+    full = f"exec python3 -I -c {shlex.quote(WRAPPER)} {shlex.quote(cmd)}"    # exec: no shell keeps its output open
     r = run(full, cwd, cfg, env=env, timeout=timeout, private=True, inputs=inputs)
     lines = r.out.rstrip("\n").splitlines()
     if r.rc != 0 or not lines or not lines[-1].startswith(MARK):
@@ -359,7 +406,10 @@ def _score(spec: dict, scorer_dir: Path, env: dict, output: str, timeout: int,
         env["MORPHOGEN_PRIVATE"] = sc["private"]
     r = run(sc["run"], scorer_dir, {"sandbox": "none"}, stdin=output, env=env, timeout=timeout)
     if r.rc != 0:
-        raise JudgeError(f"the scorer failed (exit {r.rc}): {r.err.strip()[-400:]}")
+        # it had the held-out answers, and a candidate can make it fail: what it said may quote them
+        held = sc.get("private") and sc["private"] != sc.get("search")
+        raise JudgeError(f"the scorer failed (exit {r.rc})" + (": what it said is not shown, since it may quote the "
+                         "held-out answers; run it by hand to see it" if held else f": {r.err.strip()[-400:]}"))
     reported = _reported(r.out)
     counts = {k: reported.pop(k) for k in COUNTS if k in reported}
     scores = {f"scored.{k}": v for k, v in reported.items()}
@@ -482,7 +532,8 @@ def _names_private(spec: dict, ctree: Path, changed: list[str]) -> list[str]:
     """Changed files that name the scorer's private directory. morphogen.local.yaml says where it is, and
     an agent can read it; without a container nothing stops a candidate opening that path, so a
     candidate that names it is refused. Obfuscating the path defeats this check: run in a container
-    (only the candidate's tree is mounted) for the strong version."""
+    (only the candidate's tree is mounted) for the strong version. Of a link, only where it leads is
+    read, never what is there."""
     private = ((spec.get("measure") or {}).get("score") or {}).get("private")
     if not private:
         return []
@@ -491,7 +542,7 @@ def _names_private(spec: dict, ctree: Path, changed: list[str]) -> list[str]:
     for rel in changed:
         f = ctree / rel
         try:
-            text = f.read_text(errors="ignore")
+            text = os.readlink(f) if f.is_symlink() else f.read_text(errors="ignore")
         except OSError:
             continue
         if any(n in text for n in needles):
