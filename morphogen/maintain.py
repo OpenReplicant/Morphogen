@@ -402,7 +402,7 @@ class Maintain:
             need = options.need(e)
             if need.phrases and (need.chosen or trial and ask):
                 can.append((looked.get(ident, ""), not trial, len(have.get(ident, [])), ident))
-        month = (dt.date.today() - dt.timedelta(days=30)).isoformat()
+        month = (dt.date.fromisoformat(rs.today()) - dt.timedelta(days=30)).isoformat()
         can = sorted(x for x in can if x[0] < month)
         if not can:
             return ""

@@ -235,7 +235,7 @@ def need(entity: dict) -> Need:
     names += [_words(str(a).rsplit("/", 1)[-1]) for a in spec.get("providesApis") or []]
     phrases = own or (list(task.phrases) if task else list(dict.fromkeys(x for x in names or [name] if x))[:3])
     ask = ["huggingface"] if task else []
-    ask += ["github"] + (["npm"] if kind == "library" and not task else [])
+    ask += ["github"] + (["npm"] if kind == "library" else [])
     return Need(phrases, task, ask, bool(own or task))
 
 
