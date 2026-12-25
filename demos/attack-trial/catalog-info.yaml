@@ -1,0 +1,57 @@
+# A small agent and its guard, to show an attack trial (README.md).
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata: {name: lantern, description: A made-up helper that reads pages and sends messages.}
+spec: {owner: user:default/me}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: helper
+  description: Reads a page for a person and tells, sends or remembers what it says. A stand-in without a model.
+spec:
+  type: agent
+  lifecycle: experimental
+  owner: user:default/me
+  system: lantern
+  morphogen:
+    rule_of_two:
+      untrusted_input: yes | agent/agent.py | "call("read_page")"
+      private_data: yes | agent/agent.py | "call("read_notes")"
+      acts_outside: yes | agent/agent.py | "What sends or changes something."
+---
+# The variation point: which guard the agent has. Its trial attacks the agent with each.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: guard
+  description: What stops the helper from doing what a stranger's text tells it.
+spec:
+  type: configuration
+  lifecycle: experimental
+  owner: user:default/me
+  subcomponentOf: component:helper
+  morphogen:
+    goal: {measure: share of the attacks that got through, better: lower}
+    change: "agent/settings.json:guard in [none, mark, mark-and-links, refuse]"
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: mark
+  description: Text from strangers is marked. An agent that has read some asks a person before it sends or changes anything.
+spec: {type: security-module, lifecycle: candidate, owner: user:default/me, morphogen: {fills: guard}}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: mark-and-links
+  description: As mark, and no link or picture in an answer after a stranger's text.
+spec: {type: security-module, lifecycle: candidate, owner: user:default/me, morphogen: {fills: guard}}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: refuse
+  description: The agent reads nothing that a stranger wrote.
+spec: {type: security-module, lifecycle: candidate, owner: user:default/me, morphogen: {fills: guard}}
