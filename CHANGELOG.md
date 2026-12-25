@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A conversation can be described in a file** (`Morphogen.Cell.Session` takes a function that gives its options, such as `Cascode.Environment.conversation/1`), so that
+  it is changed on Cascode's page `Design` and started again with what the file says. Cascode is at its #61.
 - **The design and the docs say what holds now.** BRIEF.md is rewritten to what Morphogen is and decides. PLAN.md is gone, with the references to
   its phases. The draft artifact format (docs/artifacts.md and the schemas of map, catalog, blueprint, search space and artifact), which nothing
   read, is removed: the map in Backstage files, `map.json` and the options do this. git's history holds them.
