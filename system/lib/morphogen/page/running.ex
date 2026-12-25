@@ -70,7 +70,7 @@ defmodule Morphogen.Page.Running do
         </tbody>
       </table>
     </section>
-    <.parts title="Run elsewhere" about="Asked how they are. Morphogen connects again by itself, and does not restart them." parts={@far} />
+    <.parts title="Run elsewhere" about="Asked how they are, those with the role health_check or gateway. None is restarted from here." parts={@far} />
     <section :if={@measures != []}>
       <h2>Measures</h2>
       <p class="quiet">One that stays beyond its limit becomes a piece of work, and then a question for the lab, where that is set up.</p>
@@ -111,7 +111,7 @@ defmodule Morphogen.Page.Running do
         <tbody>
           <tr :for={p <- @parts}>
             <td>{p["name"]}</td>
-            <td><b class={["is", p["status"]]}>{word(p["status"])}</b></td>
+            <td><b class={["is", p["status"]]}>{if p["role"] == "observer" and p["status"] == "unknown", do: "not asked", else: word(p["status"])}</b></td>
             <td class="why">{p["intent"] || "a part of the configuration"}</td>
           </tr>
         </tbody>
