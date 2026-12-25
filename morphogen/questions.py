@@ -316,7 +316,8 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     measured nor when it holds."""
     doc = q.read(name)
     s = doc["spec"]
-    if s.get("registered") or s.get("answers") or s.get("trial"):
+    said = {a["name"]: a for a in s.get("answers") or []}      # from a paper: said, with its chance, before anybody has made the change
+    if s.get("registered") or s.get("trial") or any("claim" not in a or "change" in a for a in said.values()):
         raise QuestionError(f"{name}: it has its answers")
     try:
         project, part = _part(q, str(offer.get("part")))
@@ -333,6 +334,9 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     answers = [dict(a) for a in offer.get("answers") or []]
     if not answers or len({a.get("name") for a in answers}) != len(answers):
         raise QuestionError("no answers, or two of one name")
+    if said and {a.get("name") for a in answers} != set(said):
+        raise QuestionError(f"{name}: it has its answers, and what is offered has to make the change of each: {', '.join(said)}")
+    answers = [{**a, **said.get(a.get("name"), {})} for a in answers]
     patches = {}
     for a in answers:
         if not NAME.fullmatch(str(a.get("name"))) or a["name"] in ("now", "again"):
@@ -748,6 +752,9 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
     doc = q.read(name)
     doc["spec"]["result"] = out
     q.write(doc)
+    if any("claim" in a for a in s.get("answers") or []):
+        from .hopper import record
+        record(q, name)
     return out
 
 
