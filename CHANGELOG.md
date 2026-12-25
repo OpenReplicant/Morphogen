@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fewer checks on a pull request, and each says something.** The judge runs only when the toy it judges changes (it had judged nothing else, and a person had to
+  merge past it every time). The Elixir tests are in the `tests` workflow and run once, not twice. main's red team stops at once when `tests/` is unchanged. Two workflows that had done their one job are gone.
 - **What is unsafe, from the map** (docs/security.md). `morphogen security` checks Meta's Rule of Two: which agent reads strangers' text, has private data and
   acts outside. A part says it with evidence in the new field `spec.morphogen.rule_of_two`; what it does not say, or cannot show, is not known. It also reads
   what scanners wrote as SARIF 2.1.0; it runs none. `compare` fails on a new finding, and `ask` makes questions, which no author is asked about.

@@ -1,10 +1,11 @@
-# The suites on every pull request, so a person merging a change to the judge (which the dogfood judge refuses
-# to judge: it is the judge's own ground) merges on checks GitHub ran, not on the author's report.
+# The checks of every pull request: whoever merges goes by what GitHub ran, not by the author's report.
 #
-#   suite            the whole suite, sandbox none (CLAUDE.md, "Checks before every commit")
-#   suite-podman     the whole suite with candidates in rootless Podman
+#   suite            the whole Python suite, sandbox none (CLAUDE.md, "Checks before every commit")
+#   suite-podman     the same with candidates in rootless Podman
+#   system           the Elixir layer's tests, offline: no test opens a connection beyond 127.0.0.1
 #   base-red-team    main's red team against the candidate's code: every cheat main refuses must still be
-#                    refused. Informational, not required: a change that means to alter what a test expects
+#                    refused. It stops at once if the pull request changes nothing in tests/ (then `suite` ran the
+#                    same tests). Informational, not required: a change that means to alter what a test expects
 #                    (a fixture's scorer, say) fails it too, and a person reads why.
 #
 # `pull_request`, not `pull_request_target`: the candidate's code runs with no secrets and a read-only token.
@@ -31,7 +32,7 @@ jobs:
       - name: Git identity for the fixtures' commits
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: The suite
-        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
+        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t . --durations 60
 
   suite-podman:
     runs-on: ubuntu-24.04
@@ -47,7 +48,24 @@ jobs:
         run: podman --version && podman pull docker.io/library/python:3.12-slim
       - name: The suite, candidates in Podman
         env: {MORPHOGEN_TEST_SANDBOX: podman}
-        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
+        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t . --durations 60
+
+  system:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: system
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124  # v1.24.1
+        with: {otp-version: "27.3.4", elixir-version: "1.18.4"}
+      - run: mix deps.get --check-locked
+      - run: mix hex.audit
+      - run: mix format --check-formatted
+      - run: MIX_ENV=test mix compile --warnings-as-errors
+      - run: mix test
 
   base-red-team:
     if: github.event_name == 'pull_request'
@@ -60,10 +78,15 @@ jobs:
         env: {BASE: "${{ github.event.pull_request.base.sha }}"}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
+          if git diff --quiet "$BASE" HEAD -- tests; then echo "tests/ is as on main: suite runs these"; exit 0; fi
+          echo "CHANGED=1" >> "$GITHUB_ENV"
           rm -rf tests && git checkout "$BASE" -- tests
       - name: Install uv
+        if: env.CHANGED
         run: pipx install uv==0.8.6 && command -v uv
       - name: Git identity for the fixtures' commits
+        if: env.CHANGED
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: main's red team
+        if: env.CHANGED
         run: uv run --extra optuna --extra gepa python -m unittest -v tests.test_redteam

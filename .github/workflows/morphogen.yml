@@ -1,15 +1,14 @@
-# Dogfood: Morphogen's current judge sees every pull request to main, by the rules in catalog-info.yaml on main.
-# A pull request that changes the cell topwords (dogfood/topwords/core.py) is judged on held-out cases in the private
-# repository OpenReplicant/morphogen-judge; one that touches no cell and none of the judge's ground is "not judged"
-# (a pass); one that touches the judge's own ground (the protected paths below, and the catalog) is not the judge's to
-# decide: `morphogen/verdict` stays pending, and a person merges it by the ruleset's bypass on the `tests` workflow's
-# checks. A red one is worse, or broke the rules; an error is a judge that is broken (see judge.yml). GitHub takes a
+# Dogfood: Morphogen's own judge on a pull request that changes the toy cell topwords (dogfood/topwords/, by the rules
+# in catalog-info.yaml on main), on held-out cases in the private repository OpenReplicant/morphogen-judge. It runs
+# only for those: the rest of this repository is no cell, the judge has nothing to say about it, and a person merges it
+# on the checks of tests.yml. So `morphogen/verdict` must not be a required check here. GitHub takes a
 # pull_request_target workflow from the default branch whatever the pull request's base, so `branches` keeps this to
 # pull requests into main. The judge is pinned by commit; move the pin (both places) by a pull request of its own.
 name: morphogen
 on:
   pull_request_target:
     branches: [main]
+    paths: ["dogfood/topwords/**"]
     types: [opened, synchronize, reopened, edited]
 permissions: {}
 jobs:

@@ -9,9 +9,9 @@ private repository OpenReplicant/morphogen-judge, which the judge's workflow clo
 - `score.py`, the scorer, runs from the base and reads the answers from `MORPHOGEN_PRIVATE`; it prints accuracy and
   each case's result (`per_case`), so the judge tests across cases;
 - `test_topwords.py` holds public examples of what `top_words` must keep doing;
-- `make_cases.py` generated the held-out set from a secret seed, inside Actions
-  (`.github/workflows/morphogen-seed-cases.yml`); `.github/workflows/morphogen-split-cases.yml` splits it into
-  inputs and answers, also inside Actions, so no agent working on Morphogen reads the answers.
+- `make_cases.py` generated the held-out set from a secret seed, once, inside GitHub Actions, where it was also split
+  into inputs and answers, so no agent working on Morphogen reads the answers. The two workflows that did it
+  (`morphogen-seed-cases.yml`, `morphogen-split-cases.yml`) are in git history.
 
-A pull request that touches the judge's own code is not judged by it: the workflow refuses it as protected, and a
-person merges it on the `tests` workflow's checks.
+The judge runs only for a pull request that changes `topwords/`. A person merges everything else, on the checks of the
+`tests` workflow.

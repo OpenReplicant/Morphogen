@@ -1,5 +1,6 @@
 """Generate the dogfood's held-out cases from a secret seed. The generator is public; without the seed
-the cases and answers are not. Run only by .github/workflows/morphogen-seed-cases.yml.
+the cases and answers are not. It was run once, inside GitHub Actions, by a
+workflow that is gone since (git history: morphogen-seed-cases.yml).
 
     python3 dogfood/make_cases.py --seed-env SEED --out DIR
 """
