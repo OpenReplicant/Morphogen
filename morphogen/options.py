@@ -24,6 +24,7 @@ import yaml
 
 from . import backstage, catalogs, constrained, hopper, research as rs
 from .project import local_config
+from .questions import again_name
 
 FILE = "catalog/options.yaml"       # where `find` writes; it only adds, so what a person writes there stays
 STANDS = ("found", "in trial", "adopted", "turned down")
@@ -69,18 +70,14 @@ def _map(root: Path) -> tuple[dict[str, dict], list[tuple[dict, list[str]]], lis
     return targets, options, files
 
 
-def _questions(root: Path) -> dict[str, dict]:
-    return hopper._questions(root)
-
-
-def _stands(refs: set[str], name: str, claims: set[str], fills: list[str], questions: dict[str, dict], lifecycle) -> tuple[str, list[dict]]:
+def _stands(name: str, claims: set[str], fills: list[str], questions: dict[str, dict], lifecycle) -> tuple[str, list[dict]]:
     """Where an option stands, by the questions that try it, and what they say. An answer tries an option when it comes from one of its claims, or
     has its name and asks about a part that it fills."""
     at, told = set(), []
     if str(lifecycle or "").lower() != "candidate":
         at.add("adopted")
     for qname, s in sorted(questions.items()):
-        if s.get("again_of") or (qname.endswith("-again") and any(qs_again(n) == qname for n in questions if n != qname)):
+        if s.get("again_of") or (qname.endswith("-again") and any(again_name(n) == qname for n in questions if n != qname)):
             continue
         of = str(s.get("of") or "")
         for a in s.get("answers") or []:
@@ -88,7 +85,7 @@ def _stands(refs: set[str], name: str, claims: set[str], fills: list[str], quest
                 continue
             got = ((s.get("result") or {}).get("answers") or {}).get(a.get("name")) or {}
             put_in = (s.get("result") or {}).get("put_in") == a.get("name")
-            second = questions.get(qs_again(qname)) or {}
+            second = questions.get(again_name(qname)) or {}
             again = ((second.get("result") or {}).get("answers") or {}).get(a.get("name")) or {}
             live = (s.get("live") or {}).get("result") if put_in else None
             if live == "worse":
@@ -117,18 +114,13 @@ def _stands(refs: set[str], name: str, claims: set[str], fills: list[str], quest
     return next((x for x in ("adopted", "in trial", "turned down") if x in at), "found"), told
 
 
-def qs_again(name: str) -> str:
-    from .questions import again_name
-    return again_name(name)
-
-
 def listing(root: str | Path, questions: dict[str, dict] | None = None) -> dict[str, list[dict]]:
     """{id of a part or role: its options}, computed from the files at `root`. `questions` adds what is known of them beyond the files there,
     as `maintain` knows it of its branches: {name: spec, with `pr`, `merged` and `closed` where there is a pull request}."""
     root = Path(root)
     targets, options, _ = _map(root)
     claims = hopper._claims(root)
-    asked = {**_questions(root), **(questions or {})}
+    asked = {**hopper._questions(root), **(questions or {})}
     out: dict[str, list[dict]] = {}
     for e, fills in sorted(options, key=lambda x: str(x[0]["metadata"]["name"])):
         md, spec = e["metadata"], e.get("spec") or {}
@@ -153,7 +145,7 @@ def listing(root: str | Path, questions: dict[str, dict] | None = None) -> dict[
         for line in str((md.get("annotations") or {}).get("morphogen.dev/evidence") or "").splitlines():
             if q := re.fullmatch(r'\s*(stated|inferred|measured)\s*\|\s*(.+?)\s*\|\s*"(.+)"\s*', line):
                 says.append({"says": f"{q[1]}: {hopper.clean(q[3], 200)}", "url": _url(q[2])})
-        stands, told = _stands({ref}, name, mine, fills, asked, spec.get("lifecycle"))
+        stands, told = _stands(name, mine, fills, asked, spec.get("lifecycle"))
         if stands == "found" and any(x.get("no") for x in says):
             stands = "turned down"
         entry = {"name": name, "about": _text(md.get("description"), 500), "url": url, "licence": _text(m.get("licence"), 60),

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Options for each part** (docs/options.md). `morphogen options` lists what could fill each part and role, its ranges, and whether each option is
+  found, in trial, adopted or turned down; the lab has a page "Options", and `map.json` carries the list (`options`, `roles`).
+- **A search for options.** `morphogen options find PART` asks GitHub, Hugging Face and npm (and GitHub releases, deps.dev and PyPI for facts) for
+  words of the part only, and writes candidate files with licence, version, date and a quote for each fact. `maintain` does it for one part a day
+  with `options: true`, and offers them as a pull request; off by default.
+- **New fields** of `spec.morphogen`: `search` on a part or role, and `version` and `date` on an option.
+
 ## 0.11.0 (2026-12-24)
 
 Morphogen looks after a system, from a map to a pull request, with a system layer and a lab.

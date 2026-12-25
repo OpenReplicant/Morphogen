@@ -65,6 +65,8 @@ and it says where the project stands and what the next step is.
   watches the goals too, and writes a missed one down as work. [system/README.md](system/README.md).
 - **The lab** (part of the system layer). Web pages that show the map, what runs now, the settings, the question in trial, the changes
   and what they gained, and how good the predictions were. They only show. [Start it](docs/run.md#the-lab).
+- **Options** (`morphogen/options.py`). For each part: what else could fill it, its ranges, and where each option stands. `morphogen options find
+  PART` searches public catalogs for more, and writes each with its source. [docs/options.md](docs/options.md).
 - **Maintain** (`morphogen/maintain.py`). Carries one question at a time from a missed goal to a pull request. Its
   settings are yours, in `morphogen.local.yaml`, which no commit can change. [The code's notes](morphogen/maintain.py).
 - **Research hopper** (`morphogen/hopper.py`). Reads new papers each day for what your system still asks, and turns what they
