@@ -9,6 +9,8 @@
 - **A proposed change that brings such a finding is refused**, as when it deletes the words that show why a part is safe.
 - **A trial that attacks an agent** (demos/attack-trial): strangers' text that tries to steer it, scored on what got through and on what work was left, with
   a guard as the variation point. An attack that was stopped is kept as a proof, for the judge's tests and for the trials of other parts.
+- **A conversation can be described in a file** (`Morphogen.Cell.Session` takes a function that gives its options, such as `Cascode.Environment.conversation/1`), so that
+  it is changed on Cascode's page `Design` and started again with what the file says. Cascode is at its #61.
 - **The design and the docs say what holds now.** BRIEF.md is rewritten to what Morphogen is and decides. PLAN.md is gone, with the references to
   its phases. The draft artifact format (docs/artifacts.md and the schemas of map, catalog, blueprint, search space and artifact), which nothing
   read, is removed: the map in Backstage files, `map.json` and the options do this. git's history holds them.

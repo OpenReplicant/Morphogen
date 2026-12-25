@@ -8,7 +8,12 @@ defmodule Morphogen.Cell.Session do
 
       Cascode.Session.say(Morphogen.Placement.via("assistant"), "hello")
 
-  The options are `Cascode.Session.start_link/1`'s, less `:name`. With `privacy: :local_only` (the default) every message is private, whatever `:input` says.
+  The options are `Cascode.Session.start_link/1`'s, less `:name`, or a function that returns `{:ok, options}` or `{:error, reason}`, called each
+  time the cell starts. So a conversation that a file describes is started again with what the file says then:
+
+      Morphogen.Cell.Session.start("assistant", spec, fn -> Cascode.Environment.conversation(from: "assistant.json") end)
+
+  With `privacy: :local_only` (the default) every message is private, whatever `:input` says.
 
   Each decision is reported to `Morphogen.Observe` as a request of the cell: `"duration_us"`, from when the loop took
   the message up until its decision was recorded, and `"answered"`, false when it ended without an answer, as one that
@@ -29,7 +34,8 @@ defmodule Morphogen.Cell.Session do
 
   @doc false
   def start_link(via, {name, spec, opts}) do
-    with {:ok, spec} <- Cell.check_spec(spec) do
+    with {:ok, spec} <- Cell.check_spec(spec),
+         {:ok, opts} <- if(is_function(opts, 0), do: opts.(), else: {:ok, opts}) do
       {loop, opts} = Keyword.pop!(opts, :loop)
       input = opts[:input] || %{}
       input = if spec.privacy == :local_only, do: Map.put(input, "private", true), else: input

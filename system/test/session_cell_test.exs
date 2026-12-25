@@ -55,6 +55,45 @@ defmodule Morphogen.SessionCellTest do
     assert [%{text: "hello", reply: "ok"}] = Session.view(session).turns
   end
 
+  test "one that a file describes is started again with what the file says then", ctx do
+    dir = Path.dirname(ctx.loop.()[:ledger_path])
+    File.mkdir_p!(dir)
+    file = Path.join(dir, "talk.json")
+
+    write = fn reply ->
+      File.write!(
+        file,
+        JSON.encode!(%{
+          "name" => "talk",
+          "senses" => %{"person" => %{"from" => "person"}},
+          "actions" => %{"say" => %{"do" => "reply"}},
+          "levels" => [
+            %{"level" => "rules", "rules" => [%{"when" => %{"field" => "text", "eq" => "hi"}, "action" => reply}]}
+          ]
+        })
+      )
+    end
+
+    write.("Hello.")
+    ledger = Path.join(dir, "talk.jsonl")
+    opts = fn -> Cascode.Environment.conversation(from: file, ledger: ledger, design: true) end
+    {:ok, _} = Cell.Session.start(ctx.name, ctx.spec, opts)
+    session = Placement.via(ctx.name)
+    says = fn -> with({:ok, id} <- Session.say(session, "hi"), do: Session.await(session, id).reply) end
+    assert says.() == "Hello."
+    assert %{"private" => true} = :sys.get_state(session).input
+
+    # changed on the page of its design
+    {:ok, design} = Cascode.Environment.Design.open(session)
+    change = %{"op" => "replace", "path" => "/environment/levels/0/rules/0/action", "value" => "Good day."}
+    {:ok, draft} = Cascode.Environment.Design.patch(design, [change])
+    assert {:ok, :running} = Cascode.Environment.Design.save(session, draft)
+    assert says.() == "Good day."
+
+    File.write!(file, "{")
+    assert {:error, _} = Cell.Session.start(ctx.name <> "-2", ctx.spec, opts)
+  end
+
   test "what is said of an answer is told, and that of before once more when it first starts", ctx do
     path = ctx.loop.()[:ledger_path]
 
