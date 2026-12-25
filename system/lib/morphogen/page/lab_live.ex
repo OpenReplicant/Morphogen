@@ -2,7 +2,7 @@ defmodule Morphogen.Page.LabLive do
   @moduledoc "The lab's pages (`Morphogen.Page`). Each has an address of its own, and shows what is new by itself."
   use Phoenix.LiveView
   import Morphogen.Page.Files, only: [said: 1]
-  alias Morphogen.Page.{Chart, Files, Running}
+  alias Morphogen.Page.{Chart, Drawing, Files, Running}
 
   # how often it looks whether maintain has written
   @every 5_000
@@ -31,6 +31,13 @@ defmodule Morphogen.Page.LabLive do
     {:noreply, if(stamp == s.assigns.stamp, do: s, else: s |> assign(stamp: stamp) |> assign(looked(s.assigns.dir)))}
   end
 
+  # the page only shows: a click on the map leads to the part's own address
+  @impl true
+  def handle_event("part", %{"part" => part}, s) do
+    known = with({:ok, m} <- s.assigns.map, do: Enum.any?(m.parts, &(&1.id == part)), else: (_ -> false))
+    {:noreply, push_patch(s, to: map_at(if(known, do: part), s.assigns.show, s.assigns.laid))}
+  end
+
   @doc false
   def looked(dir), do: %{status: Files.status(dir), map: Files.map(dir)}
 
@@ -50,8 +57,11 @@ defmodule Morphogen.Page.LabLive do
 
     show = if params["show"] in ["tried", "stops"], do: String.to_existing_atom(params["show"]), else: :parts
 
+    layout = if params["layout"] in ["web", "rings"], do: String.to_existing_atom(params["layout"]), else: :placed
+
     %{
       view: view,
+      laid: layout,
       name: params["name"],
       part: params["part"],
       show: show,
@@ -303,26 +313,58 @@ defmodule Morphogen.Page.LabLive do
     chosen = Map.get(assigns.parts, assigns.part)
     lit = if chosen && assigns.show == :stops, do: Chart.stops(map, chosen.id), else: MapSet.new()
     asked = assigns.questions |> Enum.filter(& &1.of) |> Enum.frequencies_by(& &1.of)
-    assigns = assign(assigns, m: map, chart: Chart.draw(map), chosen: chosen, lit: lit, asked: asked)
+
+    mark = fn p ->
+      n = asked[p.id]
+
+      cond do
+        assigns.show == :stops and p.id in lit -> %{mark: "warn", about: "stops"}
+        assigns.show == :tried and n -> %{mark: "on", about: "#{n} #{if n == 1, do: "question", else: "questions"}"}
+        true -> %{about: may(p)}
+      end
+    end
+
+    drawn = Drawing.of(map, assigns.laid, &title(&1, &2), mark)
+    assigns = assign(assigns, m: map, drawn: drawn, chosen: chosen, lit: lit, asked: asked)
 
     ~H"""
     <h1>System map</h1>
     <p :if={@m.about}>{@m.about}</p>
-    <div class="lenses" role="group" aria-label="What the map shows">
-      <.link :for={{key, name} <- [parts: "Parts", tried: "Questions", stops: "What if it stops"]} patch={map_at(@part, key)} aria-current={@show == key && "true"}>{name}</.link>
+    <div class="between">
+      <div class="lenses" role="group" aria-label="What the map shows">
+        <.link :for={{key, name} <- [parts: "Parts", tried: "Questions", stops: "What if it stops"]} patch={map_at(@part, key, @laid)} aria-current={@show == key && "true"}>{name}</.link>
+      </div>
+      <div class="lenses" role="group" aria-label="How the parts are laid out">
+        <.link :for={{key, name} <- [placed: "In order", web: "Web", rings: "Rings"]} patch={map_at(@part, @show, key)} aria-current={@laid == key && "true"}>{name}</.link>
+      </div>
     </div>
     <p class="quiet">{lens(@show, @chosen)}</p>
-    <div class="chart">
-      <svg viewBox={"0 0 #{@chart.width} #{@chart.height}"} width={@chart.width} height={@chart.height} role="group" aria-label={"The parts of #{@system || "the system"}, what uses something left of it"}>
-        <path :for={l <- @chart.lines} d={l.path} class={["line", @chosen && @chosen.id in l.of && "on"]} />
-        <text :if={@chart.alone_at} x="12" y={@chart.alone_at} class="head">Linked to nothing on the map</text>
-        <g :for={b <- @chart.boxes}>
-          <.box b={b} show={@show} chosen={@chosen} lit={@lit} asked={@asked} />
-          <.box :for={i <- b.inside} b={i} show={@show} chosen={@chosen} lit={@lit} asked={@asked} holder={b.part} />
-        </g>
-      </svg>
+    <div class="mapped">
+      <CascodeWeb.Map.map
+        id="map"
+        data={@drawn}
+        selected={@chosen && @chosen.id}
+        pick="part"
+        assets="/assets"
+        label={"The parts of #{@system || "the system"} and what uses what. The same parts are links beside it."}
+      />
+      <.part :if={@chosen} p={@chosen} m={@m} parts={@parts} questions={@questions} laid={@laid} />
+      <section :if={!@chosen} class="part" id="part">
+        <h2>Its parts</h2>
+        <p class="quiet">Choose one, here or on the map, to see its settings and what could take its place.</p>
+        <div :for={{name, all} <- [{"With settings or options", Enum.filter(listed(@m), &may/1)}, {"Others", Enum.reject(listed(@m), &may/1)}]} :if={all != []}>
+          <h3>{name}</h3>
+          <p class="chips">
+            <.link :for={p <- all} patch={map_at(p.id, @show, @laid)}>{title(p, nil)}</.link>
+          </p>
+        </div>
+      </section>
     </div>
-    <.part :if={@chosen} p={@chosen} m={@m} parts={@parts} questions={@questions} />
+    <section :if={@chosen && @show == :stops}>
+      <h2>Stops with {title(@chosen, nil)}</h2>
+      <p :if={MapSet.size(@lit) == 1} class="quiet">Nothing else.</p>
+      <p class="chips"><.link :for={p <- @m.parts} :if={p.id in @lit and p.id != @chosen.id} patch={map_at(p.id, :stops, @laid)}>{title(p, nil)}</.link></p>
+    </section>
     <p class="quiet">From the catalog{@m.commit && " at #{String.slice(@m.commit, 0, 7)}"}, read {ago(@m.written, @now)}.</p>
     """
   end
@@ -450,6 +492,7 @@ defmodule Morphogen.Page.LabLive do
   attr(:m, :map, required: true)
   attr(:parts, :map, required: true)
   attr(:questions, :list, required: true)
+  attr(:laid, :atom, required: true)
 
   defp part(assigns) do
     p = assigns.p
@@ -470,12 +513,37 @@ defmodule Morphogen.Page.LabLive do
     <section class="part" id="part">
       <h2>{title(@p, nil)}</h2>
       <p>{@p.about || "The map says nothing of it."}</p>
+      <div :if={@p.may_change != []}>
+        <h3>Its settings</h3>
+        <dl class="points">
+          <div :for={c <- @p.may_change}>
+            <dt>{(c.name && human(c.name)) || "The whole file"}</dt>
+            <dd>
+              <b>{c.value || "–"}</b>
+              <span class="quiet">
+                <span :if={c.range}>may be {said(elem(c.range, 0))} to {said(elem(c.range, 1))}<.track :if={at_in(c)} at={at_in(c)} /></span>
+                <span :if={c.choices != []}>may be {Enum.join(c.choices, ", ")}</span>
+                <span :if={!c.range && c.choices == []}>may be anything</span>
+              </span>
+              <span :if={c.why} class="quiet">{c.why}</span>
+              <small>{c.file}</small>
+            </dd>
+          </div>
+        </dl>
+      </div>
+      <div :if={@p.options != []}>
+        <h3>What could take its place</h3>
+        <ul class="plain">
+          <li :for={o <- @p.options}><.web url={o.url}>{o.name}</.web> <span class="quiet">{Enum.join(Enum.filter([o.stands, o.licence], & &1), " · ")}</span></li>
+        </ul>
+        <p><.link patch="/options">What is known of each</.link></p>
+      </div>
       <div class="two">
         <div>
-          <.named title="Is part of" parts={if(@holder && @holder.kind != "System", do: [@holder], else: [])} />
-          <.named title="Uses" parts={Enum.map(@uses, &elem(&1, 0))} />
-          <.named title="Is used by" parts={Enum.map(@used, &elem(&1, 0))} />
-          <.named title="Holds" parts={@inside} />
+          <.named laid={@laid} title="Is part of" parts={if(@holder && @holder.kind != "System", do: [@holder], else: [])} />
+          <.named laid={@laid} title="Uses" parts={Enum.map(@uses, &elem(&1, 0))} />
+          <.named laid={@laid} title="Is used by" parts={Enum.map(@used, &elem(&1, 0))} />
+          <.named laid={@laid} title="Holds" parts={@inside} />
         </div>
         <div>
           <h3>Goals</h3>
@@ -486,81 +554,20 @@ defmodule Morphogen.Page.LabLive do
           <ul class="plain"><li :for={q <- @asked}><.link patch={at(q)}>{q.question}</.link> <span class="quiet">{state(q)}</span></li></ul>
         </div>
       </div>
-      <h3 :if={@p.may_change != []}>What may change</h3>
-      <.settings :if={@p.may_change != []} p={@p} />
     </section>
     """
   end
 
   attr(:title, :string, required: true)
   attr(:parts, :list, required: true)
+  attr(:laid, :atom, required: true)
 
   defp named(assigns) do
     ~H"""
     <h3 :if={@parts != []}>{@title}</h3>
-    <p :if={@parts != []} class="chips"><.link :for={p <- @parts} patch={map_at(p.id, :parts)}>{title(p, nil)}</.link></p>
+    <p :if={@parts != []} class="chips"><.link :for={p <- @parts} patch={map_at(p.id, :parts, @laid)}>{title(p, nil)}</.link></p>
     """
   end
-
-  attr(:b, :map, required: true)
-  attr(:show, :atom, required: true)
-  attr(:chosen, :any, required: true)
-  attr(:lit, :any, required: true)
-  attr(:asked, :map, required: true)
-  attr(:holder, :any, default: nil)
-
-  defp box(assigns) do
-    %{b: %{part: p} = b, show: show} = assigns
-    n = assigns.asked[p.id]
-    on = (show == :stops and p.id in assigns.lit) or (show == :tried and n != nil)
-    sub = if show == :tried and n, do: "#{n} #{if n == 1, do: "question", else: "questions"}"
-    holds? = Map.get(b, :inside, []) != []
-    lines = p |> title(assigns.holder) |> wrapped(if(assigns.holder, do: 15, else: 18))
-    lines = if sub, do: [hd(lines), sub], else: lines
-    # the first line's middle, so that all of them are in the middle of the box
-    first = if holds?, do: b.y + 24, else: b.y + b.h / 2 + 5 - (length(lines) - 1) * 8.5
-
-    assigns =
-      assign(assigns,
-        p: p,
-        lines: Enum.with_index(lines),
-        first: first,
-        x: if(holds?, do: b.x + 14, else: b.x + b.w / 2),
-        class: [
-          "box",
-          holds? && "holds",
-          on && to_string(show),
-          assigns.chosen && assigns.chosen.id == p.id && "chosen",
-          p.kind == "API" && "outside"
-        ],
-        says: Enum.join([title(p, assigns.holder), sub || (on && "stops")] |> Enum.filter(& &1), ", ")
-      )
-
-    ~H"""
-    <.link patch={map_at(@p.id, @show)} aria-label={@says}>
-      <g class={@class}>
-        <rect x={@b.x} y={@b.y} width={@b.w} height={@b.h} rx="8" />
-        <text :for={{line, i} <- @lines} x={@x} y={@first + i * 17}>{line}</text>
-      </g>
-    </.link>
-    """
-  end
-
-  # at most two lines
-  defp wrapped(words, most) do
-    case Enum.reduce(String.split(words), [""], fn w, [line | done] ->
-           if line == "" or String.length(line) + String.length(w) < most,
-             do: [String.trim(line <> " " <> w) | done],
-             else: [w, line | done]
-         end)
-         |> Enum.reverse() do
-      [one] -> [cut(one, most + 3)]
-      [one, two] -> [cut(one, most + 3), cut(two, most + 3)]
-      [one, two | _] -> [cut(one, most + 3), cut(two <> " …", most + 3)]
-    end
-  end
-
-  defp cut(s, most), do: if(String.length(s) > most, do: String.slice(s, 0, most - 1) <> "…", else: s)
 
   attr(:result, :map, required: true)
   attr(:title, :string, required: true)
@@ -688,17 +695,33 @@ defmodule Morphogen.Page.LabLive do
 
   ## Words
 
-  defp lens(:parts, nil), do: "What uses something is left of it. Choose a part to see what is known of it."
-  defp lens(:parts, _), do: "What uses something is left of it. Below the map is what is known of the chosen part."
+  # the parts that are drawn, and so listed
+  defp listed(m), do: m |> Drawing.parts() |> Enum.sort_by(&title(&1, nil))
+
+  # where it can be made another: its settings, and what could take its place
+  defp may(p) do
+    said =
+      for {n, one, more} <- [{length(p.may_change), "setting", "settings"}, {length(p.options), "option", "options"}],
+          n > 0,
+          do: "#{n} #{if n == 1, do: one, else: more}"
+
+    if said != [], do: Enum.join(said, ", ")
+  end
+
+  defp lens(:parts, _),
+    do:
+      "An arrow leads from a part to what it uses. Under a name is how many settings it has and how many options for its place."
+
   defp lens(:tried, _), do: "Blue parts have been asked about. Most of what the lab does not know is in the others."
   defp lens(:stops, nil), do: "Choose a part to see what stops with it."
 
   defp lens(:stops, p),
     do: "If #{title(p, nil)} stops, so does what is orange, since it needs it. What only uses it goes on without."
 
-  defp map_at(part, show) do
+  defp map_at(part, show, layout \\ :placed) do
     path = if part, do: "/map/" <> URI.encode(part, &URI.char_unreserved?/1), else: "/map"
-    if show == :parts, do: path, else: "#{path}?show=#{show}"
+    asked = if(show == :parts, do: [], else: [show: show]) ++ if(layout == :placed, do: [], else: [layout: layout])
+    if asked == [], do: path, else: path <> "?" <> URI.encode_query(asked)
   end
 
   defp at(q), do: "/questions/" <> URI.encode(q.name, &URI.char_unreserved?/1)

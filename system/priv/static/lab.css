@@ -6,6 +6,8 @@
   --color-background-inverse: light-dark(#11151d, #0c0f14);
   --lab-bench: light-dark(#1746c7, #2a56cf);
   --color-background-warning: light-dark(#ffe9dd, #40210f);
+  --color-background-info: light-dark(#dfe8ff, #1b2a50);
+  --color-active: light-dark(#1746c7, #9ab6ff);
   --color-text-primary: light-dark(#11151d, #e8ecf2);
   --color-text-secondary: light-dark(#4a5261, #a7b0c0);
   --color-text-info: light-dark(#1746c7, #9ab6ff);
@@ -82,7 +84,7 @@ main section, .question, .change, .part { display: flex; flex-direction: column;
 .better .off { stroke: var(--color-text-info); } .better circle { fill: var(--color-text-info); }
 .worse .off { stroke: var(--color-text-danger); } .worse circle { fill: var(--color-text-danger); }
 
-.scroll, .chart { overflow-x: auto; }
+.scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th { font-size: 14px; font-weight: 500; color: var(--color-text-secondary); }
 th, td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--color-border-secondary); text-align: left; vertical-align: top; }
@@ -100,22 +102,22 @@ td:first-child { width: 26%; min-width: 190px; } td:nth-child(2) { width: 14%; }
 .lenses a:hover, .chips a:hover { background: var(--color-background-secondary); }
 .lenses a[aria-current] { border-color: var(--color-text-primary); background: var(--color-text-primary); color: var(--color-background-primary); }
 .chips a { min-height: 34px; padding: 0 12px; font-size: 15px; }
-.chart { border-radius: 10px; background: var(--color-background-secondary); }
-.chart svg { display: block; min-width: 760px; width: 100%; height: auto; }
-.line { fill: none; stroke: var(--color-border-primary); stroke-width: 1.5; }
-.line.on { stroke: var(--color-text-info); stroke-width: 3; }
-.box rect { fill: var(--color-background-primary); stroke: var(--color-border-primary); }
-.box text { font-size: 14px; font-weight: 600; fill: var(--color-text-primary); text-anchor: middle; }
-.box.holds text { text-anchor: start; font-size: 15px; }
-.head { font-size: 14px; fill: var(--color-text-secondary); }
-.chart a:hover rect { stroke: var(--color-text-primary); }
-.chart a:focus-visible { outline: none; }
-.chart a:focus-visible rect { stroke: var(--color-ring-info); stroke-width: 4; }
-.outside rect { stroke-dasharray: 5 4; }
-.tried rect { fill: var(--lab-bench); } .tried text { fill: #fff; }
-.stops rect { fill: var(--lab-stop); } .stops text { fill: #fff; }
-.chosen rect { stroke: var(--color-text-primary); stroke-width: 3; }
-.part { padding-top: 16px; border-top: 2px solid var(--color-text-primary); }
+.between { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+/* the map, and beside it what is known of the chosen part */
+.mapped { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.map { min-width: 0; padding: 4px; box-sizing: content-box; max-width: calc(100% - 8px); border-radius: 10px; background: var(--color-background-secondary); }
+.part { overflow-wrap: anywhere; }
+.part h3 { margin-top: 6px; }
+.part .two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.points div { padding: 8px 0; border-top: 1px solid var(--color-border-secondary); }
+.points dt { font-size: 14px; color: var(--color-text-secondary); }
+.points dd > * { display: block; }
+.points b { max-height: 9em; overflow-y: auto; }
+@media (min-width: 1360px) {
+  main:has(.mapped) { max-width: 1500px; }
+  .mapped { grid-template-columns: minmax(0, 1fr) 290px; }
+  .mapped .part { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+}
 
 details summary { cursor: pointer; color: var(--color-text-secondary); }
 details ul { margin-top: 8px; font-size: .9em; overflow-wrap: anywhere; }

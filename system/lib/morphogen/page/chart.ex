@@ -5,13 +5,13 @@ defmodule Morphogen.Page.Chart do
   for a long link in the columns that it passes, then a few sweeps that put each part near what it is linked to.
   """
 
-  @wide 156
+  @wide 138
   @high 54
-  @gap 74
+  @gap 32
   @apart 20
   @head 38
   @pad 12
-  @inner 128
+  @inner 116
   @low 44
   @bend 8
 
@@ -43,10 +43,10 @@ defmodule Morphogen.Page.Chart do
     {places, width, height} = place(stacks, size)
 
     boxes = for p <- within, do: box(p, places[p.id], inside[p.id] || [])
-    {rest, height} = rows(alone, size, inside, max(width, 700), height)
+    {rest, height} = rows(alone, size, inside, max(width, 640), height)
 
     %{
-      width: max(width, 700),
+      width: max(width, 640),
       height: height,
       boxes: boxes ++ rest,
       alone_at: rest != [] && hd(rest).y - 14,

@@ -18,7 +18,7 @@ defmodule Morphogen.Page.Errors do
 end
 
 defmodule Morphogen.Page.Assets do
-  @moduledoc "The pages' script and style, and the two libraries as their packages ship them: no build step."
+  @moduledoc "The pages' script and style, and the libraries as their packages ship them: no build step."
   use Plug.Builder
 
   # Plug's forgery check would refuse to send a script to a page's own `<script>`
@@ -26,6 +26,8 @@ defmodule Morphogen.Page.Assets do
   plug(Plug.Static, at: "/", from: {:phoenix, "priv/static"}, only: ["phoenix.min.js"])
   plug(Plug.Static, at: "/", from: {:phoenix_live_view, "priv/static"}, only: ["phoenix_live_view.min.js"])
   plug(Plug.Static, at: "/", from: :morphogen, only: ["lab.js", "lab.css"])
+  # the map: what draws it, and the hook by which a page has one
+  plug(Plug.Static, at: "/", from: :cascode_web, only: ["hooks.js", "map.js", "g6"])
   plug(:missing)
 
   defp public(conn, _), do: put_private(conn, :plug_skip_csrf_protection, true)
@@ -48,6 +50,7 @@ defmodule Morphogen.Page.Layout do
         <link rel="stylesheet" href="/assets/lab.css" />
         <script defer src="/assets/phoenix.min.js"></script>
         <script defer src="/assets/phoenix_live_view.min.js"></script>
+        <script defer src="/assets/hooks.js"></script>
         <script defer src="/assets/lab.js"></script>
       </head>
       <body>{@inner_content}</body>

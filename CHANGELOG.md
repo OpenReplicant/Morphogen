@@ -7,6 +7,8 @@
   read, is removed: the map in Backstage files, `map.json` and the options do this. git's history holds them.
 - **One function builds the command line of Claude Code** (`morphogen/claude.py`); each caller's flags are as before and written out in a test.
 - **README** has a picture of the lab, and its "Not built yet" says how far `maintain` has been run.
+- **The system map can be picked from** (the lab's page "Map"). Each part says how many settings and options it has, and shows them beside the map
+  when it is chosen, with links to what it uses. It is laid out in order, as a web or in rings. It is drawn by G6, which comes with `cascode_web`.
 - The lab no longer says "1 minutes ago".
 - **Options for each part** (docs/options.md). `morphogen options` lists what could fill each part and role, its ranges, and whether each option is
   found, in trial, adopted or turned down; the lab has a page "Options", and `map.json` carries the list (`options`, `roles`).

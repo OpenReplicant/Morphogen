@@ -156,7 +156,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Questions | each question: why it was asked, what was proposed and with what chance, the trial, what came out the first and second time, and whether it helped in use |
 | Changes | what each change that held, or was offered, gained in its trials |
 | Predictions | how good the chances given beforehand were |
-| Map | the parts of the system and what uses what; for one part its settings, goals and questions, and what stops with it |
+| Map | the parts of the system and what uses what, in order, as a web or in rings. Each box says how many settings and options it has; choose one to see them, with its goals and questions, and what stops with it. Drawn by `CascodeWeb.Map`, with G6 |
 | Running | what runs in this process now and what it watches: cells, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
 | Options | for each part and role, what could fill it, its ranges, where each option stands and the evidence with links; which have none ([docs/options.md](../docs/options.md)) |
