@@ -44,7 +44,8 @@ defmodule Morphogen.Page.LabLive do
       predictions: "Predictions",
       map: "System map",
       running: "Running",
-      settings: "Settings"
+      settings: "Settings",
+      options: "Options"
     }
 
     show = if params["show"] in ["tried", "stops"], do: String.to_existing_atom(params["show"]), else: :parts
@@ -83,6 +84,7 @@ defmodule Morphogen.Page.LabLive do
         <.to to="/map" here={@view == :map}>Map</.to>
         <.to to="/running" here={@view == :running}>Running</.to>
         <.to to="/settings" here={@view == :settings}>Settings</.to>
+        <.to to="/options" here={@view == :options}>Options</.to>
         <h2>Lab</h2>
         <.to to="/" here={@view == :bench} n={@running > 0 && "#{@running} running"}>Bench</.to>
         <.to to="/questions" here={@view in [:questions, :question]} n={@questions != [] && length(@questions)}>Questions</.to>
@@ -94,8 +96,8 @@ defmodule Morphogen.Page.LabLive do
         </div>
       </nav>
       <main>
-        <.not_there :if={@view not in [:map, :settings, :running]} file={@status} />
-        <.not_there :if={@view in [:map, :settings]} file={@map} of="map" />
+        <.not_there :if={@view not in [:map, :settings, :options, :running]} file={@status} />
+        <.not_there :if={@view in [:map, :settings, :options]} file={@map} of="map" />
         {page(assigns)}
       </main>
     </div>
@@ -336,6 +338,58 @@ defmodule Morphogen.Page.LabLive do
       <h2><.link patch={map_at(p.id, :parts)}>{title(p, @parts[p.parent])}</.link></h2>
       <p class="quiet">{p.about}</p>
       <.settings p={p} />
+    </section>
+    """
+  end
+
+  defp page(%{view: :options, map: {:ok, map}} = assigns) do
+    # the parts that something could be put in place of, and the roles; anything else only when it has options or ranges
+    parts = Enum.filter(map.parts, &(&1.kind in ["Component", "AIResource"] or &1.options != [] or &1.may_change != []))
+    all = parts ++ Enum.map(map.roles, &Map.merge(&1, %{may_change: [], role: true, title: nil}))
+
+    assigns =
+      assign(assigns,
+        shown: Enum.filter(all, &(&1.options != [] or &1.may_change != [])),
+        none: Enum.filter(all, &(&1.options == []))
+      )
+
+    ~H"""
+    <h1>Options</h1>
+    <p>
+      What could fill each part and role, how far its settings may go, and where each option stands. <code>morphogen options find PART</code> looks
+      for more.
+    </p>
+    <p :if={@shown == []} class="note">The map has no option and no range yet.</p>
+    <section :for={p <- @shown} class="part">
+      <h2>
+        <.link :if={!p[:role]} patch={map_at(p.id, :parts)}>{title(p, @parts[p.parent])}</.link>
+        <span :if={p[:role]}>{title(p, nil)} <small>a role</small></span>
+      </h2>
+      <p :if={p.about}>Now: {p.about}</p>
+      <.settings :if={p.may_change != []} p={p} />
+      <p :if={p.options == []} class="quiet">No options yet.</p>
+      <div :if={p.options != []} class="scroll">
+        <table>
+          <thead><tr><th>Option</th><th>Stands</th><th>Licence, version</th><th>Evidence</th></tr></thead>
+          <tbody>
+            <tr :for={o <- p.options}>
+              <td><.web url={o.url}>{o.name}</.web><br /><small>{o.about}</small></td>
+              <td>{o.stands || "?"}</td>
+              <td>{o.licence || "licence not known"}<br /><small>{[o.version, o.date] |> Enum.filter(& &1) |> Enum.join(", ")}</small></td>
+              <td class="why">
+                <span :if={o.evidence == []}>none yet</span>
+                <ul class="plain"><li :for={e <- o.evidence}><.web url={e.url}>{e.says}</.web></li></ul>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section :if={@none != []}>
+      <h2>Without options</h2>
+      <p class="chips">
+        <.link :for={p <- @none} patch={if(p[:role], do: "/options", else: map_at(p.id, :parts))}>{title(p, nil)}</.link>
+      </p>
     </section>
     """
   end
@@ -583,6 +637,16 @@ defmodule Morphogen.Page.LabLive do
 
     ~H"""
     <a :if={@ok} href={@url} rel="noreferrer">{render_slot(@inner_block)}</a><span :if={!@ok}>{render_slot(@inner_block)}: {@url}</span>
+    """
+  end
+
+  attr(:url, :any, required: true)
+  slot(:inner_block, required: true)
+
+  # words, and a link where they have an address of the web (`Files` keeps no other)
+  defp web(assigns) do
+    ~H"""
+    <a :if={@url} href={@url} rel="noreferrer">{render_slot(@inner_block)}</a><span :if={!@url}>{render_slot(@inner_block)}</span>
     """
   end
 

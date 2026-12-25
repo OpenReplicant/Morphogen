@@ -171,13 +171,24 @@ defmodule Morphogen.Page.Files do
     system = map_of(m["system"])
     name = words(system["title"]) || words(system["name"])
 
+    roles =
+      for %{} = r <- list(m["roles"]),
+          id = words(r["id"]),
+          do: %{
+            id: id,
+            name: words(r["name"]) || id,
+            about: words(r["about"]),
+            options: clean_options(r["options"])
+          }
+
     %{
       written: time(m["written"]),
       commit: words(m["commit"]),
       name: name,
       about: words(system["about"]),
       parts: parts,
-      links: links
+      links: links,
+      roles: roles
     }
   end
 
@@ -194,6 +205,7 @@ defmodule Morphogen.Page.Files do
       about: words(p["about"]),
       parent: words(p["parent"]),
       trial: p["trial"] == true,
+      options: clean_options(p["options"]),
       goals: for(%{} = g <- list(p["goals"]), says = words(g["says"]), do: %{says: says, target: words(g["target"])}),
       may_change:
         for %{} = c <- list(p["may_change"]), file = words(c["file"]) do
@@ -207,6 +219,33 @@ defmodule Morphogen.Page.Files do
           }
         end
     }
+  end
+
+  defp clean_options(options) do
+    for %{} = o <- list(options), name = words(o["name"]) do
+      %{
+        name: name,
+        about: words(o["about"]),
+        url: address(o["url"]),
+        licence: words(o["licence"]),
+        version: words(o["version"]),
+        date: words(o["date"]),
+        stands: words(o["stands"]),
+        evidence:
+          for(%{} = e <- list(o["evidence"]), says = words(e["says"]), do: %{says: says, url: address(e["url"])})
+      }
+    end
+  end
+
+  # only an address of the web is kept, so that nothing else can be a link
+  defp address(url) do
+    with s when is_binary(s) <- words(url),
+         {:ok, %URI{scheme: scheme, host: host, userinfo: nil}} when scheme in ["http", "https"] <- URI.new(s),
+         true <- is_binary(host) and host != "" do
+      s
+    else
+      _ -> nil
+    end
   end
 
   defp range([a, b]) when is_number(a) and is_number(b), do: {a, b}

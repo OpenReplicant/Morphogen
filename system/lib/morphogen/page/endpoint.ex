@@ -114,6 +114,7 @@ defmodule Morphogen.Page.Router do
       live("/map/:part", Morphogen.Page.LabLive, :map)
       live("/running", Morphogen.Page.LabLive, :running)
       live("/settings", Morphogen.Page.LabLive, :settings)
+      live("/options", Morphogen.Page.LabLive, :options)
     end
   end
 

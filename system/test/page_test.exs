@@ -441,4 +441,42 @@ defmodule Morphogen.PageTest do
       refute inspect(spec) =~ "enough length"
     end
   end
+
+  test "options: each part and role, where each option stands, and which have none", %{dir: dir} do
+    assert page(dir, :options) =~ "has written no map here yet"
+
+    option = %{
+      "name" => "other-server",
+      "about" => "<script>alert(1)</script>",
+      "url" => "https://example.org/other",
+      "licence" => "MIT",
+      "version" => "v2",
+      "date" => "2026-12-01",
+      "stands" => "turned down",
+      "evidence" => [
+        %{"says" => "it did not hold", "url" => nil},
+        %{"says" => "stated: fast", "url" => "http://example.org/fast"},
+        %{"says" => "bad link", "url" => "javascript:alert(1)"}
+      ]
+    }
+
+    steps = %{"name" => "steps", "file" => "s.json", "value" => 6, "range" => [2, 10]}
+    role = %{"id" => "c:memory", "name" => "memory", "about" => "keeps", "options" => [%{option | "url" => "data:x"}]}
+
+    write_map(
+      dir,
+      [part("embedder", %{"options" => [option], "about" => "vectors"}), part("reader", %{"may_change" => [steps]}), part("lone")],
+      [],
+      %{"roles" => [role, 7, %{}]}
+    )
+
+    html = page(dir, :options)
+    assert html =~ ~s(<a href="https://example.org/other" rel="noreferrer">other-server</a>)
+    assert html =~ ~s(href="http://example.org/fast")
+    refute html =~ ~s(href="javascript) or html =~ ~s(href="data) or html =~ "<script>alert"
+    assert html =~ "turned down" and html =~ "v2, 2026-12-01" and html =~ "bad link"
+    assert html =~ "Memory <small" and html =~ "2 to 10" and html =~ "No options yet."
+    [_, without] = String.split(html, "Without options")
+    assert without =~ "Lone" and without =~ "Reader" and not (without =~ "Embedder")
+  end
 end

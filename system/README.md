@@ -159,6 +159,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Map | the parts of the system and what uses what; for one part its settings, goals and questions, and what stops with it |
 | Running | what runs in this process now and what it watches: cells, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
+| Options | for each part and role, what could fill it, its ranges, where each option stands and the evidence with links; which have none ([docs/options.md](../docs/options.md)) |
 
 The pages follow the light or dark setting of your browser, and look for new files every five seconds.
 
@@ -195,8 +196,11 @@ It is rewritten only when something besides `written` changed. The form:
  "parts": [{"id": "component:default/x", "name", "title", "kind": "System|Component|API|Resource", "type", "about", "parent": ID, "lifecycle", "owner",
             "goals": [{"says", "target"}],
             "may_change": [{"name", "file", "key", "value", "range": [LOW, HIGH], "choices": [...], "why"}],
-            "trial": true}],
- "links": [{"from": ID, "to": ID, "kind": "uses|needs", "through": API_ID}]}
+            "trial": true,
+            "options": [{"name", "about", "url", "licence", "version", "date", "stands": "found|in trial|adopted|turned down",
+                         "evidence": [{"says", "url"}]}]}],
+ "links": [{"from": ID, "to": ID, "kind": "uses|needs", "through": API_ID}],
+ "roles": [{"id", "name", "about", "options": [...]}]}
 ```
 
 - What an entity does not say is `null`, or `[]`; `system` is `null` when the map has no System. Options (`lifecycle: candidate`) and roles
@@ -207,7 +211,8 @@ It is rewritten only when something besides `written` changed. The form:
 - `trial`: there is `questions/trials/PART.yaml`, or the judge's `run`.
 - `links`: `uses` is a `consumesApis`, to each part that provides the API (`through` it), or to the API itself when none does (`through` null);
   `needs` is a `dependsOn`. That a part provides an API which nothing consumes is not in it.
-- At most 500 parts, 2000 links and 100 entries of `may_change` for a part; long words are cut.
+- `options` are computed as `morphogen options` does ([docs/options.md](../docs/options.md)); roles are told beside the parts.
+- At most 500 parts, 2000 links, 500 options (100 for a part) and 100 entries of `may_change` for a part; long words are cut.
 - When the map cannot be read, the file is `{"version": 1, "written": TIME, "error": WHY}`, and `maintain` goes on.
 
 ## Where it came from, and its tests
