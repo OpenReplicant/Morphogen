@@ -155,14 +155,18 @@ class Way(unittest.TestCase):
         self.assertFalse(co.across([1.0] * 6 + [-1.0] * 4))
         self.assertFalse(co.across([9.0] + [-0.01] * 5 + [0.01] * 6))
 
-    def test_a_gain_from_one_case_is_not_kept(self):
-        def practice(text):
-            n = int(text.split()[2])
-            a, b, c = {9: (9, 9, 9), 5: (1, 9, 9), 3: (8, 8, 9)}[n]
-            return json.dumps({"cases": {"a": a, "b": b, "c": c}})
-        got = self.work(IDEA, block("wait = 9", "wait = 5"), {**IDEA, "change": "two"}, block("wait = 9", "wait = 3"), 500, practice=practice)
-        self.assertEqual(((self.t / "slow.py").read_text(), got["says"]), ("wait = 3\nprint(wait)\n", "two"))
+    @staticmethod
+    def by_case(text):
+        return json.dumps({"cases": dict(zip("abc", {9: (9, 9, 9), 5: (1, 9, 9), 3: (1, 8, 9)}[int(text.split()[2])]))})
+
+    def test_small_gains_add_up_until_they_show_across_the_cases(self):
+        got = self.work(IDEA, block("wait = 9", "wait = 5"), {**IDEA, "change": "two"}, block("wait = 5", "wait = 3"), 500, practice=self.by_case)
+        self.assertEqual(((self.t / "slow.py").read_text(), got["says"]), ("wait = 3\nprint(wait)\n", "wait less two"))
         self.assertIn("better in 1 of 3 cases and worse in 0", self.server.asked[2][0]["messages"][1]["content"])
+
+    def test_what_helps_one_case_alone_is_not_offered(self):
+        with self.assertRaises(co.Lost):
+            self.work(IDEA, block("wait = 9", "wait = 5"), 500, practice=self.by_case)
 
     def test_one_number_for_all_is_said_to_be_one(self):
         self.work(IDEA, block("wait = 9", "wait = 3"), 500, practice=self.SAME)

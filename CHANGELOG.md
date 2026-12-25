@@ -28,7 +28,7 @@
 - **Two ways to have an idea** (`author_way:`). `coding-harness`, for a strong model: Claude Code, or another harness, finds its own way, and builds, runs and measures in the
   sandbox by one MCP tool (`morphogen/bench.py`), within `author_minutes` and `author_usd`. `constrained-harness`, for a small one
   (`author: model`, `morphogen/constrained.py`): a program asks a model of any OpenAI-compatible server one narrow question at a time, makes the edit, tries it on the part's
-  `practice` and keeps what helps: a gain however small, but one that shows across the practice's cases, not one case's alone. `author: claude` takes the first where there is a sandbox; `author_model` names the model. What judges a change is the same for both, and for somebody outside, whose
+  `practice` and keeps what helps, however little; what it offers in the end has to show across the practice's cases, not in one alone. `author: claude` takes the first where there is a sandbox; `author_model` names the model. What judges a change is the same for both, and for somebody outside, whose
   change `maintain` carries on without an author (`questions propose`). A trial's `practice` measures on cases that the author may see.
 - **A second author when the first is stuck** (`escalate:`). A small model that finds nothing gets its ideas from a stronger one, and writes and tries them itself; then the stronger
   one gets the whole job; then the question is yours. After a change that did not hold in the trial, the next question about that part starts one step further up.

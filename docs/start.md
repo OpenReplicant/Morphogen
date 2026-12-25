@@ -89,7 +89,7 @@ The judging is the same for everybody: what may change, cases that the author ne
 | | For | What it does |
 | --- | --- | --- |
 | `author_way: coding-harness` | a strong model in a coding harness: `author: claude`, with `author_model` | it is given the goal, the limits and what was tried before, and finds its own way. It may build, run and measure in the sandbox below, by one MCP tool, `run`. One idea for a question (`ideas`), for at most `author_minutes` (60) and `author_usd` (3, at list price) |
-| `author_way: constrained-harness` | a small model, such as one on your own machine: `author: model`, with `author_url` (a server that speaks OpenAI's chat completions), `author_model`, and `author_key` (the variable that holds its key) | a program asks it one narrow question at a time: which file, which idea, which lines instead of which. The program makes the edit, sees whether the map allows it, runs the `practice`, and keeps what helps across its cases (below). The model runs nothing and has nothing to remember. Two ideas for a question, 30 minutes each |
+| `author_way: constrained-harness` | a small model, such as one on your own machine: `author: model`, with `author_url` (a server that speaks OpenAI's chat completions), `author_model`, and `author_key` (the variable that holds its key) | a program asks it one narrow question at a time: which file, which idea, which lines instead of which. The program makes the edit, sees whether the map allows it, runs the `practice`, and keeps what helps. The model runs nothing and has nothing to remember. Two ideas for a question, 30 minutes each |
 | no `author` | another agent, or you | whoever has a change writes it as an offer, `{"part": "suggest", "answers": [{"name": "keep-distances", "says": "...", "p": 0.6, "because": "...", "by": "me", "patch": "..."}]}`, and `morphogen questions propose . QUESTION offer.json` puts it with the question. Commit and push that: `maintain` tries it, and opens the pull request |
 
 **A cheap one first, and a better one when it is stuck.** With `escalate`, a second author is asked only when the first found nothing that helps, or what it offered did not
@@ -113,9 +113,9 @@ is given the part's files, so with `claude` they leave your machine; without `es
 - **Another harness than Claude Code** is a command: `author: my-agent --flags`. The task comes on its standard input and its last line is the JSON that the task
   asks for. With `author_way: coding-harness`, `MORPHOGEN_MCP` names a file with the MCP configuration of the workbench.
 - **`practice:`** in a part's trial names a command that measures on cases which the author may see. Without one a coding harness makes some of its own, and the constrained harness
-  offers its first idea untried. It keeps a gain, however small, only when
-  it shows across the cases the practice prints: two or more cases better and none worse, or, when some are worse, a gain that nine in ten draws of the cases still show
-  (that needs five cases). A practice that prints one number for everything cannot be checked so, and any gain larger than its two runs differ is kept. Never name the
+  offers its first idea untried. It keeps any gain, however small, and builds on it. It
+  offers what it has only when all of it together shows across the cases the practice prints: two or more cases better and none worse, or, when some are worse, a gain that nine in ten draws of the cases still show
+  (that needs five cases). A practice that prints one number for everything cannot be checked so, and any gain larger than its two runs differ is offered. Never name the
   trial's cases there: they are what tells a real gain from a change that was made to fit.
 - **The author's harness runs as you**, and only what it runs with the workbench's tool is in a container. With trials elsewhere (`trials:`), name a `sandbox` too for
   `author_way: coding-harness`.

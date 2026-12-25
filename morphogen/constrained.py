@@ -3,7 +3,7 @@
 A strong model in a coding harness finds its own way (`author_way: coding-harness`, maintain.py). A small one gets lost there. So the way is this
 program's: which file, which place in it, one idea, its edit, and then what the edit did, which is the next question's ground. What can be worked out is
 not asked: the program reads the files, puts the edit in, sees whether the map lets it change that, runs the part's `practice` and keeps
-the best. A gain is kept, however small, when it shows across the practice's cases and not only between its two runs (`across`). The model never names a command, and never has to remember: each question says all that it needs, the same words first, so that a model server
+the best. A gain is kept, however small, and the next idea builds on it; what is offered in the end has to show across the practice's cases (`across`). The model never names a command, and never has to remember: each question says all that it needs, the same words first, so that a model server
 can keep what it has read.
 
 It is an author like any other command: the task on standard input, the copy to change in the folder it starts in, one line of JSON at its end. `maintain`
@@ -343,13 +343,13 @@ class Author:
         return f"better in {sum(x > 1e-12 for x in g)} of {len(g)} cases and worse in {sum(x < -1e-12 for x in g)}, which may be chance"
 
     def better(self, new: dict, old: dict) -> bool:
-        """Better than what is held now, by more than two runs differ and across the cases; and what must not get worse is no worse than at the
-        beginning, however many small steps it took."""
+        """Better than what is held now, by more than two runs differ; and what must not get worse is no worse than at the beginning, however many small
+        steps it took. A step may help one case alone: whether all of them together show across the cases is asked before they are offered."""
         m = self.task["measured"][self.part]
         gain = (new["cases"] - old["cases"]) * (1 if m["better"] == "higher" else -1)
         keep = m.get("keeps")
         loss = (self.began["keeps"] - new["keeps"]) * (1 if keep["better"] == "higher" else -1) if keep and "keeps" in new else 0
-        return gain > max(new["apart"], old["apart"]) and not self.by_chance(new, old) and loss <= (keep or {}).get("at_most_loss", 0)
+        return gain > max(new["apart"], old["apart"]) and loss <= (keep or {}).get("at_most_loss", 0)
 
     # ---- what the model is asked
 
@@ -449,16 +449,18 @@ class Author:
             best = None
         self.began = best
         if best and len(best["each"]) < 2:
-            why = "the practice gives one number, not one for each case, so a gain larger than two runs differ is kept, wherever it comes from"
+            why = "the practice gives one number, not one for each case, so whether a gain shows across cases cannot be told"
             print(why, file=sys.stderr)
             self.log.keep(kind="note", why=why)
         held: list[dict] = []
         began, missed = time.time(), 0
         while True:
+            chance = self.by_chance(best, self.began) if held and best else ""      # of all that is held, against the beginning
+            found = held and not chance
             alone = self.adviser and self.mind is self.model
             why = f"{missed} ideas in a row did not help" if missed >= IDEAS else "half of the time is gone" if (
-                alone and not held and time.time() - began > (self.model.until - began) / 2) else ""
-            if why and (held or not alone):
+                alone and not found and time.time() - began > (self.model.until - began) / 2) else ""
+            if why and (found or not alone):
                 break
             if why:
                 self.escalate(why)
@@ -494,11 +496,11 @@ class Author:
                     missed = 0
                     self.tried.append(f"- {idea['change']} -> better: {best['cases']:.4g} became {got['cases']:.4g}; it is in the file now")
                     best = got
+                    if chance := self.by_chance(best, self.began):
+                        self.tried[-1] += f". All so far is {chance}: something that helps other cases too is wanted"
                     continue
                 (self.root / rel).write_text(text)
-                chance = "" if isinstance(got, str) else self.by_chance(got, best)
                 self.tried.append(f"- {idea['change']} -> " + (f"it failed: {got[-400:]}" if isinstance(got, str) else f"not better: {best['cases']:.4g} became {got['cases']:.4g}"
-                                  + (f", {chance}" if chance else "")
                                   + (f", and what must not get worse went from {best['keeps']:.4g} to {got['keeps']:.4g}" if "keeps" in got and "keeps" in best else ""))
                                   + "; it was taken out")
             except Over as e:           # what is there already counts
@@ -508,15 +510,15 @@ class Author:
             except (Stuck, UnicodeDecodeError) as e:
                 self.tried.append(f"- {e}")
             except Lost as e:
-                if not held:
+                if not found:
                     raise Lost("\n".join([str(e), *self.tried])) from None
                 break
             finally:
                 for line in self.tried[said:]:
                     print(line, file=sys.stderr)
                     self.log.keep(kind="tried", asked=[first, self.log.n], what=line[2:], better=" -> better: " in line)
-        if not held:
-            raise Stuck("no idea helped in practice:\n" + "\n".join(self.tried))
+        if not held or (best and self.by_chance(best, self.began)):
+            raise Stuck("no idea helped in practice, or not across its cases:\n" + "\n".join(self.tried))
         name = re.sub(r"[^a-z0-9]+", "-", held[0]["name"].lower()).strip("-")[:40].strip("-") or "change"
         seen = f" In practice {self.began['cases']:.4g} became {best['cases']:.4g}." if best else ""
         name = name if name not in ("now", "again") else f"{name}-1"
