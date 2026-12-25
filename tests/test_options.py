@@ -161,6 +161,14 @@ class Find(Case):
         self.assertEqual((self.root / "catalog-info.yaml").read_text().count("kind: Location"), 1)
         self.assertEqual(len(options.listing(self.root)["component:default/embedder"]), 2)
 
+    def test_the_author_that_maintain_names_has_time_to_answer(self):
+        """Its end is a time of the clock that constrained.py reads: with another one, no real model was ever asked."""
+        ask = options.author({"maintain": {"author": "claude"}})
+        out = json.dumps({"result": json.dumps({"keep": []}), "total_cost_usd": 0.01})
+        with mock.patch.object(options.constrained.subprocess, "run", return_value=mock.Mock(stdout=out, stderr="", returncode=0)) as run:
+            self.assertEqual(ask("fit", "the instructions", "the data"), {"keep": []})
+        self.assertGreater(run.call_args.kwargs["timeout"], 60)
+
     def test_the_author_chooses_only_of_what_was_listed(self):
         class Ask:
             name = "stand-in"

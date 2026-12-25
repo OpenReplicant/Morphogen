@@ -233,8 +233,8 @@ def need(entity: dict) -> Need:
 
 # ------------------------------------------------------------------ find
 
-FIT = """You choose which of the things that catalogs list could fill one part of a system: take its place or do its job there. Leave out what does
-another job, a list or a tutorial, what only shares a word with the part, and what the part's description says does not fit its conditions.
+FIT = """You choose which of the things that catalogs list could fill one part of a system: take its place or do its job there. Leave out what the
+part is already, by its name or its description, what does another job, a list or a tutorial, what only shares a word with the part, and what the part's description says does not fit its conditions.
 Answer with JSON and nothing else: {"keep": [{"id": "an id given"}]}
 At most %d, the best first; none is a good answer."""
 
@@ -378,10 +378,10 @@ def told(root: Path, name: str | None = None) -> str:
             out.append(f"  range   {c['name']} in {c['file']}: {has or 'anything'}; now {c.get('value')}" if c.get("name") else f"  may change {c['file']}")
         for o in options:
             facts = ", ".join(x for x in (o["licence"], o["version"], o["date"]) if x)
-            out.append(f"  option  {o['name']} [{o['stands']}]{f'  {facts}' if facts else ''}{f'  {o['url']}' if o['url'] else ''}")
+            out.append(f"  option  {o['name']} [{o['stands']}]{f'  {facts}' if facts else ''}{'  ' + o['url'] if o['url'] else ''}")
             if only:
                 out += [f"          {o['about']}"] if o["about"] else []
-                out += [f"          - {x['says']}{f'  <{x['url']}>' if x['url'] else ''}" for x in o["evidence"]]
+                out += [f"          - {x['says']}{' <' + x['url'] + '>' if x['url'] else ''}" for x in o["evidence"]]
         if only and not options:
             out.append("  no options yet: `morphogen options find` looks for some")
     if none:
@@ -424,4 +424,4 @@ def main(argv: list[str], root: Path) -> int:
 def author(config: dict):
     """The model that `maintain:` names to read papers, to choose with; None when there is none."""
     c = hopper.settings(config)
-    return hopper.Asker(c, c["usd"], time.monotonic() + c["minutes"] * 60) if c.get("author") else None
+    return hopper.Asker(c, c["usd"], time.time() + c["minutes"] * 60) if c.get("author") else None
