@@ -587,7 +587,7 @@ repository it was too (`--certificate-github-workflow-repository`), and that `he
   candidate's tree visible, nothing kept between runs, resource limits. A cell can require them.
 - **Everything is evidence:** every verdict and probe is logged as `trust: measured, by: judge`.
 
-The red team holds the known ways to cheat: 147 tests in `tests/test_redteam.py`, with the default-deny
+The red team holds the known ways to cheat: 148 tests in `tests/test_redteam.py`, with the default-deny
 cheats in `tests/test_cells.py`, from patching the timer to reading the held-out answers, rigging
 the bench, widening `change` in the candidate's own catalog, breaking a neighbour's
 contract, winning locally while the system gets slower, switching telemetry off to look free, raising

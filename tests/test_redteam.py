@@ -854,6 +854,14 @@ class SettingLinks(unittest.TestCase):
         r = self.refused(files={"report/settings.yaml": self.PRIVATE})
         self.assertIn("can no longer be read", " ".join(r["reasons"]))
 
+    def test_make_the_scorer_fail_and_tell_the_answers(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "score.py").write_text("import sys\nraise SystemExit('expected HELDOUT, got ' + sys.stdin.read())\n")
+            for score, shown in (({"private": "/answers"}, False), ({"private": "/practice", "search": "/practice"}, True), ({}, True)):
+                with self.assertRaisesRegex(judge_mod.JudgeError, "scorer failed") as e:
+                    judge_mod._score({"measure": {"score": {"run": "python3 score.py", **score}}}, Path(d), {}, "x", 60)
+                self.assertEqual("HELDOUT" in str(e.exception), shown, score)
+
     def test_the_answers_are_not_read_through_a_link(self):
         spec = {"measure": {"score": {"private": str(self.p.private_dir)}}}
         tree = self.p.tmp / "tree"
