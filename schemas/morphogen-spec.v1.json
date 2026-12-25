@@ -34,6 +34,14 @@
           "type": "string",
           "description": "An SPDX identifier where there is one, else the licence's name."
         },
+        "version": {
+          "type": "string",
+          "description": "The version that its catalog gave."
+        },
+        "date": {
+          "type": "string",
+          "description": "The day of that version, YYYY-MM-DD."
+        },
         "docs": {
           "type": "object",
           "properties": {
@@ -279,6 +287,10 @@
           "type": "string",
           "minLength": 1,
           "description": "There is no questions/trials/PART.yaml: why, and what one would need."
+        },
+        "search": {
+          "$ref": "#/$defs/StringOrList",
+          "description": "Words to ask public catalogs for options (`morphogen options find`), on a part or a role. They leave the machine."
         }
       }
     },

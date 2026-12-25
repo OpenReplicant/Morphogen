@@ -5,6 +5,7 @@
     morphogen maintain                             # from a question to a pull request
     morphogen questions next|show|check|... ROOT   # the questions, one step at a time (morphogen/questions.py)
     morphogen research day ROOT                    # new papers, their claims, and tests of them here (morphogen/hopper.py)
+    morphogen options [PART]                       # what could fill each part, and its ranges; `options find PART` looks for more
     morphogen status
     morphogen structure check|scope|render|kpis FILE [CELL] [--observed FILE]
     morphogen measure TARGET [--ref main]
@@ -230,6 +231,11 @@ def cmd_research(a) -> int:
     return research.main(a.args or ["--help"])
 
 
+def cmd_options(a) -> int:
+    from . import options
+    return options.main(a.args, _root())
+
+
 def cmd_maintain(a) -> int:
     from . import maintain, start
     if need := start.missing(_root()):
@@ -300,6 +306,10 @@ def main(argv: list[str] | None = None) -> int:
     rs = sub.add_parser("research", add_help=False, help="papers: `day ROOT` watches arXiv, reads a few, checks their claims and writes tests; "
                         "and its single steps (morphogen/research.py)")
     rs.set_defaults(fn=cmd_research)
+
+    opt = sub.add_parser("options", add_help=False, help="what could fill each part or role, and its ranges; `find PART` searches public catalogs "
+                         "for more (docs/options.md)")
+    opt.set_defaults(fn=cmd_options)
 
     sa = sub.add_parser("status", help="where the project stands: sources, cells on the trunk, what is missing, the next step")
     sa.set_defaults(fn=cmd_status)
@@ -440,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
 
     argv = sys.argv[1:] if argv is None else argv
     # what comes after `questions` is its own, --help too, which argparse would take for this parser's
-    own = {"questions": cmd_questions, "research": cmd_research}.get(argv[0] if argv else "")
+    own = {"questions": cmd_questions, "research": cmd_research, "options": cmd_options}.get(argv[0] if argv else "")
     a = argparse.Namespace(fn=own, args=argv[1:]) if own else ap.parse_args(argv)
     try:
         return a.fn(a)

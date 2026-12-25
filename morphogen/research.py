@@ -187,8 +187,8 @@ class Http:
     """Polite GETs: a generic User-Agent naming the project, one request at a time, at least INTERVAL seconds apart, and CRAWL for the
     pages of arxiv.org. Once a host of it says no (403, 429), nothing more is asked of that host. A status of 0: no answer."""
 
-    def __init__(self, interval: float = INTERVAL, opener=None, crawl: float = CRAWL):
-        self.interval, self.crawl, self.last, self.no = interval, crawl, 0.0, {}
+    def __init__(self, interval: float = INTERVAL, opener=None, crawl: float = CRAWL, most: int | None = None):
+        self.interval, self.crawl, self.last, self.no, self.most = interval, crawl, 0.0, {}, most
         self.opener = opener or urllib.request.urlopen
 
     def get(self, url: str, timeout: float = 60) -> tuple[int, bytes]:
@@ -201,7 +201,10 @@ class Http:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with self.opener(req, timeout=timeout) as r:
-                return r.status, r.read()
+                if not self.most:
+                    return r.status, r.read()
+                body = r.read(self.most + 1)
+                return (r.status, body) if len(body) <= self.most else (0, b"")     # too much is no answer
         except urllib.error.HTTPError as e:
             if e.code in (403, 429):
                 self.no[host] = e.code
