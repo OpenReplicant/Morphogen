@@ -56,7 +56,7 @@ git commit -m "A question"
 git push origin main
 ```
 
-The first `try` fetches the image that the sample needs, Python and nothing else (17 MB). Then let it work. The author is asked twice, each idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
+The first `try` fetches the image that the sample needs, Python and nothing else (17 MB). Then let it work. The author works on it for some minutes, its idea is measured in five rounds, and what held is measured once more in a fresh run. The trials take a minute or two
 here:
 
 ```sh
@@ -64,7 +64,7 @@ morphogen maintain
 ```
 
 It ends with the address of a pull request: the change, a table of what was tried with its gain, and the runs. If nothing was surely better, the pull request
-only keeps what was found. Merge it, or close it; until you do one of them, `morphogen maintain` waits. After that, ask the next question, or leave
+only keeps what was found. Merge it, or close it; until you do one of them, `morphogen maintain` waits. After a merge, `git pull` first. Then ask the next question, or leave
 `morphogen maintain --every 30` running.
 
 ## On your own program
@@ -79,17 +79,63 @@ Run `morphogen init` in the top folder of its repository, in the same way. What 
 - **The image has to hold what the trial needs**: `python3` for the script that `init` writes, and whatever runs your program. Name yours as
   `sandbox_image` in `morphogen.local.yaml`, pinned (`NAME@sha256:...`); one that you built here is found by its name. The program runs in a copy
   that it may write to, beside `/tmp`. One that has to be built first is built by `BUILD` in the script.
+- **A program in C**, for example: `morphogen init longest.c --run './longest {case}' --cases 'cases/*.txt'`, then `BUILD = "cc -O2 -o longest longest.c"`
+  in the script, `longest` in `.gitignore`, and an image with a compiler. Build one from a `Containerfile` of these two lines, in a folder of its own, with
+  `podman build -t my-trial .`, and say `sandbox_image: my-trial`:
+
+  ```
+  FROM docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+  RUN apk add --no-cache build-base
+  ```
 - **`morphogen init` again**, with nothing after it, says what is still missing. It never overwrites a file.
 - `catalog-info.yaml` was there already? `init` leaves it, and prints what to add.
 
+## Who has the ideas
+
+The judging is the same for everybody: what may change, cases that the author never saw, a second try alone, your yes. How a change comes about is a setting:
+
+| | For | What it does |
+| --- | --- | --- |
+| `author_way: coding-harness` | a strong model in a coding harness: `author: claude`, with `author_model` | it is given the goal, the limits and what was tried before, and finds its own way. It may build, run and measure in the sandbox below, by one MCP tool, `run`. One idea for a question (`ideas`), for at most `author_minutes` (60) and `author_usd` (3, at list price) |
+| `author_way: constrained-harness` | a small model, such as one on your own machine: `author: model`, with `author_url` (a server that speaks OpenAI's chat completions), `author_model`, and `author_key` (the variable that holds its key) | a program asks it one narrow question at a time: which file, which idea, which lines instead of which. The program makes the edit, sees whether the map allows it, runs the `practice`, and keeps what helps. The model runs nothing and has nothing to remember. Two ideas for a question, 30 minutes each |
+| no `author` | another agent, or you | whoever has a change writes it as an offer, `{"part": "suggest", "answers": [{"name": "keep-distances", "says": "...", "p": 0.6, "because": "...", "by": "me", "patch": "..."}]}`, and `morphogen questions propose . QUESTION offer.json` puts it with the question. Commit and push that: `maintain` tries it, and opens the pull request |
+
+**A cheap one first, and a better one when it is stuck.** With `escalate`, a second author is asked only when the first found nothing that helps, or what it offered did not
+hold in the trial:
+
+```yaml
+  author: model
+  author_url: http://127.0.0.1:8080/v1
+  author_model: my-small-model
+  escalate: {author: claude, author_model: opus, author_usd: 3}
+```
+
+1. The small model tries by itself. Four ideas in a row that did not help, or half of its time with nothing found, and it is stuck.
+2. The other one has the ideas, knowing what was tried; the small one writes them, and the program measures them.
+3. Still nothing: the other one gets the whole job. `author_usd` holds for step 2 and for step 3, each.
+4. Still nothing: the question is yours. `maintain` says so, and tries again later, less and less often.
+
+When an offered change did not hold in the trial, the next question about that part starts one step further up. Who gave an answer is in the question (`by`). The second author
+is given the part's files, so with `claude` they leave your machine; without `escalate` a small model of your own keeps them here.
+
+- **Another harness than Claude Code** is a command: `author: my-agent --flags`. The task comes on its standard input and its last line is the JSON that the task
+  asks for. With `author_way: coding-harness`, `MORPHOGEN_MCP` names a file with the MCP configuration of the workbench.
+- **`practice:`** in a part's trial names a command that measures on cases which the author may see. Without one a coding harness makes some of its own, and the constrained harness
+  offers its first idea untried. It keeps any gain, however small, and builds on it. It
+  offers what it has only when all of it together shows across the cases the practice prints: two or more cases better and none worse, or, when some are worse, a gain that nine in ten draws of the cases still show
+  (that needs five cases). A practice that prints one number for everything cannot be checked so, and any gain larger than its two runs differ is offered. Never name the
+  trial's cases there: they are what tells a real gain from a change that was made to fit.
+- **The author's harness runs as you**, and only what it runs with the workbench's tool is in a container. With trials elsewhere (`trials:`), name a `sandbox` too for
+  `author_way: coding-harness`.
+
 ## The sandbox
 
-The author can only edit the files that the map names, but what it writes there is run. `sandbox:` in `morphogen.local.yaml` says where:
+The author can only change the files that the map names, but what it writes there is run. `sandbox:` in `morphogen.local.yaml` says where:
 
 | `sandbox:` | A change that nobody has seen yet can reach |
 | --- | --- |
 | `podman` or `docker` | the committed files, read-only and without `.git`; its own patch; an empty `/tmp`. Not your home, your variables, your settings, other questions or earlier runs, and no network |
-| `none` | everything that you can. `maintain` says so at its start and with each step |
+| `none` | everything that you can. `maintain` says so at its start and with each step. Take out `author_way` then: a coding harness needs a sandbox |
 | left out | nothing: `maintain` does not begin, and says what to choose |
 
 `sandbox_network` (`none`), `sandbox_memory` (`2g`, with what is written to `/tmp`) and `sandbox_processes` (`256`) are for trials that need more; the time

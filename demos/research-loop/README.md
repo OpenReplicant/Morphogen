@@ -138,7 +138,7 @@ All paths are under `demos/research-loop/`. Everything is a static file; no serv
 For the claim site (`site/config.toml`): `sources.claims` stays `demos/research-loop/claims` (the agent writes
 there, in `claims/arxiv-ID/`), and `sources.catalog` needs `demos/research-loop/catalog/found.yaml` added beside
 `map.yaml` and `options.yaml`, since the options the agent finds are written there.
-Steering links are described in `docs/research-loop.md`, "Phase 1: running it".
+Steering links are described in `docs/research-loop.md`, "One step at a time".
 
 ### Run it
 

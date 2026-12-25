@@ -5,7 +5,7 @@
 import path from "node:path";
 import { themeFiles } from "../lib/config.mjs";
 import { safeUrl, up } from "../lib/text.mjs";
-const { site, title, description = "", depth = 0, current = "" } = Astro.props;
+const { site, title, description = "", depth = 0, current = "", hopper = false } = Astro.props;
 const u = up(depth);
 const listed = site.pages.filter((p) => p.kind !== "page");
 const fixed = site.nav.filter((n) => n.id !== "notes" || listed.length).map((n) => [n.asIs ? n.href : `${u}${n.href}`, n.text, n.offsite, n.asIs ? null : n.href]);
@@ -32,11 +32,13 @@ const iconType = { ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image
 <link rel="icon" href={`${u}${icon}`} type={iconType}>
 <link rel="stylesheet" href={`${u}assets/style.css`}>
 {theme.includes("theme.css") && <link rel="stylesheet" href={`${u}assets/user/theme.css`}>}
+{hopper && <link rel="stylesheet" href={`${u}assets/hopper.css`}>}
+{site.hopper && <link rel="alternate" type="application/atom+xml" title="Research hopper: tests and results" href={`${u}hopper/feed.xml`}>}
 <script is:inline src={`${u}assets/theme.js`}></script>
 <script is:inline defer src={`${u}assets/site.js`}></script>
 <script is:inline defer src={`${u}assets/vendor/alpine-csp.min.js`}></script>
 </head>
-<body data-root={u || "./"}>
+<body data-root={u || "./"} class={hopper ? "hopper" : undefined}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="top-in">

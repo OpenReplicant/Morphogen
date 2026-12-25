@@ -92,6 +92,24 @@ next turn tries again. [system/README.md](../system/README.md) says how a KPI ca
 **Not built:** a published image, signing in to a forge other than github.com, and following a system whose
 checkout nobody updates (`maintain` fetches its own clone, but what Morphogen runs is what `/config` says).
 
-**A page of the questions.** To see where they stand without reading the log, add `page: [port: 4322, dir: "/state/maintain"]` to the
-configuration ([system/README.md](../system/README.md)). On the host that is `http://127.0.0.1:4322`, with your `maintain` folder as `dir:`. In the container
-it also needs `bind: {0, 0, 0, 0}`, a `password:` and `-p 127.0.0.1:4322:4322`.
+## The lab
+
+The lab is web pages that show the system's map, what runs (only of the process that serves them), its settings, what is in trial and what came of it. They only show. It reads two files in
+`maintain`'s folder (`.morphogen/maintain` in the checkout, unless `dir` says otherwise), so it runs by itself, from the system layer's image. In the
+system's checkout, with a `lab.exs` of these two lines:
+
+```elixir
+import Config
+config :morphogen, page: [port: 4322, bind: {0, 0, 0, 0}, dir: "/state", password: fn -> System.fetch_env!("PAGE_PASSWORD") end]
+```
+
+```sh
+podman build -t morphogen-lab --target system https://github.com/OpenReplicant/Morphogen.git
+export PAGE_PASSWORD='at least twelve characters'     # choose your own
+podman run -d --name morphogen-lab --userns keep-id:uid=1000,gid=1000 --read-only --tmpfs /tmp --cap-drop all --security-opt no-new-privileges \
+  -e PAGE_PASSWORD -e MORPHOGEN_CONFIG=/lab.exs -p 127.0.0.1:4322:4322 -v ./lab.exs:/lab.exs:ro,Z -v ./.morphogen/maintain:/state:ro,Z morphogen-lab
+```
+
+Then open http://127.0.0.1:4322 and give any name with that password. Before the first `morphogen maintain` there is no folder to mount:
+`mkdir -p .morphogen/maintain` makes it, and the pages say what is not there yet. To run the lab in the same container as `maintain`, add the `page:` line to `config/system.exs` above, with
+`dir: "/state/maintain"`, and `-p 127.0.0.1:4322:4322` to its `podman run`. The settings are in [system/README.md](../system/README.md#the-lab).

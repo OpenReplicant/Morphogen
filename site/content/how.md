@@ -6,7 +6,10 @@ nav: 90
 blocks: [statuses, steering, files]
 ---
 
-## A research loop with a judge at the end
+## A research loop that ends in a trial
+
+Morphogen starts from what is broken or unclear in a system: that becomes a question, each answer that could be right gets a chance, and a trial
+decides. Reading papers is one place the answers come from, and it is what this site shows.
 
 1. **Watch.** New papers are read for the roles in the system's map and the open questions in its docs. Nothing else.
 2. **Read.** Each paper is read far enough to find what it measured, on what, and how. How much was read is recorded
@@ -16,9 +19,8 @@ blocks: [statuses, steering, files]
    measured it), and a verbatim quote that a verifier matches against the source.
 4. **Predict.** The claim's conditions are compared with this system's own. The agent writes the probability that
    the finding holds here, and why, before anything is tried.
-5. **Test behind the judge.** The cheapest informative trial goes first. An implementer turns the method into a
-   change, and Morphogen's judge decides on cases the implementer never saw. A paper's number never decides
-   anything.
+5. **Test.** The cheapest informative trial goes first, with its rule fixed before it runs. A paper's number never
+   decides anything, and a person merges what held.
 6. **Score the prediction.** The outcome is recorded against the claim: replicated, did not transfer, or not
    testable here. Predictions written before the outcome are scored, which calibrates the next ones.
 

@@ -560,6 +560,13 @@ class Scores(Base):
         self.assertEqual(s["bands"]["0.8-1.0"]["settled"], 2)
         self.assertEqual(s["by"]["y"]["brier"], 0.64)
 
+    def test_each_chance_is_in_one_band(self):
+        for i, p in enumerate((0.2, 0.4, 0.6, 0.8, 1.0)):
+            self.put(f"q{i}", p=p)
+            self.settle(f"q{i}")
+        bands = qs.scores(self.q)["bands"]
+        self.assertEqual({b: v["settled"] for b, v in bands.items()}, {"0.2-0.4": 1, "0.4-0.6": 1, "0.6-0.8": 1, "0.8-1.0": 2})
+
 
 class Command(Base):
     def test_from_a_breach_to_an_answer(self):

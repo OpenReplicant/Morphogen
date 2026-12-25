@@ -15,8 +15,15 @@ defmodule Morphogen.Cell.Session do
   was stopped does. A KPI on the time to an answer selects `answered` `true`, or messages stopped early would make it
   look quick. The time a message waited for its turn is not in it, nor is one still being worked on; and with levels
   before System 2 (`Cascode.Session`'s two lanes) an event decided meanwhile makes the time wrong.
+
+  What somebody says of an answer is an event too: `cell.outcome`, with the `"decision"` and its `"result"`, `"good"` or `"bad"`. A KPI on
+  wrong answers counts those that are `"bad"`. When the cell first starts, those of the last 31 days are told again from its
+  ledger, dated as they were, so that a window of a week goes through a restart; of an answer that was judged twice then, the last word.
   """
   alias Morphogen.{Cell, LiveMap, Observe, Placement}
+
+  # in ms: as long as the longest window that is likely to count them
+  @told_again 31 * 24 * 3_600_000
 
   def start(name, spec, opts), do: Placement.start(name, __MODULE__, {name, spec, opts})
 
@@ -32,6 +39,7 @@ defmodule Morphogen.Cell.Session do
         loop = if is_function(loop, 0), do: loop.(), else: loop
         LiveMap.describe("cell", name, spec, %{"module" => inspect(__MODULE__), "ledger" => loop[:ledger_path]})
         Observe.emit(%{"kind" => "cell.started", "cell" => Cell.Server.label(name), "module" => inspect(__MODULE__)})
+        before(name, loop[:ledger_path])
         Keyword.update(loop, :hooks, report(name), &(report(name) ++ &1))
       end
 
@@ -41,8 +49,41 @@ defmodule Morphogen.Cell.Session do
 
   defp report(name) do
     pid = spawn_link(fn -> report(Cell.Server.label(name), nil) end)
-    for event <- ~w(UserPromptSubmit PostDecision), do: {event, pid}
+    for event <- ~w(UserPromptSubmit PostDecision PostOutcome), do: {event, pid}
   end
+
+  # what was said of earlier answers. Once for as long as this program runs: whoever counts is still there when the cell alone starts again
+  defp before(name, path) do
+    if is_binary(path) and :persistent_term.get({__MODULE__, name}, nil) == nil do
+      :persistent_term.put({__MODULE__, name}, true)
+      since = System.os_time(:millisecond) - @told_again
+
+      with true <- File.exists?(path) do
+        path
+        |> File.stream!()
+        |> Stream.filter(&String.contains?(&1, ~s("outcome")))
+        |> Enum.reduce(%{}, &said(&1, &2, since))
+        |> Enum.sort_by(fn {_, {at, _}} -> at end)
+        |> Enum.each(fn {seq, {at, result}} -> judged(Cell.Server.label(name), seq, result, %{"at_ms" => at}) end)
+      end
+    end
+  end
+
+  defp said(line, found, since) do
+    with {:ok, %{"at" => at, "entry" => %{"kind" => "outcome", "decision" => seq, "outcome" => %{"result" => result}}}}
+         when result in ["good", "bad"] <- JSON.decode(line),
+         {:ok, at, _} <- DateTime.from_iso8601(at),
+         at = DateTime.to_unix(at, :millisecond),
+         true <- at > since do
+      Map.put(found, seq, {at, result})
+    else
+      _ -> found
+    end
+  end
+
+  defp judged(label, seq, result, more \\ %{}),
+    do:
+      Observe.emit(Map.merge(more, %{"kind" => "cell.outcome", "cell" => label, "decision" => seq, "result" => result}))
 
   defp report(label, since) do
     now = fn -> System.monotonic_time(:microsecond) end
@@ -58,6 +99,14 @@ defmodule Morphogen.Cell.Session do
         end
 
         report(label, nil)
+
+      {:cascode, %{"event" => "PostOutcome", "decision" => seq, "outcome" => %{"result" => result}}}
+      when result in ["good", "bad"] ->
+        judged(label, seq, result)
+        report(label, since)
+
+      {:cascode, %{"event" => "PostOutcome"}} ->
+        report(label, since)
     end
   end
 end

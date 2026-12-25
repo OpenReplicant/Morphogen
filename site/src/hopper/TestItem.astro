@@ -1,0 +1,18 @@
+---
+import State from "./State.astro";
+import { resultText } from "../lib/hopper.mjs";
+import { slugify } from "../lib/text.mjs";
+const { h, t, claimsPage, id, heading = "h2" } = Astro.props;
+const H = heading;
+---
+<li id={id} data-topics={h.topicKeys(h.topicsOfTest(t))} data-state={slugify(t.state)}>
+  <article class="card">
+    <div class="card-top"><State state={t.state} />{t.written && <span class="meta">written <time datetime={t.written}>{t.written}</time></span>}{t.ended && <span class="meta">ended <time datetime={t.ended}>{t.ended}</time></span>}</div>
+    <H class="h-title">{t.question || t.change}</H>
+    {t.question && t.change && <p><b>Tried:</b> {t.change}</p>}
+    <p class="meta">{t.part && <>Part: {t.part}. </>}Chance of holding, written beforehand: {t.chance === null ? "not estimated" : `${Math.round(t.chance * 100)}%`}.</p>
+    {t.result && <p><b>Result:</b> {resultText(t.result)}.</p>}
+    {t.claims.length > 0 && <p class="meta">From the claim: {t.claims.map((n) => <a class="h-ref" href={`${claimsPage}#${h.claimId.get(n)}`}>{h.claim.get(n).statement}</a>)}</p>}
+    {t.url && <p class="meta"><a href={t.url} rel="noopener noreferrer">The change on GitHub<span class="sr"> for this test: {t.question || t.change}</span></a></p>}
+  </article>
+</li>

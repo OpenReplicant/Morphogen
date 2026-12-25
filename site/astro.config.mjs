@@ -59,6 +59,20 @@ function alpineCsp() {
   };
 }
 
+// The research hopper's pages (src/hopper/), built only when the config has a [hopper] table.
+function hopper() {
+  const routes = { "/hopper": "index.astro", "/hopper/claims": "claims.astro", "/hopper/tests": "tests.astro",
+    "/hopper/papers": "papers.astro", "/hopper/feed.xml": "feed.xml.js", "/hopper/hopper.json": "hopper.json.js" };
+  return {
+    name: "hopper",
+    hooks: {
+      "astro:config:setup": ({ injectRoute }) => {
+        if (CFG.hopper) for (const [pattern, file] of Object.entries(routes)) injectRoute({ pattern, entrypoint: `./src/hopper/${file}` });
+      },
+    },
+  };
+}
+
 export default defineConfig({
   output: "static",
   outDir: process.env.MORPHOGEN_SITE_OUT ? path.resolve(process.env.MORPHOGEN_SITE_OUT) : "./_build",
@@ -66,5 +80,5 @@ export default defineConfig({
   build: { format: "file" },
   compressHTML: true,
   devToolbar: { enabled: false },
-  integrations: [alpineCsp(), userTheme()],
+  integrations: [alpineCsp(), userTheme(), hopper()],
 });

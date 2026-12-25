@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/OpenReplicant/Morphogen/schemas/evidence-claim.v1.json",
   "title": "EvidenceClaim (v1, draft)",
-  "description": "One claim about an option for a role, extracted from one source, with the conditions it was measured under, and its status for each system that has assessed it (docs/research-loop.md, 'Where evidence claims live'). A claim is a file of its own, shaped like a Backstage entity of a custom kind (apiVersion morphogen.dev/v1alpha1, kind EvidenceClaim) so the kernel can ingest it beside the catalog; the judge never reads it, and it is never a Location target of the judge's catalog. The option it is about is a Component with spec.lifecycle: candidate, which lists its claim files in spec.morphogen.evaluation.evidence. A trial's own result is a claim too, with source.kind trial and reporting ours; a paper's claim links to it from an assessment's outcome.observed. One claim holds one primary measure; further measures from the same sentence or table row go in claim.also.",
+  "description": "One claim about an option for a role, extracted from one source, with the conditions it was measured under, and its status for each system that has assessed it (docs/research-loop.md, 'Where evidence claims live'). A claim is a file of its own, shaped like a Backstage entity of a custom kind (apiVersion morphogen.dev/v1alpha1, kind EvidenceClaim) so the kernel can ingest it beside the catalog; the judge never reads it, and it is never a Location target of the judge's catalog. The option it is about is a Component with spec.lifecycle: candidate, which lists its claim files in spec.morphogen.evaluation.evidence. A trial's own result is a claim too, with source.kind trial and reporting ours; a paper's claim links to it from an assessment's outcome.observed, or, where the numbers are in a question's file, outcome.result holds them. One claim holds one primary measure; further measures from the same sentence or table row go in claim.also.",
   "type": "object",
   "required": [
     "apiVersion",
@@ -672,13 +672,27 @@
       "type": "object",
       "required": [
         "trial",
-        "observed",
         "summary",
         "comparison",
         "verdict"
       ],
+      "anyOf": [{"required": ["observed"]}, {"required": ["result"]}],
       "additionalProperties": false,
       "properties": {
+        "result": {
+          "type": "object",
+          "description": "The trial's own numbers, where they are in a question's file (trial.path) and not in claims of their own.",
+          "required": ["measure", "better"],
+          "additionalProperties": false,
+          "properties": {
+            "gain": {"type": "number"},
+            "from": {"type": "number"},
+            "to": {"type": "number"},
+            "pairs": {"type": "integer"},
+            "measure": {"type": "string"},
+            "better": {"enum": ["lower", "higher"]}
+          }
+        },
         "trial": {
           "type": "object",
           "required": [

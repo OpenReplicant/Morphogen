@@ -1,0 +1,29 @@
+---
+import Frame from "./Frame.astro";
+import Filters from "./Filters.astro";
+import State from "./State.astro";
+import { getHopper } from "./data.mjs";
+import { CLAIM_STATES, REPORTING } from "../lib/hopper.mjs";
+import { slugify } from "../lib/text.mjs";
+const h = await getHopper();
+const root = process.env.MORPHOGEN_SITE_BASE ? h.site.base : "../";
+---
+<Frame h={h} title="Hopper claims" page="hopper/claims.html" depth={1}>
+<section class="hero small-hero"><h1>Claims taken from papers</h1><p class="lede">Each is a gain a paper reports, in a model's words, with the chance that it carries over to this system.</p></section>
+<div x-data="hopper">
+  <Filters topics={h.data.topics} states={CLAIM_STATES} label="claims" />
+  {h.data.claims.length === 0 && <p class="empty">No claim yet.</p>}
+  <ul class="feed">{h.data.claims.map((c) => { const p = h.paper.get(c.paper); return <li id={h.claimId.get(c.name)} data-topics={h.topicKeys(p.topics)} data-state={slugify(c.state)}>
+    <article class="card">
+      <div class="card-top"><State state={c.state} /><span class="meta">Chance it carries over: {c.chance === null ? "not estimated" : `${Math.round(c.chance * 100)}%`}</span></div>
+      <h2 class="h-title">{c.statement}</h2>
+      {c.reason && <p><b>Why that chance:</b> {c.reason}</p>}
+      {c.quote ? <blockquote class="h-quote" cite={p.url || undefined}><p>“{c.quote}”</p></blockquote> : <p class="meta">No checked quote.</p>}
+      <p class="meta">Paper: {p.url ? <a href={p.url} rel="noopener noreferrer">{p.title}</a> : p.title} ({p.id}){c.reporting && <>, {REPORTING[c.reporting]}</>}.</p>
+      {(c.about || c.role) && <p class="meta">{c.about && <>Method: {c.about}. </>}{c.role && <>Part of the system it bears on: {c.role}.</>}</p>}
+      {c.tests.length > 0 && <p class="meta">Tests: {c.tests.map((n) => <a class="h-ref" href={`${root}hopper/tests.html#${h.testId.get(n)}`}>{h.test.get(n).question || h.test.get(n).change} ({h.test.get(n).state})</a>)}</p>}
+    </article>
+  </li>; })}</ul>
+  <p class="empty" hidden x-bind:hidden="!none">No claim matches these filters.</p>
+</div>
+</Frame>

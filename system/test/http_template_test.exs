@@ -1,7 +1,7 @@
 defmodule Morphogen.HTTPTemplateTest do
   use ExUnit.Case, async: false
   import Morphogen.TestHelpers
-  alias Morphogen.Proxy.Templates.{Cognee, Collector, HTTP, ModelProvider}
+  alias Morphogen.Proxy.Templates.{Collector, HTTP, ModelProvider}
 
   # a one-route HTTP server on 127.0.0.1: answers 200 on `ok_path`, 503 elsewhere; offline
   defp serve(ok_path) do
@@ -33,7 +33,7 @@ defmodule Morphogen.HTTPTemplateTest do
   end
 
   test "each component is probed at its own health path, unless the endpoint names another" do
-    for {template, path} <- [{ModelProvider, "/health"}, {Cognee, "/health"}, {Collector, "/"}] do
+    for {template, path} <- [{ModelProvider, "/health"}, {Collector, "/"}] do
       {:ok, conn} = template.connect(%{url: serve(path)})
       assert :ok = template.probe(conn)
       assert_received {:path, ^path}

@@ -4,6 +4,7 @@ comments that say what it is for, and says what is still missing. It never overw
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import shutil
@@ -143,16 +144,23 @@ main(sys.argv[1])
 
 SETTINGS = """\
 maintain:
-  # Who has the ideas: `claude` is Claude Code (2.1.248 or later) with file tools only, on your subscription; it is sent the files of this
-  # repository. Or a command of yours. Left out: nobody is asked.
+  # Who has the ideas: `claude` is Claude Code (2.1.248 or later), on your subscription; it is sent the files of this repository. Or a command of
+  # yours. Left out: nobody is asked.
   author: claude
-  ideas: 2             # changes to try for a question
+  # How it works. `coding-harness`: it finds its own way, and may build, run and measure in the sandbox below. `constrained-harness`: for a small
+  # model (`author: model`, with `author_url`), which is asked one narrow question at a time: docs/start.md.
+  author_way: coding-harness
+  author_model: sonnet
+  # author_usd: 3      # what one idea may cost at list price, as Claude Code counts it (harness only)
+  # ideas: 1           # changes to try for a question
+  # Who is asked when the author is stuck: the settings of a second author, such as {{author: claude, author_model: opus}}. docs/start.md
+  # escalate:
   author_every_h: 24   # for a goal that is missed it is not asked again sooner (0: at each step); a question of yours does not wait
   # Folders and files of this repository that the author is not given: here the cases, so that no change is made to fit them. Add whatever else would
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
   hide: {hide}
   # Where a trial runs. It runs each change before you have seen it. In a container of `podman` or `docker` that reaches the committed files and
-  # nothing else of yours, and no network. `none` runs it on this machine with all your rights.
+  # nothing else of yours, and no network. `none` runs it on this machine with all your rights; take out `author_way` then.
   sandbox: {engine}
   # What the trial needs has to be in the image: python3 for its script, and what runs your program. It is fetched when it is not there.
   sandbox_image: {image}
@@ -276,15 +284,20 @@ def _next(root: Path, part: str) -> list[str]:
     author = shlex.split(c.get("author") or "")
     if not author:
         need.append(f"who has the ideas: `author` under `maintain:` in {LOCAL}")
-    elif not shutil.which(author[0]):
+    for a in (c, c.get("escalate") or {}):
+        if a.get("author") == "model" and a.get("author_key") and not os.environ.get(a["author_key"]):
+            need.append(f"the model's key, in the variable {a['author_key']}, where `morphogen maintain` runs")
+    if author and author != ["model"] and not shutil.which(author[0]):
         need.append(f"the author: there is no program {author[0]} here ({LOCAL}, `author`)")
     if not c.get("trials"):
         if not (engine := c.get("sandbox")):
             need.append(f"where a trial runs: `sandbox` under `maintain:` in {LOCAL}: podman or docker, with a sandbox_image, or none, with all your rights")
+        elif engine == "none" and c.get("author_way") == "coding-harness":
+            need.append(f"with `sandbox: none`, take out `author_way` in {LOCAL}: a coding harness runs what it tries, which needs a sandbox")
         elif why := sandbox.misplaced(engine):
             need.append(why)
         elif engine in sandbox.ENGINES and not sandbox.available(engine):
-            need.append(f"{engine}, which runs the trials apart from your machine: {ENGINE_DOCS[engine]}. Or say `sandbox: none` in {LOCAL}: a change that "
+            need.append(f"{engine}, which runs the trials apart from your machine: {ENGINE_DOCS[engine]}. Or say `sandbox: none` in {LOCAL}, and take out `author_way`: a change that "
                         "you have not seen then runs with all your rights")
     project = Project.load(root)
     if not project or not project.changes.get(project.resolve(part)):

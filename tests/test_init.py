@@ -23,3 +23,12 @@ class Pilot(Base):
         self.assertIn("it works: 6 cases, 0.", self.sh("git add -A && git commit -qm x && morphogen questions try . suggest", d))
         f.write_text(text.replace('BUILD = ""', 'BUILD = "echo no such compiler; exit 3"'))
         self.assertIn("no such compiler", self.sh("morphogen questions try . suggest", d, 2))
+
+    def test_no_sandbox_beside_a_coding_harness_is_said(self):
+        d = self.project()
+        self.sh("morphogen init suggest.py --run 'python3 suggest.py {case}' --cases 'cases/*.txt'", d)
+        f = d / "morphogen.local.yaml"
+        c = yaml.safe_load(f.read_text())
+        c["maintain"] |= {"sandbox": "none", "author_way": "coding-harness"}
+        f.write_text(yaml.safe_dump(c))
+        self.assertIn("take out `author_way`", self.sh("morphogen init", d))

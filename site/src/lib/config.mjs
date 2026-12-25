@@ -25,6 +25,7 @@ export const NAV_PAGES = {
   map: ["map.html", "Map"],
   notes: ["notes.html", "Notes"],
   search: ["search.html", "Search"],
+  hopper: ["hopper.html", "Hopper"],
 };
 const DEFAULT_NAV = ["claims", "queue", "predictions", "roles", "map", "notes"];
 const ACTIONS = ["prioritise", "reject", "dispute", "question", "propose-role", "propose-option"];
@@ -72,6 +73,20 @@ function gitRoot(dir) {
 
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
 
+/** The `[hopper]` table (site/README.md, "The hopper"), or null. MORPHOGEN_SITE_HOPPER replaces its source and
+ *  MORPHOGEN_SITE_URL the site's address, which the feed needs. */
+function hopperConfig(t, dir, repo) {
+  if (!t) return null;
+  const isUrl = (v) => /^[a-z][a-z0-9+.-]*:\/\//i.test(v);
+  const copy = path.resolve(dir, String(t.copy || "hopper.json"));
+  const env = process.env.MORPHOGEN_SITE_HOPPER;
+  const source = env ? (isUrl(env) ? env : path.resolve(env)) : t.source ? (isUrl(t.source) ? t.source : path.resolve(dir, String(t.source))) : copy;
+  const [owner, name] = repo.split("/");
+  const url = safeUrl(process.env.MORPHOGEN_SITE_URL || t.site_url || `https://${owner.toLowerCase()}.github.io/${name}/`);
+  if (!url) throw new Error("site: [hopper] site_url must be an http(s) URL");
+  return { source, copy, url: url.replace(/\/*$/, "/") };
+}
+
 /** Read and check the config file; every path comes back absolute. */
 export function loadConfig(file = process.env.MORPHOGEN_SITE_CONFIG || path.join(SITE_DIR, "config.toml")) {
   const config = path.resolve(file);
@@ -101,8 +116,11 @@ export function loadConfig(file = process.env.MORPHOGEN_SITE_CONFIG || path.join
     if (f && !fs.existsSync(f)) throw new Error(`site: [theme] ${k} = ${theme[k]}: no such file`);
   }
   if (files.logo && !/\.(svg|png|webp|jpe?g)$/i.test(files.logo)) throw new Error("site: [theme] logo must be .svg, .png, .webp or .jpg");
+  const hopper = hopperConfig(raw.hopper, dir, s.repo);
+  if (!hopper && nav.some((n) => n.id === "hopper")) throw new Error("site: [nav] pages names hopper, but there is no [hopper] table");
   return {
     config,
+    hopper,
     // claim files are linked on GitHub by their path from the repository root
     root: at(s.repo_dir) || gitRoot(dir) || dir,
     title: s.title || "Research",

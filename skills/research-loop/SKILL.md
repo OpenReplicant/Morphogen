@@ -29,6 +29,9 @@ uv run python -I -m morphogen.questions COMMAND ROOT ...
 - **Private content stays out of a question**: name the file and the moment, do not copy a message.
 - Evidence, not a verdict: a change still goes through a pull request and, where a cell has one, the judge.
 
+A day of watching, reading and writing tests from papers without a person is one command, `morphogen research day ROOT` (docs/research-loop.md,
+"A day's run"); what follows is for a session that works on the questions.
+
 ## 1. Collect the questions
 
 ```sh

@@ -150,12 +150,13 @@ def _ref(part: str) -> str:
 
 
 def _trial(q: Questions, f: Path, part: str) -> dict:
-    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal."""
+    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal. Its `practice`, a command for the author, is no part
+    of a question."""
     t = yaml.load(f.read_text(), Loader)
     if not isinstance(t, dict) or not isinstance(t.get("run"), str):
         raise QuestionError(f"{f}: it names no command (`run`)")
     goal = goals(q.root).get(part, {})
-    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **t}
+    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **{k: v for k, v in t.items() if k != "practice"}}
 
 
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
@@ -315,7 +316,8 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     measured nor when it holds."""
     doc = q.read(name)
     s = doc["spec"]
-    if s.get("registered") or s.get("answers") or s.get("trial"):
+    said = {a["name"]: a for a in s.get("answers") or []}      # from a paper: said, with its chance, before anybody has made the change
+    if s.get("registered") or s.get("trial") or any("claim" not in a or "change" in a for a in said.values()):
         raise QuestionError(f"{name}: it has its answers")
     try:
         project, part = _part(q, str(offer.get("part")))
@@ -332,6 +334,9 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
     answers = [dict(a) for a in offer.get("answers") or []]
     if not answers or len({a.get("name") for a in answers}) != len(answers):
         raise QuestionError("no answers, or two of one name")
+    if said and {a.get("name") for a in answers} != set(said):
+        raise QuestionError(f"{name}: it has its answers, and what is offered has to make the change of each: {', '.join(said)}")
+    answers = [{**a, **said.get(a.get("name"), {})} for a in answers]
     patches = {}
     for a in answers:
         if not NAME.fullmatch(str(a.get("name"))) or a["name"] in ("now", "again"):
@@ -747,6 +752,9 @@ def answer(q: Questions, name: str, result: Path | None = None, at: str | None =
     doc = q.read(name)
     doc["spec"]["result"] = out
     q.write(doc)
+    if any("claim" in a for a in s.get("answers") or []):
+        from .hopper import record
+        record(q, name)
     return out
 
 
@@ -768,10 +776,11 @@ def scores(q: Questions, specs: list[dict] | None = None) -> dict:
                 "said": round(statistics.fmean(p for p, _, _ in rows), 3),
                 "brier": round(statistics.fmean((p - h) ** 2 for p, h, _ in rows), 3)}
     bands = {}
-    for lo in (0, 0.2, 0.4, 0.6, 0.8):
-        rows = [r for r in seen if lo <= r[0] < lo + 0.2 or (lo == 0.8 and r[0] == 1)]
+    for i in range(5):
+        # 0.4 + 0.2 is a little more than 0.6, so each chance is put in one band by its fifth; 1 is in the last
+        rows = [r for r in seen if min(int(r[0] * 5 + 1e-9), 4) == i]
         if rows:
-            bands[f"{lo:.1f}-{lo + 0.2:.1f}"] = of(rows)
+            bands[f"{i / 5:.1f}-{(i + 1) / 5:.1f}"] = of(rows)
     return {**of(seen), "bands": bands, "by": {b: of([r for r in seen if r[2] == b]) for b in sorted({r[2] for r in seen})}}
 
 

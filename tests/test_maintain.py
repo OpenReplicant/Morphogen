@@ -421,6 +421,162 @@ class Maintaining(Base):
         self.assertTrue(all("--network none" in c for c in calls if c.startswith("run ")))
         self.assertEqual(list((self.t / "tmp").iterdir()), [])
 
+    BOX = {"sandbox": "podman", "sandbox_image": "x"}
+
+    def test_an_author_that_finds_its_own_way(self):
+        self.script("bin/podman", ENGINE)
+        self.put({"questions/trials/reader.yaml": yaml.safe_dump({"measure": "s", "better": "lower", "run": "sh t.sh", "rounds": 1, "cost_hours": 1,
+                                                                  "practice": "sh practice.sh"})})
+        self.commit()
+        self.author("cat \"$MORPHOGEN_MCP\" > $SEEN/mcp; b=$(sed 's/.*\"\\([^\"]*bench.json\\)\".*/\\1/' \"$MORPHOGEN_MCP\"); cat \"$b\" > $SEEN/bench\n"
+                    "echo x > built; echo short > words.md")
+        self.assertEqual(self.maintain(**self.BOX).bench, None)         # a command that says nothing is asked as before
+        self.maintain(**self.BOX, author_way="coding-harness", trials=str(self.t / "away"))     # trials elsewhere, and the author's own runs here
+        self.step(**self.BOX, author_way="coding-harness")
+        told = (self.seen / "task").read_text()
+        self.assertIn("how you go about it is up to you", told)
+        self.assertNotIn("You can run nothing", told)
+        task = json.loads(told[told.index("The task:") + 9:])
+        self.assertEqual((task["practice"], task["you_have"]), ({"reader": "sh practice.sh"}, {"minutes": 60}))
+        self.assertEqual(len(self.lines("asked")), 1)
+        b = json.loads((self.seen / "bench").read_text())
+        self.assertEqual((b["engine"], b["image"], b["network"]), ("podman", "id", "none"))
+        [patch] = [p for p in self.changed() if p.endswith(".patch")]
+        self.assertNotIn("built", self.there(patch))
+        self.assertIn("+short", self.there(patch))
+        self.assertIn("(1 line more, 1 less, in 1 file)", self.prs()[0]["body"])
+        self.assertNotIn("practice", self.there(f"questions/{NAME}.yaml"))
+
+    def test_claude_is_given_the_workbench_or_file_tools(self):
+        self.script("bin/podman", ENGINE)
+        self.script("bin/claude", f"#!/bin/sh\necho \"$@\" > {self.seen}/args\ncat > /dev/null\necho short > words.md\necho '{says()}'\n")
+        for i, (more, free) in enumerate((({}, True), ({"author_way": "constrained-harness"}, False), ({"author_model": "opus", "author_usd": 7}, True))):
+            m = self.maintain(**self.BOX, **more, author="claude", dir=str(self.t / f"o{i}"))
+            m.dir.mkdir()
+            m._sync()
+            m._idea({"question": "a", "asked": {}}, {"reader": ["words.md"]}, [])
+            args = (self.seen / "args").read_text()
+            self.assertIn("--restricted", args)
+            self.assertNotIn("Bash", args)
+            self.assertEqual(("mcp__bench__run" in args, f"--max-budget-usd {more.get('author_usd', 3)}" in args), (free, free))
+            self.assertIn(f"--model {more.get('author_model', 'sonnet')} ", args)
+
+    MODEL = {"author": "model", "author_model": "small", "author_url": "http://127.0.0.1:9/v1", "author_key": "K", "author_request": {"a": 1}}
+
+    def test_a_small_model_works_in_morphogens_own_harness(self):
+        self.script("bin/podman", ENGINE)
+        real, seen = maintain._run, {}
+
+        def run(cmd, cwd, timeout=600, what="", **kw):
+            if what != "the author":
+                return real(cmd, cwd, timeout, what, **kw)
+            seen.update(cmd=cmd, env=kw["env"], task=json.loads(kw["input"].split("The task:\n")[1]), minutes=timeout / 60)
+            (Path(cwd) / "words.md").write_text("short\n")
+            Path(kw["env"]["MORPHOGEN_ASKED"]).write_text('{"kind": "asked"}\n')
+            return says()
+        with mock.patch.object(maintain, "_run", run), mock.patch.dict(os.environ, {"K": "secret", "OTHER": "x"}):
+            self.assertIn("a change held", self.step(**self.BOX, **self.MODEL, ideas=1))
+        self.assertEqual(seen["cmd"][1:], ["-m", "morphogen.constrained"])
+        self.assertEqual(json.loads(seen["env"]["MORPHOGEN_MODEL"]), {"url": "http://127.0.0.1:9/v1", "model": "small", "key": "K", "request": {"a": 1}})
+        self.assertEqual((seen["env"]["K"], "OTHER" in seen["env"], "MORPHOGEN_BENCH" in seen["env"], seen["minutes"]), ("secret", False, True, 30))
+        self.assertEqual(seen["task"]["measured"], {"reader": {"measure": "s", "better": "lower"}})
+        s = yaml.safe_load(self.there(f"questions/{NAME}.yaml"))["spec"]
+        self.assertEqual(s["answers"][0]["by"], "small")
+        asked = [json.loads(x) for x in (self.t / f"own/asked/{NAME}.jsonl").read_text().splitlines()]
+        self.assertEqual([(x["trial"], x["result"]) for x in asked[1:]], [(NAME, "holds"), (f"{NAME}-again", "holds")])
+        self.assertNotIn("secret", json.dumps(self.prs()) + (self.t / "own/state.json").read_text())
+
+    UP = {"author": "claude", "author_model": "opus", "author_usd": 2}
+
+    def ladder(self, *what, settings=None, **more):
+        """Steps with stand-ins for the authors: what each call does, in turn. Gives what was called."""
+        self.script("bin/podman", ENGINE)
+        real, calls, what = maintain._run, [], list(what)
+
+        def run(cmd, cwd, timeout=600, what_="", **kw):
+            what_ = kw.pop("what", what_)
+            if what_ != "the author":
+                return real(cmd, cwd, timeout, what_, **kw)
+            env, does = kw["env"], what.pop(0)
+            calls.append("whole" if cmd[0] == "claude" else "advised" if env.get("MORPHOGEN_ADVISED") else "alone")
+            self.adviser = env.get("MORPHOGEN_ADVISER")
+            if isinstance(does, int):
+                e = maintain.MaintainError(f"the author: exit {does}: no idea helped")
+                e.code = does
+                raise e
+            if does:
+                (Path(cwd) / "words.md").write_text(does)
+            return json.dumps({**json.loads(says()), **({"ideas_by": "claude opus"} if calls[-1] == "advised" else {})})
+        with mock.patch.object(maintain, "_run", run):
+            self.said = self.step(**self.BOX, **{**self.MODEL, "ideas": 1, "escalate": self.UP, **(settings or {})}, **more)
+        return calls
+
+    def test_the_other_author_gets_the_whole_job_when_the_first_is_stuck(self):
+        self.assertEqual(self.ladder(3, "short\n"), ["alone", "whole"])
+        self.assertIn("a change held", self.said)
+        self.assertEqual(json.loads(self.adviser) if self.adviser else None, None)
+        self.assertEqual(self.spec()["answers"][0]["by"], "claude")
+
+    def test_the_first_author_can_ask_the_other_one(self):
+        self.ladder("short\n")
+        self.assertEqual(json.loads(self.adviser), {"claude": "opus", "usd": 2})
+        self.assertEqual(self.spec()["answers"][0]["by"], "small")
+
+    def test_a_server_that_is_down_is_no_reason_to_ask_the_other_one(self):
+        self.assertEqual(self.ladder(1), ["alone"])
+        self.assertIn("no idea helped", self.said)
+
+    def test_when_nobody_finds_anything_it_is_yours(self):
+        self.ladder(3, None)
+        self.assertIn("claude found nothing either, so it is yours now", self.said)
+
+    def test_each_change_that_did_not_hold_starts_one_step_further_up(self):
+        m = self.maintain(**self.BOX, **self.MODEL, escalate=self.UP)
+
+        def steps(*results, m=m):
+            got = {f"q{i}": {"name": f"q{i}", "state": "answered", "of": "component:default/reader", "asked": {"at": f"2026-12-0{i + 1}"},
+                             "result": {"answers": {"a": {"result": r}}}} for i, r in enumerate(results)}
+            with mock.patch.object(maintain.qs, "show", lambda q, n: got[n]):
+                return [("up" if w is m.higher else "first", a) for w, a in m._steps(mock.Mock(names=lambda: list(got)), {"name": "new"}, {"reader": []})]
+        self.assertEqual(steps(), [("first", False), ("up", False)])
+        self.assertEqual(steps("fails"), [("first", True), ("up", False)])
+        self.assertEqual(steps("fails", "fails"), [("up", False)])
+        self.assertEqual(steps("fails", "fails", "holds"), [("first", False), ("up", False)])
+        m = self.maintain(**self.BOX, escalate=self.UP)      # a command as the first author
+        self.assertEqual(steps("fails", m=m), [("up", False)])
+
+    def test_what_escalate_may_say(self):
+        for bad in ("claude", {}, {"author_model": "opus"}, {"author": "claude", "hide": []}, {"author": "claude", "escalate": self.UP}, {"author": "model"}):
+            with self.subTest(bad), self.assertRaises(maintain.MaintainError):
+                self.maintain(**self.BOX, escalate=bad)
+        with self.assertRaises(maintain.MaintainError):
+            self.maintain(**self.BOX, author=None, escalate=self.UP)
+
+    def test_a_small_model_and_trials_elsewhere(self):
+        away = {**self.MODEL, "trials": str(self.t / "away")}
+        self.assertIsNone(self.maintain(**away).bench)              # nothing is run here, so no sandbox is asked for
+        self.assertIsNotNone(self.maintain(**away, **self.BOX).bench)
+        self.assertIsNone(self.maintain(**away, **self.BOX).sandbox)
+        for bad in ({"author_url": None}, {"author_model": None}, {"author_way": "coding-harness"}, {"author_request": "x"}):
+            with self.assertRaises(maintain.MaintainError):
+                self.maintain(**{**away, **bad})
+
+    def test_what_somebody_outside_offers_is_tried_without_an_author(self):
+        q = qs.Questions(self.root)
+        name = qs.ask_person(q, "Shorter words?")
+        qs.propose(q, name, {"part": "reader", "answers": [{"name": "short", "says": "so", "p": 0.5, "because": "of this", "by": "somebody",
+                                                              "patch": "--- a/words.md\n+++ b/words.md\n@@ -1 +1 @@\n-long\n+short\n"}]})
+        self.commit()
+        self.assertIn("a change held", self.step(author=None, hide=None))
+        self.assertFalse((self.seen / "asked").exists())
+
+    def test_the_way_of_an_author_has_to_fit(self):
+        for bad, why in (({"author_way": "free"}, "harness. or .constrained"), ({"author_way": "coding-harness"}, "needs a .sandbox"), ({"author_usd": 0}, "above 0"),
+                         ({"author_minutes": "x"}, "above 0"), ({"author_model": "-x"}, "name of a model")):
+            with self.assertRaisesRegex(maintain.MaintainError, why):
+                self.maintain(**bad)
+        self.assertIsNone(self.maintain(author="claude").bench)         # there is no sandbox: it edits files only
+
     def test_an_engine_that_fails_is_no_result(self):
         self.script("bin/podman", ENGINE)
         self.put({"t.sh": 'touch "$SEEN/broken"\n' + TRIAL.replace('git apply "$1"; ', "").replace("git checkout -q words.md ", "")})

@@ -1,7 +1,8 @@
-"""The research loop's deterministic half (docs/research-loop.md, phase 1): watch arXiv for what a map cares about,
+"""The research loop's deterministic half (docs/research-loop.md): watch arXiv for what a map cares about,
 fetch papers as text, check that every quote a model took occurs in its source, write the claims as EvidenceClaim
 files (schemas/evidence-claim.v1.json), apply steering from GitHub issues, and rank what to test next.
 
+    python -I -m morphogen.research day     ROOT [--papers N] [--usd X]     # all of a day's work (morphogen/hopper.py)
     python -I -m morphogen.research watch   ROOT [--days N] [--max N]
     python -I -m morphogen.research triage  ROOT ID... --status read|skipped --reason TEXT
     python -I -m morphogen.research fetch   ROOT ID
@@ -12,9 +13,9 @@ files (schemas/evidence-claim.v1.json), apply steering from GitHub issues, and r
 
 ROOT is a research project: `catalog-info.yaml` (the map: its System, its roles as Components with `spec.type: role`,
 its own conditions as Resources), `claims/` (one file per claim), and `research/` (what this module keeps:
-`watch.yaml`, `seen.jsonl`, `steering.jsonl`, `drafts/`, `queue.json`, `index.json`). The judgement in between,
-which papers matter and what they claim, is the model's, through the `research-loop` skill; nothing here calls a
-model.
+`watch.yaml`, `seen.jsonl`, `steering.jsonl`, `drafts/`, `queue.json`, `index.json`, `hopper.json`). The judgement in
+between, which papers matter and what they claim, is a model's: asked by `day` (hopper.py), or by an agent with the
+`research-loop` skill. Nothing in this file calls a model.
 
 Papers are untrusted input. They are kept outside ROOT, in a cache directory of their own (`--cache`, default
 `$MORPHOGEN_RESEARCH_CACHE` or `~/.cache/morphogen-research`), parsed with the standard library's HTML parser, and
@@ -27,6 +28,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -52,6 +54,7 @@ USER_AGENT = "morphogen-research/0.1 (+https://github.com/OpenReplicant/Morphoge
 ARXIV_API = "https://export.arxiv.org/api/query"
 ARXIV = "https://arxiv.org"
 INTERVAL = 3.1          # arXiv's API terms: no more than one request every three seconds, one connection at a time
+CRAWL = 15.0            # arxiv.org/robots.txt: Crawl-delay for its own pages (/html, /pdf)
 EXTRACTOR = "morphogen.research html_to_text v1"
 SCHEMA = shipped("schemas/evidence-claim.v1.json")
 NAME = re.compile(r"^[a-z0-9]+([-_.][a-z0-9]+)*$")
@@ -181,14 +184,18 @@ def html_to_text(html: str) -> tuple[str, list[tuple[int, int, str]], bool]:
 # ------------------------------------------------------------------ arXiv
 
 class Http:
-    """Polite GETs: a generic User-Agent naming the project, one request at a time, at least INTERVAL seconds apart."""
+    """Polite GETs: a generic User-Agent naming the project, one request at a time, at least INTERVAL seconds apart, and CRAWL for the
+    pages of arxiv.org. Once a host of it says no (403, 429), nothing more is asked of that host. A status of 0: no answer."""
 
-    def __init__(self, interval: float = INTERVAL, opener=None):
-        self.interval, self.last = interval, 0.0
+    def __init__(self, interval: float = INTERVAL, opener=None, crawl: float = CRAWL):
+        self.interval, self.crawl, self.last, self.no = interval, crawl, 0.0, {}
         self.opener = opener or urllib.request.urlopen
 
     def get(self, url: str, timeout: float = 60) -> tuple[int, bytes]:
-        wait = self.last + self.interval - time.monotonic()
+        host = urllib.parse.urlsplit(url).netloc
+        if host in self.no:
+            return self.no[host], b""
+        wait = self.last + (self.crawl if url.startswith(ARXIV + "/") else self.interval) - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         try:
@@ -196,7 +203,11 @@ class Http:
             with self.opener(req, timeout=timeout) as r:
                 return r.status, r.read()
         except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                self.no[host] = e.code
             return e.code, b""
+        except (OSError, http.client.HTTPException):
+            return 0, b""
         finally:
             self.last = time.monotonic()
 
@@ -268,6 +279,8 @@ def fetch_text(pid: str, version: str, cache: Path, http: Http | None = None) ->
     d.mkdir(parents=True, exist_ok=True)
     http = http or Http()
     status, body = http.get(f"{ARXIV}/html/{pid}{version}")
+    if status in (0, 403, 429) or status >= 500:      # nothing is known of the paper yet: nothing is kept, and it is asked again
+        raise ResearchError(f"{pid}{version}: arXiv did not give it (HTTP {status})")
     rec: dict = {"id": pid, "version": version, "fetched": today()}
     error = False
     if status == 200 and body:
@@ -308,9 +321,14 @@ def paper_text(pid: str, version: str, cache: Path) -> tuple[str, list] | None:
 # ------------------------------------------------------------------ the project's files
 
 class Project:
-    def __init__(self, root: Path):
+    """`root` holds the map and what the operator says (watch.yaml, steering); `home`, the same folder unless another is named, what the loop
+    keeps: claims, the options found, the papers seen."""
+
+    def __init__(self, root: Path, home: Path | None = None):
         self.root = Path(root)
+        self.home = Path(home) if home else self.root
         self.dir = self.root / "research"
+        self.kept = self.home / "research"
         if not (self.root / "catalog-info.yaml").exists():
             raise ResearchError(f"{self.root}: no catalog-info.yaml (the map)")
 
@@ -335,14 +353,14 @@ class Project:
 
     # seen papers: one JSON object a line, sorted by id, so a session's diff shows what it saw
     def seen(self) -> dict[str, dict]:
-        f = self.dir / "seen.jsonl"
+        f = self.kept / "seen.jsonl"
         if not f.exists():
             return {}
         return {r["id"]: r for r in map(json.loads, filter(None, f.read_text().splitlines()))}
 
     def save_seen(self, seen: dict[str, dict]) -> None:
-        self.dir.mkdir(exist_ok=True)
-        (self.dir / "seen.jsonl").write_text("".join(json.dumps(seen[k], ensure_ascii=False, sort_keys=True) + "\n"
+        self.kept.mkdir(parents=True, exist_ok=True)
+        (self.kept / "seen.jsonl").write_text("".join(json.dumps(seen[k], ensure_ascii=False, sort_keys=True) + "\n"
                                                      for k in sorted(seen)))
 
     def steering(self) -> list[dict]:
@@ -370,13 +388,13 @@ class Project:
 
     def claims(self) -> dict[str, tuple[Path, dict]]:
         out = {}
-        for f in sorted((self.root / "claims").rglob("*.yaml")):
+        for f in sorted((self.home / "claims").rglob("*.yaml")):
             doc = load_yaml(f)
             out[doc["metadata"]["name"]] = (f, doc)
         return out
 
     def found_path(self) -> Path:
-        return self.root / "catalog" / "found.yaml"
+        return self.home / "catalog" / "found.yaml"
 
     def found(self) -> list[dict]:
         f = self.found_path()
@@ -403,7 +421,9 @@ def watch(p: Project, days: int = 30, max_results: int = 25, http: Http | None =
     w, seen, http = p.watch(), p.seen(), http or Http()
     since = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     fresh = []
-    for topic in w.get("topics") or []:
+    topics = w.get("topics") or []
+    first = dt.date.today().toordinal() % max(len(topics), 1)      # another goes first each day, so that a limit that is met starves none
+    for topic in topics[first:] + topics[:first]:
         q = build_query(topic, since)
         url = ARXIV_API + "?" + urllib.parse.urlencode({"search_query": q, "sortBy": "submittedDate",
                                                          "sortOrder": "descending", "max_results": max_results})
@@ -528,11 +548,11 @@ def write_found(p: Project, extra: dict[str, dict] | None = None) -> None:
         fills = m.get("fills") or []
         fills = set([fills] if isinstance(fills, str) else fills) | {d["spec"]["role"] for _, d in mine}
         out.append(_option_entity(name, e["metadata"].get("description", ""), sorted(fills),
-                                  [f.relative_to(p.root).as_posix() for f, _ in mine],
+                                  [f.relative_to(p.home).as_posix() for f, _ in mine],
                                   (m.get("docs") or {}).get("url"), e["spec"].get("owner", "group:default/research")))
     head = ("# The options the research loop found (morphogen.research catalog writes this file; edit the claims, "
             "not this).\n# Each lists its claim files in spec.morphogen.evaluation.evidence.\n")
-    p.found_path().parent.mkdir(exist_ok=True)
+    p.found_path().parent.mkdir(parents=True, exist_ok=True)
     p.found_path().write_text(head + "---\n".join(dump_yaml(e) for e in out))
 
 
@@ -600,11 +620,11 @@ def catalog(p: Project, draft_path: Path, cache: Path, by: str, http: Http | Non
                 name = f"{base[:60]}-{n}"
                 n += 1
             doc["metadata"]["name"] = name
-            f = p.root / "claims" / f"arxiv-{pid}" / f"{name}.yaml"
+            f = p.home / "claims" / f"arxiv-{pid}" / f"{name}.yaml"
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(dump_yaml(doc))
             held[k], names = name, names | {name}
-            written.append(f.relative_to(p.root).as_posix())
+            written.append(f.relative_to(p.home).as_posix())
         except (ResearchError, backstage.CatalogError, KeyError, TypeError) as e:
             refused.append({"claim": label, "why": str(e)})
     write_found(p, options)
@@ -770,12 +790,12 @@ def rank(p: Project) -> dict:
     for name, (f, doc) in sorted(p.claims().items()):
         s = doc["spec"]
         a = next((x for x in s.get("assessments") or [] if backstage.parse_ref(x["system"], "system") == system), None)
-        rel = f.relative_to(p.root).as_posix()
+        rel = f.relative_to(p.home).as_posix()
         index.append({"name": name, "file": rel, "about": s["about"], "role": s["role"],
                       "source": {k: s["source"].get(k) for k in ("kind", "id", "title", "url")},
                       "statement": s["claim"]["statement"], "status": a["status"] if a else None,
                       "p_transfer": ((a or {}).get("prediction") or {}).get("p_transfer")})
-        if not a or a["status"] != "predicted":
+        if not a or a["status"] != "predicted" or a.get("outcome"):
             continue
         rej = [e["issue"] for e in targets("reject") if hit(e, name, doc)]
         pri = [e["issue"] for e in targets("prioritise") if hit(e, name, doc)]
@@ -803,9 +823,9 @@ def rank(p: Project) -> dict:
                     "trial's cost at rate_per_hour, at most 1), divided by the trial's cost in hours; rejected or "
                     "uncosted claims have no score. ready: received covers the whole cost; those come first",
              "queue": rows}
-    p.dir.mkdir(exist_ok=True)
-    (p.dir / "queue.json").write_text(json.dumps(queue, indent=1, ensure_ascii=False) + "\n")
-    (p.dir / "index.json").write_text(json.dumps({"system": w["system"], "claims": index,
+    p.kept.mkdir(parents=True, exist_ok=True)
+    (p.kept / "queue.json").write_text(json.dumps(queue, indent=1, ensure_ascii=False) + "\n")
+    (p.kept / "index.json").write_text(json.dumps({"system": w["system"], "claims": index,
                                                   "seen": len(p.seen()), "steering": len(p.steering())},
                                                  indent=1, ensure_ascii=False) + "\n")
     return queue
@@ -818,7 +838,7 @@ def check(p: Project, cache: Path, fetch: bool = False, http: Http | None = None
     again with fetch=True; skipped when neither). Returns the errors."""
     errors, v, checked, skipped = [], validator(), 0, 0
     for name, (f, doc) in p.claims().items():
-        rel = f.relative_to(p.root).as_posix()
+        rel = f.relative_to(p.home).as_posix()
         errors += [f"{rel}: {e}" for e in schema_errors(doc, v)]
         src = doc["spec"]["source"]
         if src.get("quote_status") != "checked" or not str(src.get("id", "")).lower().startswith("arxiv:"):
@@ -846,6 +866,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.research", description=__doc__.split("\n\n")[0])
     ap.add_argument("--cache", help="where papers are kept (untrusted input; outside the project)")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    day = sub.add_parser("day", help="a day's run without a person (morphogen/hopper.py)")
+    day.add_argument("root", type=Path)
+    day.add_argument("--state", type=Path, help="where claims, papers and tests are kept; default: ROOT")
+    for flag, kind in (("--papers", int), ("--usd", float), ("--minutes", float), ("--author", str), ("--author-model", str)):
+        day.add_argument(flag, type=kind)
     for n in ("watch", "triage", "fetch", "catalog", "steer", "rank", "check"):
         s = sub.add_parser(n)
         s.add_argument("root", type=Path)
@@ -870,6 +895,9 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     cache = cache_dir(a.cache)
     try:
+        if a.cmd == "day":
+            from . import hopper
+            return hopper.command(a, cache)
         p = Project(a.root)
         if a.cmd == "watch":
             fresh = watch(p, a.days, a.max)

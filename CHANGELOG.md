@@ -1,7 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-24)
 
+Morphogen looks after a system, from a map to a pull request, with a system layer and a lab.
+
+- **From the walk through docs/start.md:** `morphogen init` says to take out `author_way` beside `sandbox: none`, which stopped `maintain` before; the
+  page tells to `git pull` after a merge, and shows a program in C with an image of its own.
+- **The research hopper** (docs/research-loop.md). `morphogen research day ROOT` watches arXiv for your system's open questions, reads a few papers, keeps
+  what they measured as claims whose quotes are checked against the paper, and writes a test for each claim that a part of the system can try. `maintain`
+  does it once a day with `research:`, tries the waiting tests when nothing is broken, and writes what came of it on the claim. Papers are read by a model
+  without tools, and the author of a change gets the checked claim, never the paper. The site shows papers, claims and tests (`hopper.html`, a feed and
+  `hopper.json`). `publish:` pushes the list to a branch of its own; off by default.
+- **An evidence claim may carry `outcome.result`**, the numbers of a trial, in place of `outcome.observed`. arxiv.org pages are asked for 15 s apart.
+- **What runs, in the lab** (page "Running"): the agent loops, containers, shared resources, health of what runs elsewhere, measures, and what changed
+  lately, as the system layer has them at that moment.
+- **The lab's page of changes** gives the gain of the second trial, where there is one, not the flattered first. Before a status is there, it says
+  where the file has to be. docs/run.md starts the lab alone, from the system layer's image.
+- **A chance of exactly 60 % was counted in two bands** of `morphogen.questions scores`. The totals were right.
+- **What people say of answers counts** (`Morphogen.Cell.Session`): Good and Bad are events of the cell, `cell.outcome`, so a KPI can count wrong answers. Those of the
+  last month are told again after a restart.
+- **The map as a file.** `morphogen maintain` writes `map.json` beside `status.json`: parts, what may change in each with its value now, and how they
+  are joined (system/README.md).
 - **A first run for a system that is not ours** (docs/start.md, demos/first-run). `morphogen init` writes a map with one part, a trial and the settings, each
   with comments, and says what is missing; it overwrites nothing. `morphogen ask` asks a question of your own; `morphogen questions` has the single steps, with
   `try` to see that a trial works.
@@ -11,8 +30,9 @@
   map, an event for KPIs, ended after a limit, and gone with its children when the BEAM ends. One image holds both (`Containerfile`); docs/run.md says how to
   run it, in a container or on the host.
 - **The system layer alone** is a target of the Containerfile (`--target system`, 45 MB), for a system that runs `maintain` elsewhere or not at all.
-- **A page shows where the questions stand** (`page:`, system/README.md): what waits for your yes, trials and gains, use, and how good the predictions were. It
-  reads `status.json`, which `morphogen maintain` writes in its folder.
+- **The lab** (`page:`, system/README.md): pages in Phoenix LiveView, as in Cascode and Graphboard, that show what is in trial, the questions, the changes and what
+  they gained, how good the predictions were, the system's map with what stops when a part does, and every setting that may change. It reads `status.json`
+  and `map.json`, which `morphogen maintain` writes in its folder.
 - **From a spec to a map with goals** (docs/from-a-spec.md, demos/intake). The map skill takes a spec, or a system without documents, to a map in which each part has a
   purpose, a measurable goal, what may change and a trial, or what one would need; what is open is a short, ordered list of questions. `spec.morphogen` takes `goal`
   and `no_trial`; assumptions go in `morphogen.dev/assumptions`. `structure check` and `status` say what each part lacks, and report a goal's number that no quote
@@ -25,6 +45,15 @@
   a user of its own, with `BUILD` for a program that is built first. What a change can still do to its own measurement is in docs/start.md.
 - **Podman is never called with only one of HOME and XDG_RUNTIME_DIR the user's own**, which broke the containers that the user had running. The judge's private runs
   without a container have their own runtime folder (`runner.py`).
+- **Two ways to have an idea** (`author_way:`). `coding-harness`, for a strong model: Claude Code, or another harness, finds its own way, and builds, runs and measures in the
+  sandbox by one MCP tool (`morphogen/bench.py`), within `author_minutes` and `author_usd`. `constrained-harness`, for a small one
+  (`author: model`, `morphogen/constrained.py`): a program asks a model of any OpenAI-compatible server one narrow question at a time, makes the edit, tries it on the part's
+  `practice` and keeps what helps, however little; what it offers in the end has to show across the practice's cases, not in one alone. `author: claude` takes the first where there is a sandbox; `author_model` names the model. What judges a change is the same for both, and for somebody outside, whose
+  change `maintain` carries on without an author (`questions propose`). A trial's `practice` measures on cases that the author may see.
+- **A second author when the first is stuck** (`escalate:`). A small model that finds nothing gets its ideas from a stronger one, and writes and tries them itself; then the stronger
+  one gets the whole job; then the question is yours. After a change that did not hold in the trial, the next question about that part starts one step further up.
+- What a small model was asked is kept with what came of it (`asked/` in maintain's folder), as examples for something cheaper that could answer.
+- The pull request says how many lines a change has.
 - A question that a person asked no longer waits for `author_every_h`. `maintain` and `questions run` write their lines at once.
 - **The README describes the product.** Morphogen looks after a system: map, run and watch, propose, try, offer as a pull request. The case for the judge is now
   docs/why-a-judge.md, and the command list is in docs/judge.md. BRIEF.md has a dated note: "it proposes nothing and starts no work on its own" no longer holds

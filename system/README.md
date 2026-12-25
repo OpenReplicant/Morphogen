@@ -146,11 +146,21 @@ that a KPI can select, here for three that did not go well in four hours:
 When Morphogen ends, however it ends, the program and its children do, too. It merges nothing. [docs/run.md](../docs/run.md) has the whole, in one container
 or on the host.
 
-## A page of the questions
+## The lab
 
-With `page:`, a web page shows where the questions of `maintain` stand (`Morphogen.Page`): what waits for your yes, what was asked and why,
-what was proposed and with what chance, the trial and since when, what came out the first and second time, what was merged and whether it
-helped in use, and how good the predictions were. It only shows; it has no buttons.
+With `page:`, web pages show the system and what `maintain` does with it (`Morphogen.Page`). They only show; there are no buttons.
+
+| Page | Shows |
+| --- | --- |
+| Bench | the question in trial now and how far it is, what waits for your yes, what was found last |
+| Questions | each question: why it was asked, what was proposed and with what chance, the trial, what came out the first and second time, and whether it helped in use |
+| Changes | what each change that held, or was offered, gained in its trials |
+| Predictions | how good the chances given beforehand were |
+| Map | the parts of the system and what uses what; for one part its settings, goals and questions, and what stops with it |
+| Running | what runs in this process now and what it watches: cells, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
+| Settings | everything that may be changed, how far, and what it is now |
+
+The pages follow the light or dark setting of your browser, and look for new files every five seconds.
 
 ```elixir
 config :morphogen, page: [port: 4322, dir: "/state/maintain"]
@@ -161,6 +171,7 @@ config :morphogen, page: [port: 4322, dir: "/state/maintain"]
 | `port:` | | where it listens |
 | `dir:` | | `maintain`'s folder (`dir` in morphogen.local.yaml). Only read: mount it read-only if `maintain` runs elsewhere. Mount the folder, not the file, which is replaced |
 | `bind:` | `{127, 0, 0, 1}` | the address. Any but this machine needs a password |
+| `links:` | none | other pages of the system for the menu: `[{"Graph", "http://127.0.0.1:8120/"}]` |
 | `password:` | none | at least 12 bytes, or a function that returns it; HTTP's Basic scheme, any name. Without one, only requests for `127.0.0.1` or `localhost` are answered |
 
 ```elixir
@@ -168,13 +179,36 @@ config :morphogen,
   page: [port: 4322, bind: {0, 0, 0, 0}, dir: "/state/maintain", password: fn -> System.fetch_env!("PAGE_PASSWORD") end]
 ```
 
-It reads one file, `status.json` in that folder, which `maintain` replaces as a whole after each step and whenever it pushes. So the page
-needs no git, Python or YAML where it runs, and is as old as the last step. The form: `{"version": 1, "written": TIME, "said": "the last
+It reads two files in that folder. `status.json`, which `maintain` replaces as a whole after each step and whenever it pushes. So the lab
+needs no git, Python or YAML where it runs, and is as old as the last step. Its form: `{"version": 1, "written": TIME, "said": "the last
 step's words", "questions": [...], "scores": {...}}`. A question has `name` and, as in its file, `question`, `asked`, `of`, `answers`,
 `trial`, `registered`, `result` and `live`; and `again_of` (the second try of that one), `started` (its trial elsewhere), `pr`, `merged`,
 `closed`, `live_pr` and `live_pr_open`. `scores` is what `morphogen.questions scores` prints, over the first tries.
 
 Not seen there: a pull request that was merged or closed since the last step, and a breach for which no question is written yet.
+
+The other is `map.json`: the system's map as `origin/BASE` of its clone has it.
+It is rewritten only when something besides `written` changed. The form:
+
+```json
+{"version": 1, "written": TIME, "commit": SHA, "system": {"name", "title", "about"},
+ "parts": [{"id": "component:default/x", "name", "title", "kind": "System|Component|API|Resource", "type", "about", "parent": ID, "lifecycle", "owner",
+            "goals": [{"says", "target"}],
+            "may_change": [{"name", "file", "key", "value", "range": [LOW, HIGH], "choices": [...], "why"}],
+            "trial": true}],
+ "links": [{"from": ID, "to": ID, "kind": "uses|needs", "through": API_ID}]}
+```
+
+- What an entity does not say is `null`, or `[]`; `system` is `null` when the map has no System. Options (`lifecycle: candidate`) and roles
+  (`type: role`) are not parts. A Domain or AIResource is a part too, with that as its `kind`.
+- `goals` are the entity's `spec.morphogen.goal` (`target` as "at most 60") and `better` (no target).
+- `may_change`: a whole file has only `file`. A setting has its value now, `null` when it cannot be read or its name could be a secret's (key,
+  token, password, secret, credential, a `.env` file). `why` is the comment above its entry in the catalog.
+- `trial`: there is `questions/trials/PART.yaml`, or the judge's `run`.
+- `links`: `uses` is a `consumesApis`, to each part that provides the API (`through` it), or to the API itself when none does (`through` null);
+  `needs` is a `dependsOn`. That a part provides an API which nothing consumes is not in it.
+- At most 500 parts, 2000 links and 100 entries of `may_change` for a part; long words are cut.
+- When the map cannot be read, the file is `{"version": 1, "written": TIME, "error": WHY}`, and `maintain` goes on.
 
 ## Where it came from, and its tests
 

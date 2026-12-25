@@ -1,0 +1,18 @@
+---
+import Frame from "./Frame.astro";
+import Filters from "./Filters.astro";
+import PaperItem from "./PaperItem.astro";
+import { getHopper } from "./data.mjs";
+import { PAPER_STATES } from "../lib/hopper.mjs";
+const h = await getHopper();
+const root = process.env.MORPHOGEN_SITE_BASE ? h.site.base : "../";
+---
+<Frame h={h} title="Hopper papers" page="hopper/papers.html" depth={1}>
+<section class="hero small-hero"><h1>Papers</h1><p class="lede">Every paper the search found. “Found” means not yet read; “skipped” means it was set aside.</p></section>
+<div x-data="hopper">
+  <Filters topics={h.data.topics} states={PAPER_STATES} label="papers" />
+  {h.data.papers.length === 0 && <p class="empty">No paper yet.</p>}
+  <ul class="feed">{h.data.papers.map((p) => <PaperItem h={h} p={p} id={h.paperId.get(p.id)} claimsPage={`${root}hopper/claims.html`} />)}</ul>
+  <p class="empty" hidden x-bind:hidden="!none">No paper matches these filters.</p>
+</div>
+</Frame>
