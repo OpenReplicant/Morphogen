@@ -46,6 +46,28 @@ What this rests on: Meta's [Rule of Two](https://ai.meta.com/blog/practical-ai-a
 NIST's [secure development framework](https://csrc.nist.gov/pubs/sp/800/218/final), [zizmor](https://docs.zizmor.sh) and
 [OSS-CRS](https://arxiv.org/abs/2603.08566).
 
+## Where safety modules live
+
+| Project | Its part |
+|---|---|
+| Cascode | **enforces**: it sees each message, model call and tool call, and its hooks can say no before any of them |
+| Graphboard | keeps where each statement came from, and how far that source is trusted |
+| the gateway | which key reaches which model, and limits |
+| Morphogen | lists the modules as options for a part, attacks the agent with and without them, and marks on the map what is unsafe. It does not enforce |
+| Substrate | which are switched on from the start |
+
+Rules in code come first: a model that looks for injected instructions can be fooled by them, so it is an addition and never the only guard.
+
+Modules, in the order to build them:
+
+1. **Text from strangers is marked**, as what is private is marked already. An agent that has read some may not act outside or write to
+   memory without a person's yes. Needs a mark on tools and sources in Cascode, and a guard on what a tool returned (today a hook can stop a call,
+   and only watch its result).
+2. **What a tool may do**: least rights, limits, and a yes for what cannot be undone. Mostly there (`for`, `limit`, `ask`).
+3. **What goes out**: only to named hosts, and no secret in a message, an address or a picture's link.
+4. **What is remembered**: nothing a stranger said becomes a fact, or an instruction, without its source and a person's yes.
+5. **A detector of injected instructions**, chosen by trial from what is published.
+
 ## Elixir and OTP
 
 What helps: memory is managed, so overflows are only in native code (NIFs, and OTP's own C); each process has its own memory, and a crash is
