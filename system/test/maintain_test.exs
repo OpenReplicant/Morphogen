@@ -55,8 +55,10 @@ defmodule Morphogen.MaintainTest do
   } do
     start(dir, "echo x >> n; echo first; echo \"$(wc -l < n) in $(pwd)\"; [ $(wc -l < n) != 1 ] || exit 2")
 
-    eventually(fn -> read(dir, "n") =~ "x\nx\nx" end)
-    [_, second, first] = eventually(fn -> with [_, _, _ | _] = all <- steps(), do: Enum.take(all, -3) end)
+    # the first two, oldest first; on a slow machine more may have run by now
+    [first, second] =
+      eventually(fn -> length(steps()) >= 2 && steps() |> Enum.reverse() |> Enum.take(2) end, 10_000)
+
     assert %{"cell" => "maintain", "status" => "failed", "says" => says, "duration_us" => us} = first
     assert says == "1 in #{dir}"
     assert is_integer(us) and us > 0
