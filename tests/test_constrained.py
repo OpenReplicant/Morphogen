@@ -146,6 +146,29 @@ class Way(unittest.TestCase):
         for said in ("longer -> not better: 9 became 12", "none -> it failed: Traceback: broken", "half -> better: 9 became 5"):
             self.assertIn(said, last)
 
+    def test_a_gain_has_to_show_across_the_cases_whatever_its_size(self):
+        self.assertTrue(co.across([1e-9] * 2 + [0.0] * 38))         # two better, none worse
+        self.assertTrue(co.across([1.0] * 2))
+        self.assertFalse(co.across([5.0] + [0.0] * 39))             # one case alone, however large
+        self.assertFalse(co.across([5.0, -0.1, 0.0]))               # some worse, and too few to draw from
+        self.assertTrue(co.across([1e-9] * 12 + [-1e-9] * 2 + [0.0] * 26))
+        self.assertFalse(co.across([1.0] * 6 + [-1.0] * 4))
+        self.assertFalse(co.across([9.0] + [-0.01] * 5 + [0.01] * 6))
+
+    def test_a_gain_from_one_case_is_not_kept(self):
+        def practice(text):
+            n = int(text.split()[2])
+            a, b, c = {9: (9, 9, 9), 5: (1, 9, 9), 3: (8, 8, 9)}[n]
+            return json.dumps({"cases": {"a": a, "b": b, "c": c}})
+        got = self.work(IDEA, block("wait = 9", "wait = 5"), {**IDEA, "change": "two"}, block("wait = 9", "wait = 3"), 500, practice=practice)
+        self.assertEqual(((self.t / "slow.py").read_text(), got["says"]), ("wait = 3\nprint(wait)\n", "two"))
+        self.assertIn("better in 1 of 3 cases and worse in 0", self.server.asked[2][0]["messages"][1]["content"])
+
+    def test_one_number_for_all_is_said_to_be_one(self):
+        self.work(IDEA, block("wait = 9", "wait = 3"), 500, practice=self.SAME)
+        self.assertIn("wait = 3", (self.t / "slow.py").read_text())
+        self.assertIn("one number", [x for x in map(json.loads, self.kept.read_text().splitlines()) if x["kind"] == "note"][0]["why"])
+
     def test_what_was_asked_is_kept_with_what_came_of_it(self):
         self.put(["*.py"])
         self.work({"file": "none.py"}, {"file": "slow.py"}, IDEA, block("wait = 9", "wait = 12"), {"file": "slow.py"}, {**IDEA, "change": "half"},

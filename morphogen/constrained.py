@@ -3,7 +3,7 @@
 A strong model in a coding harness finds its own way (`author_way: coding-harness`, maintain.py). A small one gets lost there. So the way is this
 program's: which file, which place in it, one idea, its edit, and then what the edit did, which is the next question's ground. What can be worked out is
 not asked: the program reads the files, puts the edit in, sees whether the map lets it change that, runs the part's `practice` and keeps
-the best. The model never names a command, and never has to remember: each question says all that it needs, the same words first, so that a model server
+the best. A gain is kept, however small, when it shows across the practice's cases and not only between its two runs (`across`). The model never names a command, and never has to remember: each question says all that it needs, the same words first, so that a model server
 can keep what it has read.
 
 It is an author like any other command: the task on standard input, the copy to change in the folder it starts in, one line of JSON at its end. `maintain`
@@ -27,7 +27,7 @@ It ends with exit code 3 when nothing was found, and with 1 when a server or a p
 **What was asked is kept**, since most of these questions are a choice of a few, and what came of the choice is known later. So they are examples, out
 of real use, from which something cheaper can learn to answer one: a decision model, a small classifier, a rule. A line of kind `asked` has the `step` (part,
 file, piece, idea, edit or repair), the whole question, its `options` where it is a choice, what was said and whether it could be used; one of kind `tried` names the
-questions that led to a change, by their numbers, and says what it did in practice; one of kind `escalated` says why, and to whom; `maintain` adds one of kind `trial` with what the trial said. The file
+questions that led to a change, by their numbers, and says what it did in practice; one of kind `escalated` says why, and to whom; one of kind `note` says what the program could not check; `maintain` adds one of kind `trial` with what the trial said. The file
 holds what the questions hold, pieces of the system's files too: it stays on this machine, in maintain's own folder.
 
 The server speaks OpenAI's chat completions, with `response_format` for the questions whose answer is a choice. An edit is asked for as text, since code
@@ -39,6 +39,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import random
 import re
 import shutil
 import statistics
@@ -52,12 +53,14 @@ from pathlib import Path
 
 from . import bench
 from .project import Project, _glob_re
+from .questions import DRAWS, FEWEST
 
 SHOWN = 24_000          # characters of a file in one question: some 7,000 tokens
 LONGEST = 3000          # tokens of an answer with its thinking. A small model that needs more is mostly going round in circles
 IDEAS = 4               # in a row that did not help, and it is over; each builds on the best so far
 NOTHING = 3             # the exit code when there was nothing to find
 REPAIRS = 2             # of a change that does not run
+CHANCE = 0.1            # of the draws of the cases that may show no gain, when some cases got worse
 TRIES = 3               # for an answer that does not fit
 BLOCK = re.compile(r"^<{5,}[ \w]*\n(.*?)^={5,}[ ]*\n(.*?)^>{5,}", re.S | re.M)
 
@@ -247,6 +250,20 @@ def edited(text: str, said: str) -> str:
     return text
 
 
+def across(gains: list[float]) -> bool:
+    """Whether a gain shows across the cases, from what each case gained (below zero: it got worse). How large it is does not matter.
+
+    With no case worse, two that got better are enough: one alone could be any case's luck. With some worse, the cases are drawn again, with
+    replacement, as for a trial's interval, and fewer than CHANCE of the draws may show no gain; with fewer than FEWEST cases that tells nothing.
+    This is looser than a trial's 95 %: practice only chooses what to try, and the trial decides."""
+    if min(gains) >= -1e-12:
+        return sum(g > 1e-12 for g in gains) >= 2
+    if len(gains) < FEWEST:
+        return False
+    rng = random.Random(0)
+    return sum(sum(rng.choices(gains, k=len(gains))) <= 1e-12 for _ in range(DRAWS)) < CHANCE * DRAWS
+
+
 class Author:
     def __init__(self, task: dict, root: Path, model: Model, workbench: dict | None, adviser: Model | None = None, advised: bool = False):
         self.task, self.root, self.model, self.bench, self.adviser = task, root, model, workbench, adviser
@@ -282,7 +299,7 @@ class Author:
             return "; ".join(self.project.check_changes([part], [rel], base, now) or _beyond(self.project, part, [rel], base, now))
 
     def practice(self) -> dict | str | None:
-        """What the part's practice gives on the files as they are: its cases and keeps, each as a mean of two runs; what went wrong, in words; or None
+        """What the part's practice gives on the files as they are: its cases and keeps, each as a mean of two runs, and `each` case's; what went wrong, in words; or None
         when there is none to run. It is run in a copy that is thrown away: what it runs was written by a model, and could leave anything there."""
         cmd = (self.task.get("practice") or {}).get(self.part)
         if not cmd or not self.bench:
@@ -310,15 +327,29 @@ class Author:
         if any({k: sorted(v) for k, v in r.items()} != (self.began or {"names": names})["names"] for r in runs):
             return f"it did not measure the same cases each time:\n{out[-1000:]}"
         means = [{k: statistics.fmean(v.values()) for k, v in r.items() if v} for r in runs]
-        return {**{k: statistics.fmean(m[k] for m in means) for k in means[0]}, "apart": abs(means[0]["cases"] - means[1]["cases"]), "names": names}
+        return {**{k: statistics.fmean(m[k] for m in means) for k in means[0]}, "apart": abs(means[0]["cases"] - means[1]["cases"]), "names": names,
+                "each": {c: statistics.fmean(r["cases"][c] for r in runs) for c in names["cases"]}}
+
+    def gains(self, new: dict, old: dict) -> list[float]:
+        """What each case gained; below zero, it got worse."""
+        sign = 1 if self.task["measured"][self.part]["better"] == "higher" else -1
+        return [(new["each"][c] - old["each"][c]) * sign for c in old["each"]]
+
+    def by_chance(self, new: dict, old: dict) -> str:
+        """In words, why a gain in the mean does not count: it does not show across the cases. Else "". A practice that gives one number cannot tell."""
+        g = self.gains(new, old)
+        if len(g) < 2 or statistics.fmean(g) <= max(new["apart"], old["apart"]) or across(g):
+            return ""
+        return f"better in {sum(x > 1e-12 for x in g)} of {len(g)} cases and worse in {sum(x < -1e-12 for x in g)}, which may be chance"
 
     def better(self, new: dict, old: dict) -> bool:
-        """Better than what is held now; and what must not get worse is no worse than at the beginning, however many small steps it took."""
+        """Better than what is held now, by more than two runs differ and across the cases; and what must not get worse is no worse than at the
+        beginning, however many small steps it took."""
         m = self.task["measured"][self.part]
         gain = (new["cases"] - old["cases"]) * (1 if m["better"] == "higher" else -1)
         keep = m.get("keeps")
         loss = (self.began["keeps"] - new["keeps"]) * (1 if keep["better"] == "higher" else -1) if keep and "keeps" in new else 0
-        return gain > max(new["apart"], old["apart"]) and loss <= (keep or {}).get("at_most_loss", 0)
+        return gain > max(new["apart"], old["apart"]) and not self.by_chance(new, old) and loss <= (keep or {}).get("at_most_loss", 0)
 
     # ---- what the model is asked
 
@@ -417,6 +448,10 @@ class Author:
             print(f"the practice does not work on what is there now, so nothing is run: {best[-300:]}", file=sys.stderr)
             best = None
         self.began = best
+        if best and len(best["each"]) < 2:
+            why = "the practice gives one number, not one for each case, so a gain larger than two runs differ is kept, wherever it comes from"
+            print(why, file=sys.stderr)
+            self.log.keep(kind="note", why=why)
         held: list[dict] = []
         began, missed = time.time(), 0
         while True:
@@ -461,7 +496,9 @@ class Author:
                     best = got
                     continue
                 (self.root / rel).write_text(text)
+                chance = "" if isinstance(got, str) else self.by_chance(got, best)
                 self.tried.append(f"- {idea['change']} -> " + (f"it failed: {got[-400:]}" if isinstance(got, str) else f"not better: {best['cases']:.4g} became {got['cases']:.4g}"
+                                  + (f", {chance}" if chance else "")
                                   + (f", and what must not get worse went from {best['keeps']:.4g} to {got['keeps']:.4g}" if "keeps" in got and "keeps" in best else ""))
                                   + "; it was taken out")
             except Over as e:           # what is there already counts
