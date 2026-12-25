@@ -114,6 +114,7 @@ through **by hand**, before `maintain` existed. Sources:
 - No image or package is published: you build the image, or install from this repository.
 - Pull requests are for GitHub only, and it has been tried on Linux only.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
+- What is still open against attackers from outside is in [docs/hardening.md](docs/hardening.md).
 
 ## More
 

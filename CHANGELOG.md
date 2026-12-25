@@ -10,6 +10,7 @@
 - **The system map can be picked from** (the lab's page "Map"). Each part says how many settings and options it has, and shows them beside the map
   when it is chosen, with links to what it uses. It is laid out in order, as a web or in rings. It is drawn by G6, which comes with `cascode_web`.
 - The lab no longer says "1 minutes ago".
+- `docs/hardening.md`: what must hold before a release against attackers from outside, and the checks planned for any mapped system.
 - **Options for each part** (docs/options.md). `morphogen options` lists what could fill each part and role, its ranges, and whether each option is
   found, in trial, adopted or turned down; the lab has a page "Options", and `map.json` carries the list (`options`, `roles`).
 - **A search for options.** `morphogen options find PART` asks GitHub, Hugging Face and npm (and GitHub releases, deps.dev and PyPI for facts) for
