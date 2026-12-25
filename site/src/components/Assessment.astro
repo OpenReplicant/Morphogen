@@ -32,7 +32,8 @@ const by = { morphogen: "the judge", falsifier: "a falsifier registered before t
 <p>Trial {trialEnt ? <a class="mono" href={`${up(1)}${trialEnt.url}`}>{t.id}</a> : <span class="mono">{t.id || ""}</span>}{t.url && <> (<ExtLink url={t.url} text="its files" />)</>}{out.date && <> · {out.date}</>} · {out.comparison === "our-setup" ? "a transfer test on our setup" : "the source's own setup reproduced"}</p>
 <p>{out.summary || ""}</p>
 <dl class="kv"><dt>Verdict</dt><dd><strong>{v.decision || ""}</strong>, decided by {by}{v.ref && <> <span class="muted small mono">{v.ref}</span></>}{v.note && <><br><span class="small">{v.note}</span></>}</dd>
-<dt>Observed</dt><dd><ul class="plain">{(out.observed || []).map((n) => <li><ClaimRef site={site} name={n} depth={1} /></li>)}</ul></dd></dl></div>}
+{(out.observed || []).length > 0 && <><dt>Observed</dt><dd><ul class="plain">{out.observed.map((n) => <li><ClaimRef site={site} name={n} depth={1} /></li>)}</ul></dd></>}
+{out.result && <><dt>Measured</dt><dd>{out.result.measure}; {out.result.better} is better{typeof out.result.gain === "number" && <>. Gain <strong>{out.result.gain}</strong> (95 % interval {out.result.from} to {out.result.to}, {out.result.pairs} pairs)</>}</dd></>}</dl></div>}
 {a.reason && <p><span class="f-lab">Note</span><br>{a.reason}</p>}
 {(a.see_also || []).length > 0 && <><p class="f-lab">See also</p><ul class="plain">{a.see_also.map((n) => <li><ClaimRef site={site} name={n} depth={1} /></li>)}</ul></>}
 </div>

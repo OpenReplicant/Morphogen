@@ -67,6 +67,8 @@ and it says where the project stands and what the next step is.
   and what they gained, and how good the predictions were. They only show. [Start it](docs/run.md#the-lab).
 - **Maintain** (`morphogen/maintain.py`). Carries one question at a time from a missed goal to a pull request. Its
   settings are yours, in `morphogen.local.yaml`, which no commit can change. [The code's notes](morphogen/maintain.py).
+- **Research hopper** (`morphogen/hopper.py`). Reads new papers each day for what your system still asks, and turns what they
+  measured into tests of it. Off until you name it in the settings. [docs/research-loop.md](docs/research-loop.md).
 - **Trials** (`morphogen/questions.py`). A question, its possible answers, and a rule fixed before the run. Failed
   answers are kept and predictions are scored. [docs/research-loop.md](docs/research-loop.md).
 - **Judge** (`morphogen/judge.py`). A stricter check for a part with held-out cases: rules from the last approved

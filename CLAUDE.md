@@ -11,7 +11,7 @@ Read BRIEF.md first; it is the design. Older lines are at the tags `archive/rebu
   `otel`), `project.py` (the cell format: `spec.morphogen` on the catalog's entities, default deny),
   `backstage.py` (the catalog: `catalog-info.yaml` and its Location targets, read into cells, interfaces and settings),
   `status.py` (where a project stands and the next step),
-  `documents.py` (the project's settings, from the System's `spec.morphogen`, and the target spec a cell compiles to), `request.py` (one document in, one verdict out), `pullrequest.py` (`morphogen pr`: a pull request as the GitHub judge, `.github/workflows/judge.yml`, hands it to the judge as a request), `intake.py` (the judge held by another user: a candidate arrives as a git bundle), `research.py` (the research loop's deterministic half: arXiv watch, paper text, quote checks, claim files, steering, the queue; never imported by the judge), `questions.py` (the research loop's questions: asked from a breach or by hand, ranked, their trial fixed before it runs, answered, the predictions scored; never used by the judge), `quotes.py` (whether the words a map or a claim quotes are in the source it cites; never used by the judge), `site.py` (`morphogen site init` and `build`: the research site for any system), `cli.py`, `mcp_server.py`.
+  `documents.py` (the project's settings, from the System's `spec.morphogen`, and the target spec a cell compiles to), `request.py` (one document in, one verdict out), `pullrequest.py` (`morphogen pr`: a pull request as the GitHub judge, `.github/workflows/judge.yml`, hands it to the judge as a request), `intake.py` (the judge held by another user: a candidate arrives as a git bundle), `research.py` (the research loop's deterministic half: arXiv watch, paper text, quote checks, claim files, steering, the queue; never imported by the judge), `hopper.py` (`morphogen research day`: papers read and tests written without a person, by a model without tools; never used by the judge), `questions.py` (the research loop's questions: asked from a breach or by hand, ranked, their trial fixed before it runs, answered, the predictions scored; never used by the judge), `quotes.py` (whether the words a map or a claim quotes are in the source it cites; never used by the judge), `site.py` (`morphogen site init` and `build`: the research site for any system), `cli.py`, `mcp_server.py`.
 - `.claude-plugin/`, `skills/`, `agents/`: the Claude Code plugin around the MCP server. Skills (the kit):
   `morphogen` (improve a cell), `map` (take a system apart into Backstage entity files and draft cells),
   `catalog` and `research` (options for a role, as `lifecycle: candidate` Components), `research-loop` (one session of
@@ -73,7 +73,7 @@ optimizers live in each component and Morphogen gates what they find (a SearchSp
 builder agents.
 
 ## State
-- Judge 0.10.0. The tests, the suite in Podman and main's red team run on every pull request (`.github/workflows/tests.yml`);
+- Judge 0.11.0. The tests, the suite in Podman and main's red team run on every pull request (`.github/workflows/tests.yml`);
   A/A on the timing sample and the per-case sample: 0 of 12 passes. The dogfood judge (`.github/workflows/morphogen.yml`,
   pinned by commit) judges the cell `topwords` (catalog-info.yaml, dogfood/) and refuses a pull request that touches the
   judge's own paths: a person merges those, by the ruleset's bypass, on the `tests` checks. Its `judge / judge` check

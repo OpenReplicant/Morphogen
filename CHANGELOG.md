@@ -6,6 +6,12 @@ Morphogen looks after a system, from a map to a pull request, with a system laye
 
 - **From the walk through docs/start.md:** `morphogen init` says to take out `author_way` beside `sandbox: none`, which stopped `maintain` before; the
   page tells to `git pull` after a merge, and shows a program in C with an image of its own.
+- **The research hopper** (docs/research-loop.md). `morphogen research day ROOT` watches arXiv for your system's open questions, reads a few papers, keeps
+  what they measured as claims whose quotes are checked against the paper, and writes a test for each claim that a part of the system can try. `maintain`
+  does it once a day with `research:`, tries the waiting tests when nothing is broken, and writes what came of it on the claim. Papers are read by a model
+  without tools, and the author of a change gets the checked claim, never the paper. The site shows papers, claims and tests (`hopper.html`, a feed and
+  `hopper.json`). `publish:` pushes the list to a branch of its own; off by default.
+- **An evidence claim may carry `outcome.result`**, the numbers of a trial, in place of `outcome.observed`. arxiv.org pages are asked for 15 s apart.
 - **What runs, in the lab** (page "Running"): the agent loops, containers, shared resources, health of what runs elsewhere, measures, and what changed
   lately, as the system layer has them at that moment.
 - **The lab's page of changes** gives the gain of the second trial, where there is one, not the flattered first. Before a status is there, it says
