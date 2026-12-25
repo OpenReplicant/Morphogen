@@ -17,6 +17,8 @@ Morphogen looks after a system, from a map to a pull request, with a system laye
 - **The lab's page of changes** gives the gain of the second trial, where there is one, not the flattered first. Before a status is there, it says
   where the file has to be. docs/run.md starts the lab alone, from the system layer's image.
 - **A chance of exactly 60 % was counted in two bands** of `morphogen.questions scores`. The totals were right.
+- **What people say of answers counts** (`Morphogen.Cell.Session`): Good and Bad are events of the cell, `cell.outcome`, so a KPI can count wrong answers. Those of the
+  last month are told again after a restart.
 - **The map as a file.** `morphogen maintain` writes `map.json` beside `status.json`: parts, what may change in each with its value now, and how they
   are joined (system/README.md).
 - **A first run for a system that is not ours** (docs/start.md, demos/first-run). `morphogen init` writes a map with one part, a trial and the settings, each

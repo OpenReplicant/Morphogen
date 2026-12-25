@@ -55,6 +55,54 @@ defmodule Morphogen.SessionCellTest do
     assert [%{text: "hello", reply: "ok"}] = Session.view(session).turns
   end
 
+  test "what is said of an answer is told, and that of before once more when it first starts", ctx do
+    path = ctx.loop.()[:ledger_path]
+
+    outcomes = fn ->
+      for %{"kind" => "cell.outcome", "cell" => c} = e <- Observe.recent(),
+          c == ctx.name,
+          do: {e["decision"], e["result"], e["at_ms"]}
+    end
+
+    told = fn days, seq, outcome ->
+      at = DateTime.utc_now() |> DateTime.add(-days, :day) |> DateTime.to_iso8601()
+
+      JSON.encode!(%{
+        "at" => at,
+        "seq" => 0,
+        "entry" => %{"kind" => "outcome", "decision" => seq, "outcome" => outcome}
+      })
+    end
+
+    good = %{"result" => "good", "source" => "person"}
+
+    lines = [
+      told.(40, 1, good),
+      told.(3, 2, good),
+      told.(2, 2, %{good | "result" => "bad"}),
+      told.(1, 3, %{"ended" => "answered"}),
+      "{\"outcome\": broken"
+    ]
+
+    start = fn loop -> Cell.Session.start(ctx.name, ctx.spec, loop: loop) end
+
+    # a ledger with those lines is not one that a loop takes, so it has its own
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, Enum.join(lines, "\n"))
+    {:error, _} = start.(ctx.loop)
+    assert [{2, "bad", at}] = eventually(fn -> outcomes.() != [] && outcomes.() end)
+    assert_in_delta at, System.os_time(:millisecond) - 2 * 86_400_000, 60_000
+
+    File.rm!(path)
+    {:ok, _} = start.(ctx.loop)
+    session = Placement.via(ctx.name)
+    {:ok, id} = Session.say(session, "hello")
+    Session.await(session, id)
+    :ok = Session.rate(session, id, false)
+    eventually(fn -> length(outcomes.()) == 2 end)
+    assert [{_, "bad", _}, {2, "bad", _}] = outcomes.()
+  end
+
   test "a pattern measures the time to an answer from the cell's own reports", ctx do
     {:ok, _} = Cell.Session.start(ctx.name, ctx.spec, loop: ctx.loop)
     session = Placement.via(ctx.name)

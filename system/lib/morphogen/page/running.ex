@@ -140,6 +140,7 @@ defmodule Morphogen.Page.Running do
   defp word(status), do: status
 
   defp happened(%{"kind" => "cell.started"}), do: "started"
+  defp happened(%{"kind" => "cell.outcome", "result" => result}), do: "gave an answer that you called #{result}"
   defp happened(%{"kind" => "maintain.step", "status" => status}), do: "took a step: #{status}"
   defp happened(%{"kind" => "kpi.breach"}), do: "went beyond its limit"
   defp happened(%{"kind" => "kpi.cleared"}), do: "is within its limit again"
