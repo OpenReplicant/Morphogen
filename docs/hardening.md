@@ -14,7 +14,7 @@ fork) is what this page is about.
 | Actions pinned by commit, and a workflow may only read unless a job needs more | a tag can be moved to other code | done here; look again at every new workflow |
 | Check that a pinned commit belongs to the repository it names (zizmor, `impostor-commit`) | a commit of a fork can be pinned by mistake | open |
 | Look up every locked package in [OSV](https://osv.dev) each day, and at each pull request | new flaws are found in old versions | the Elixir packages at each pull request (`mix hex.audit`); Python and each day: open |
-| Wait some days before a new version of a package is taken, except to mend a flaw | most poisoned releases are found within days | Elixir: a week (`hex: [cooldown: "7d"]`); Python: open |
+| Wait some days before a new version of a package is taken, except to mend a flaw | most poisoned releases are found within days | Elixir: a week (`hex: [cooldown: "7d"]`), or what `HEX_COOLDOWN` says; Python: open |
 | Give the paper reader, the researcher and the author no more than two of: strangers' text, private data, acting outside | nothing yet stops prompt injection for certain | to be checked for each |
 | Attack trials: strangers' text that tries to steer each agent that reads it | a rule that is not tried is a hope | open |
 | Read `judge.yml` again as an attacker: it runs on `pull_request_target`, beside secrets | that event runs with the rights of the repository | open |

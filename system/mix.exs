@@ -10,12 +10,12 @@ defmodule Morphogen.MixProject do
       elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
-      # a release is taken when it is a week old, by when most that were tampered with have been found
+      # new versions are taken when a week old, by when most that were tampered with have been found; HEX_COOLDOWN=0d (or 3d, 2w) sets another wait
       hex: [cooldown: "7d"],
       deps: [
         {:cascode_web,
          git: "https://github.com/OpenReplicant/Cascode.git",
-         ref: "edbd33e378ee7469ec934108b7bf159311aef090",
+         ref: "dab2405562c4fa1e177b427c8358bd22c740f766",
          subdir: "web"}
       ],
       aliases: [test: "test --no-start"]
