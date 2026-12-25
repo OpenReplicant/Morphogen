@@ -346,6 +346,33 @@ defmodule Morphogen.PageTest do
     assert settings =~ "the whole file" and settings =~ "words.md"
   end
 
+  test "the map: what is unsafe, told apart from what is not known", %{dir: dir} do
+    found = fn kind, says, evidence -> %{"security" => [%{"kind" => kind, "says" => says, "evidence" => evidence}]} end
+
+    write_map(
+      dir,
+      [
+        part("mailer", found.("rule-of-two", "It has all three.", ["acts outside (<b>agent.md</b>)", 7])),
+        part("helper", found.("rule-of-two-unknown", "Whether it has all three is not known.", [])),
+        part("db", %{"security" => []}),
+        part("old"),
+        part("odd", %{"security" => [3, %{"kind" => 4}, %{"says" => "Something.", "evidence" => "x"}]})
+      ],
+      []
+    )
+
+    html = page(dir, :map, %{"show" => "unsafe", "part" => "c:mailer"})
+    said = for p <- drawn(html)["parts"], into: %{}, do: {p["title"], {p["mark"], p["about"]}}
+    assert said["Mailer"] == {"warn", "unsafe"} and said["Helper"] == {"on", "not known"}
+    assert {nil, _} = said["Db"]
+    assert {nil, _} = said["Old"]
+    assert html =~ "What is unsafe" and html =~ "It has all three."
+    assert html =~ "acts outside (&lt;b&gt;agent.md&lt;/b&gt;)"
+    # a part's finding is told whatever the map shows
+    assert page(dir, :map, %{"part" => "c:helper"}) =~ "Whether it has all three is not known."
+    refute page(dir, :map, %{"part" => "c:db"}) =~ "<h3>What is unsafe</h3>"
+  end
+
   test "a map of any shape is drawn: circles, itself as its own part, nothing in it, and what is not of the form", %{
     dir: dir
   } do
@@ -357,7 +384,7 @@ defmodule Morphogen.PageTest do
       circle
     )
 
-    for show <- ["parts", "tried", "stops", "x"],
+    for show <- ["parts", "tried", "stops", "unsafe", "x"],
         layout <- ["placed", "web", "rings", "x"],
         do:
           assert(%{"parts" => [_ | _]} = drawn(page(dir, :map, %{"part" => "c:a", "show" => show, "layout" => layout})))

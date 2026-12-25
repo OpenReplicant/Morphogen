@@ -198,7 +198,8 @@ It is rewritten only when something besides `written` changed. The form:
             "may_change": [{"name", "file", "key", "value", "range": [LOW, HIGH], "choices": [...], "why"}],
             "trial": true,
             "options": [{"name", "about", "url", "licence", "version", "date", "stands": "found|in trial|adopted|turned down",
-                         "evidence": [{"says", "url"}]}]}],
+                         "evidence": [{"says", "url"}]}],
+            "security": [{"kind": "rule-of-two|rule-of-two-unknown", "says", "evidence": [TEXT]}]}],
  "links": [{"from": ID, "to": ID, "kind": "uses|needs", "through": API_ID}],
  "roles": [{"id", "name", "about", "options": [...]}]}
 ```
@@ -212,6 +213,7 @@ It is rewritten only when something besides `written` changed. The form:
 - `links`: `uses` is a `consumesApis`, to each part that provides the API (`through` it), or to the API itself when none does (`through` null);
   `needs` is a `dependsOn`. That a part provides an API which nothing consumes is not in it.
 - `options` are computed as `morphogen options` does ([docs/options.md](../docs/options.md)); roles are told beside the parts.
+- `security` is what `morphogen security` finds by the Rule of Two ([docs/security.md](../docs/security.md)); flaws that scanners found are not in it.
 - At most 500 parts, 2000 links, 500 options (100 for a part) and 100 entries of `may_change` for a part; long words are cut.
 - When the map cannot be read, the file is `{"version": 1, "written": TIME, "error": WHY}`, and `maintain` goes on.
 

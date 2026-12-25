@@ -55,7 +55,7 @@ defmodule Morphogen.Page.LabLive do
       options: "Options"
     }
 
-    show = if params["show"] in ["tried", "stops"], do: String.to_existing_atom(params["show"]), else: :parts
+    show = if params["show"] in ["tried", "stops", "unsafe"], do: String.to_existing_atom(params["show"]), else: :parts
 
     layout = if params["layout"] in ["web", "rings"], do: String.to_existing_atom(params["layout"]), else: :placed
 
@@ -319,6 +319,7 @@ defmodule Morphogen.Page.LabLive do
 
       cond do
         assigns.show == :stops and p.id in lit -> %{mark: "warn", about: "stops"}
+        assigns.show == :unsafe and p.unsafe != [] -> unsafe(p)
         assigns.show == :tried and n -> %{mark: "on", about: "#{n} #{if n == 1, do: "question", else: "questions"}"}
         true -> %{about: may(p)}
       end
@@ -332,7 +333,7 @@ defmodule Morphogen.Page.LabLive do
     <p :if={@m.about}>{@m.about}</p>
     <div class="between">
       <div class="lenses" role="group" aria-label="What the map shows">
-        <.link :for={{key, name} <- [parts: "Parts", tried: "Questions", stops: "What if it stops"]} patch={map_at(@part, key, @laid)} aria-current={@show == key && "true"}>{name}</.link>
+        <.link :for={{key, name} <- [parts: "Parts", tried: "Questions", stops: "What if it stops", unsafe: "What is unsafe"]} patch={map_at(@part, key, @laid)} aria-current={@show == key && "true"}>{name}</.link>
       </div>
       <div class="lenses" role="group" aria-label="How the parts are laid out">
         <.link :for={{key, name} <- [placed: "In order", web: "Web", rings: "Rings"]} patch={map_at(@part, @show, key)} aria-current={@laid == key && "true"}>{name}</.link>
@@ -513,6 +514,13 @@ defmodule Morphogen.Page.LabLive do
     <section class="part" id="part">
       <h2>{title(@p, nil)}</h2>
       <p>{@p.about || "The map says nothing of it."}</p>
+      <div :if={@p.unsafe != []}>
+        <h3>What is unsafe</h3>
+        <div :for={f <- @p.unsafe} class="note">
+          <p>{f.says}</p>
+          <ul class="plain"><li :for={e <- f.evidence}>{e}</li></ul>
+        </div>
+      </div>
       <div :if={@p.may_change != []}>
         <h3>Its settings</h3>
         <dl class="points">
@@ -708,11 +716,20 @@ defmodule Morphogen.Page.LabLive do
     if said != [], do: Enum.join(said, ", ")
   end
 
+  defp unsafe(p),
+    do:
+      if(Enum.any?(p.unsafe, & &1.known), do: %{mark: "warn", about: "unsafe"}, else: %{mark: "on", about: "not known"})
+
   defp lens(:parts, _),
     do:
       "An arrow leads from a part to what it uses. Under a name is how many settings it has and how many options for its place."
 
   defp lens(:tried, _), do: "Blue parts have been asked about. Most of what the lab does not know is in the others."
+
+  defp lens(:unsafe, _),
+    do:
+      "Orange: a stranger's words could make it act, since it reads them, has private data and acts outside. Blue: the map does not say whether it has all three. Of a part that is not an agent nothing is known unless the map says it."
+
   defp lens(:stops, nil), do: "Choose a part to see what stops with it."
 
   defp lens(:stops, p),
