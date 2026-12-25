@@ -6,6 +6,8 @@ Morphogen looks after a system, from a map to a pull request, with a system laye
 
 - **From the walk through docs/start.md:** `morphogen init` says to take out `author_way` beside `sandbox: none`, which stopped `maintain` before; the
   page tells to `git pull` after a merge, and shows a program in C with an image of its own.
+- **What runs, in the lab** (page "Running"): the agent loops, containers, shared resources, health of what runs elsewhere, measures, and what changed
+  lately, as the system layer has them at that moment.
 - **The lab's page of changes** gives the gain of the second trial, where there is one, not the flattered first. Before a status is there, it says
   where the file has to be. docs/run.md starts the lab alone, from the system layer's image.
 - **A chance of exactly 60 % was counted in two bands** of `morphogen.questions scores`. The totals were right.

@@ -60,9 +60,10 @@ and it says where the project stands and what the next step is.
 
 - **Map.** Backstage catalog files (`catalog-info.yaml`): parts, interfaces, each part's goal, what may change. The `map` skill
   drafts it from a spec or from what is there, asks you the rest, and you approve it. [skills/map](skills/map/SKILL.md), [cell format](docs/judge.md#the-cell-format).
-- **System layer** (`system/`, Elixir). Runs components under supervision, watches their goals, and writes a missed
-  one down as work. [system/README.md](system/README.md).
-- **The lab** (part of the system layer). Web pages that show the map, its settings, the question in trial, the changes
+- **System layer** (`system/`, Elixir). Orchestrates the running system on the BEAM, Erlang's virtual machine: each agent loop, conversation and
+  container has a process of its own that is started again when it fails, a GPU is shared by turns, and what runs elsewhere is watched. It
+  watches the goals too, and writes a missed one down as work. [system/README.md](system/README.md).
+- **The lab** (part of the system layer). Web pages that show the map, what runs now, the settings, the question in trial, the changes
   and what they gained, and how good the predictions were. They only show. [Start it](docs/run.md#the-lab).
 - **Maintain** (`morphogen/maintain.py`). Carries one question at a time from a missed goal to a pull request. Its
   settings are yours, in `morphogen.local.yaml`, which no commit can change. [The code's notes](morphogen/maintain.py).

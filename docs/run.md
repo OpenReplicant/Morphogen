@@ -94,7 +94,7 @@ checkout nobody updates (`maintain` fetches its own clone, but what Morphogen ru
 
 ## The lab
 
-The lab is web pages that show the system's map, its settings, what is in trial and what came of it. They only show. It reads two files in
+The lab is web pages that show the system's map, what runs (only of the process that serves them), its settings, what is in trial and what came of it. They only show. It reads two files in
 `maintain`'s folder (`.morphogen/maintain` in the checkout, unless `dir` says otherwise), so it runs by itself, from the system layer's image. In the
 system's checkout, with a `lab.exs` of these two lines:
 

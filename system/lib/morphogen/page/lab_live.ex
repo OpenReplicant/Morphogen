@@ -2,7 +2,7 @@ defmodule Morphogen.Page.LabLive do
   @moduledoc "The lab's pages (`Morphogen.Page`). Each has an address of its own, and shows what is new by itself."
   use Phoenix.LiveView
   import Morphogen.Page.Files, only: [said: 1]
-  alias Morphogen.Page.{Chart, Files}
+  alias Morphogen.Page.{Chart, Files, Running}
 
   # how often it looks whether maintain has written
   @every 5_000
@@ -26,6 +26,8 @@ defmodule Morphogen.Page.LabLive do
     Process.send_after(self(), :look, @every)
     stamp = Files.stamp(s.assigns.dir)
     s = assign(s, now: DateTime.utc_now())
+    # what runs is not in the files
+    s = if s.assigns.view == :running, do: assign(s, live: Running.read()), else: s
     {:noreply, if(stamp == s.assigns.stamp, do: s, else: s |> assign(stamp: stamp) |> assign(looked(s.assigns.dir)))}
   end
 
@@ -41,11 +43,20 @@ defmodule Morphogen.Page.LabLive do
       changes: "Changes",
       predictions: "Predictions",
       map: "System map",
+      running: "Running",
       settings: "Settings"
     }
 
     show = if params["show"] in ["tried", "stops"], do: String.to_existing_atom(params["show"]), else: :parts
-    %{view: view, name: params["name"], part: params["part"], show: show, page_title: titles[view]}
+
+    %{
+      view: view,
+      name: params["name"],
+      part: params["part"],
+      show: show,
+      page_title: titles[view],
+      live: if(view == :running, do: Running.read())
+    }
   end
 
   @impl true
@@ -70,6 +81,7 @@ defmodule Morphogen.Page.LabLive do
         <p :if={@system} class="system">{@system}</p>
         <h2>System</h2>
         <.to to="/map" here={@view == :map}>Map</.to>
+        <.to to="/running" here={@view == :running}>Running</.to>
         <.to to="/settings" here={@view == :settings}>Settings</.to>
         <h2>Lab</h2>
         <.to to="/" here={@view == :bench} n={@running > 0 && "#{@running} running"}>Bench</.to>
@@ -82,7 +94,7 @@ defmodule Morphogen.Page.LabLive do
         </div>
       </nav>
       <main>
-        <.not_there :if={@view not in [:map, :settings]} file={@status} />
+        <.not_there :if={@view not in [:map, :settings, :running]} file={@status} />
         <.not_there :if={@view in [:map, :settings]} file={@map} of="map" />
         {page(assigns)}
       </main>
@@ -327,6 +339,8 @@ defmodule Morphogen.Page.LabLive do
     </section>
     """
   end
+
+  defp page(%{view: :running} = assigns), do: ~H"<Running.show live={@live} now={@now} />"
 
   defp page(assigns), do: ~H""
 
@@ -736,9 +750,10 @@ defmodule Morphogen.Page.LabLive do
   defp moment(nil, _), do: "at an unknown time"
   defp moment(t, now), do: "#{Calendar.strftime(t, "%Y-%m-%d %H:%M")} UTC (#{ago(t, now)})"
 
-  defp ago(nil, _), do: ""
+  @doc false
+  def ago(nil, _), do: ""
 
-  defp ago(t, now) do
+  def ago(t, now) do
     case DateTime.diff(now, t) do
       s when s < 90 -> "just now"
       s when s < 7_200 -> "#{div(s, 60)} minutes ago"

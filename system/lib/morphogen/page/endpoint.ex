@@ -112,6 +112,7 @@ defmodule Morphogen.Page.Router do
       live("/predictions", Morphogen.Page.LabLive, :predictions)
       live("/map", Morphogen.Page.LabLive, :map)
       live("/map/:part", Morphogen.Page.LabLive, :map)
+      live("/running", Morphogen.Page.LabLive, :running)
       live("/settings", Morphogen.Page.LabLive, :settings)
     end
   end

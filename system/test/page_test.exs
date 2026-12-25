@@ -352,6 +352,32 @@ defmodule Morphogen.PageTest do
     assert html =~ "P150" and us < 5_000_000
   end
 
+  test "what runs is shown as it is now, without the reason of a failure", %{dir: dir} do
+    alias Morphogen.{Cell, Observe, Placement, Proxy, TestRemote}
+    n = System.unique_integer([:positive])
+    {cell, store} = {"page cell #{n}", "page store #{n}"}
+    {:ok, remote} = TestRemote.start()
+    {:ok, _} = Cell.start(cell, Morphogen.TestCell, 0)
+    spec = %{intent: "a <b>store</b>", kpis: %{}, role: :health_check, probe_every_ms: 20, endpoint: %{remote: remote}}
+    {:ok, _} = Proxy.start({:proxy, store}, Morphogen.TestTemplate, spec)
+    on_exit(fn -> Enum.each([cell, {:proxy, store}], &Placement.stop/1) end)
+
+    shown = fn -> dir |> Page.html(DateTime.utc_now(), :running) |> String.replace(~r/\s+/, " ") end
+    row = fn state -> ~r/<td>#{store}<\/td> <td><b class="is \w+">#{state}</ end
+    Morphogen.TestHelpers.eventually(fn -> shown.() =~ row.("running") end)
+    assert shown.() =~ "echo a request back"
+    assert shown.() =~ "a &lt;b&gt;store"
+    assert shown.() =~ "<b>#{cell}</b> started"
+
+    TestRemote.set_healthy(remote, false)
+    Morphogen.TestHelpers.eventually(fn -> shown.() =~ row.("down") end)
+    refute shown.() =~ "unhealthy"
+
+    # requests do not push out what changed
+    Observe.take(for _ <- 1..300, do: %{"kind" => "span", "name" => "x"})
+    assert shown.() =~ "<b>#{store}</b> is down"
+  end
+
   describe "served" do
     defp serve(dir, more) do
       port = 20_000 + rem(System.unique_integer([:positive]), 20_000)
@@ -383,7 +409,7 @@ defmodule Morphogen.PageTest do
       assert css =~ "--color-background-primary"
       assert {404, _, _} = get(url <> "/assets/lab.exs")
 
-      for path <- ["/questions", "/changes", "/predictions", "/map", "/settings"],
+      for path <- ["/questions", "/changes", "/predictions", "/map", "/running", "/settings"],
           do: assert({200, _, _} = get(url <> path))
 
       assert {405, _, _} = get(url <> "/", [], :post)

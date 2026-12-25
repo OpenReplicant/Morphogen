@@ -89,6 +89,7 @@ th, td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--color-border-
 td { min-width: 90px; }
 td:first-child { width: 26%; min-width: 190px; } td:nth-child(2) { width: 14%; } td:nth-child(3) { width: 18%; }
 .figures + table td { width: auto; }
+.is:is(.down, .failed, .breach) { color: var(--color-text-danger); }
 .why { min-width: 260px; font-size: 14px; color: var(--color-text-secondary); }
 .track { display: block; margin-top: 4px; }
 .track path { stroke: var(--color-border-primary); stroke-width: 2; }

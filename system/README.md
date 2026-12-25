@@ -157,6 +157,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Changes | what each change that held, or was offered, gained in its trials |
 | Predictions | how good the chances given beforehand were |
 | Map | the parts of the system and what uses what; for one part its settings, goals and questions, and what stops with it |
+| Running | what runs in this process now and what it watches: cells, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
 
 The pages follow the light or dark setting of your browser, and look for new files every five seconds.
