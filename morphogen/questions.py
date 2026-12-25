@@ -46,6 +46,7 @@ from pathlib import Path
 
 import yaml
 
+from . import security
 from .files import shipped
 from .parts import goals
 from .project import Project, ProjectError, local_config
@@ -279,7 +280,7 @@ def show(q: Questions, name: str) -> dict:
 
 def _patched(q: Questions, project: Project, part: str, patch: str, reverse: bool = False) -> list[str]:
     """The files a patch changes (or `reverse`, taken out again), when it does so within what the map lets change in `part`, its ranges and
-    choices too, and changes none of what it `keep`s. It may only edit files that are there. It is read as bytes, as git will: a carriage return in it is
+    choices too, changes none of what it `keep`s, and brings no finding of `morphogen security`. It may only edit files that are there. It is read as bytes, as git will: a carriage return in it is
     no new line."""
     if re.search(r"^(new file|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
         raise QuestionError("a change only edits the text of files that are there")
@@ -305,6 +306,8 @@ def _patched(q: Questions, project: Project, part: str, patch: str, reverse: boo
             raise QuestionError(f"{', '.join(gone)}: a change only edits files, and deletes none")
         if wrong := project.check_changes([part], files, *trees) or _beyond(project, part, files, *trees):
             raise QuestionError("; ".join(wrong))
+        if not reverse and (new := security.brought(q.root, trees[1])):       # what is taken back was there before
+            raise QuestionError("; ".join(new))
     return files
 
 

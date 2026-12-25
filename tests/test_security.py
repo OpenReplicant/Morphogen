@@ -83,6 +83,10 @@ class RuleOfTwo(Base):
         r = self.check(part("helper", whole), part("web", reader, inside="component:helper"))
         self.assertEqual(self.ids(r), ["rule-of-two:component:default/helper"])
         self.assertIn("through web", r["findings"][0]["evidence"][0]["says"])
+        # one part that asks a person says nothing of another that does not say whether it does
+        asks = {**YES, "acts_outside": 'asks | agent.md | "ask before each mail"'}
+        r = self.check(part("helper", asks), part("mail", {"untrusted_input": NO_WAY_OUT}, inside="component:helper", kind="service"))
+        self.assertEqual(self.ids(r), ["rule-of-two-unknown:component:default/helper"])
         # parts that hold each other, which `structure check` refuses, do not hang it
         self.check(part("a", YES, inside="component:b"), part("b", inside="component:a"), part("c", inside="component:c"))
 
@@ -148,6 +152,16 @@ class Flaws(Base):
             self.check(part("lib"), scans=[("nowhere", RECORDED / "zizmor.sarif")])
         code, said = self.main("--flaws", str(self.root / "gone"))
         self.assertEqual(code, 2, said)
+
+    def test_a_scan_that_warns_of_a_gap_and_ended_well_is_read(self):
+        """In the form of Sobelow's SARIF, written by hand: its tests hold no recorded file."""
+        (self.root / "s").write_text(json.dumps({"version": "2.1.0", "runs": [{
+            "tool": {"driver": {"name": "Sobelow", "rules": []}}, "invocations": [{"executionSuccessful": True, "toolExecutionNotifications": [
+                {"level": "warning", "message": {"text": "one file was not read"}}]}],
+            "results": [{"ruleId": "SBLW022", "level": "error", "message": {"text": "Command Injection in `System.cmd`"}, "partialFingerprints": {
+                "primaryLocationLineHash": "x"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "lib/a.ex"}, "region": {"startLine": 3}}}]}]}]}))
+        checks, found = security.flaws(self.root / "s", self.root)
+        self.assertEqual((checks, [f["id"] for f in found]), (["flaws:sobelow"], ["flaw:sobelow:SBLW022::lib/a.ex"]))
 
     def test_what_is_no_flaw_and_what_is_passed_over(self):
         def change(run):
@@ -226,6 +240,25 @@ class Shown(Maintained):
         self.assertIn("waits for you: it is a finding", self.step())
         self.assertEqual(self.lines("asked"), [])
         self.assertEqual(self.prs(), [])
+
+    def test_a_change_that_takes_the_evidence_away_is_not_tried(self):
+        rules = 'It is short.\nask before each mail\n'
+        helper = {"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "mailer"},
+                  "spec": {"type": "agent", "owner": "us", "morphogen": {"rule_of_two": {**YES, "acts_outside": 'asks | words.md:L2 | "ask before each mail"'}}}}
+        self.put({"catalog-info.yaml": (self.root / "catalog-info.yaml").read_text() + "\n---\n" + yaml.safe_dump(helper), "agent.md": AGENT, "words.md": rules})
+        self.commit()
+        q = qs.Questions(self.root)
+        name = qs.ask_person(q, "Can it be shorter?")
+
+        def offer(text):
+            self.put({"words.md": text})
+            patch = self.git(self.root, "diff") + "\n"
+            self.git(self.root, "checkout", "-q", "words.md")
+            return {"part": "reader", "answers": [{"name": "x", "says": "x", "p": 0.5, "because": "x", "by": "x", "patch": patch}]}
+        with self.assertRaisesRegex(qs.QuestionError, "brings a finding.*mailer.*does not say 'ask before each mail'"):
+            qs.propose(q, name, offer("It is short.\n"))
+        # the same words at another line are the same words
+        self.assertEqual(len(qs.propose(q, name, offer("It is short.\nAnd clear.\nask before each mail\n"))), 1)
 
 
 if __name__ == "__main__":

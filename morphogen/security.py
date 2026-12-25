@@ -21,7 +21,8 @@ A program sees that the words are in the file, not that they mean what is claime
 
 **Known flaws** are read from files in SARIF 2.1.0 (OASIS), which OSV-Scanner, zizmor and Sobelow all write. This runs no scanner and asks nobody.
 
-It decides nothing and changes nothing but, with `ask`, the questions. The judge does not use it.
+It decides nothing and changes nothing but, with `ask`, the questions. The judge does not use it. `morphogen questions propose` refuses a change that
+brings a finding of the Rule of Two (`brought`), as when it takes out the words that show why a part is safe.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ from .project import Project, ProjectError
 RULE = "rule-of-two"
 PROPERTIES = {"untrusted_input": "reads text that strangers can write", "private_data": "has private data",
               "acts_outside": "acts outside or changes something"}
-RANK = ("no", "?", "asks", "yes")       # of a whole and its parts, the last of these that one has
+RANK = ("no", "asks", "?", "yes")       # of a whole and its parts, the last of these that one has: what is not known hides behind nothing
 AGENTS = ("agent",)                     # types that a model steers: one that says nothing is a finding. Of any other it is only told
 LARGEST = 50_000_000                    # bytes of a scanner's file
 SHOWN = 100                             # findings told of one part in map.json
@@ -58,7 +59,7 @@ def _line(text, n: int = 300) -> str:
 
 # ------------------------------------------------------------------ the Rule of Two
 
-def _said(root: Path, value) -> dict:
+def _said(root: Path, value, over: Path | None = None) -> dict:
     """{is: yes | asks | no | ?, source, quote, why}: what an entity says of one property, as far as its evidence holds."""
     if value is None:
         return {"is": "?", "why": "it does not say"}
@@ -69,9 +70,12 @@ def _said(root: Path, value) -> dict:
     m = re.fullmatch(r'\s*(yes|no|asks)\s*\|\s*(.+?)\s*\|\s*"(.+)"\s*', value, re.S)
     if not m:       # the schema refuses it before
         return {"is": "?", "why": "it is not `yes | FILE | \"QUOTE\"`"}
+    lines = quotes.LINES.fullmatch(m[2])
+    if over and (over / (lines[1] if lines else m[2])).resolve().is_relative_to(over) and (over / (lines[1] if lines else m[2])).is_file():
+        root = over
     kind, why = quotes._look(root, m[2], m[3])
     got = {"is": m[1], "source": m[2], "quote": _line(m[3])}
-    if kind == "held":
+    if kind in ("held", "evidence-moved"):      # it is still said, at another line
         return got
     why = why or f"{m[2]} is not a file here, so the quote was not looked up"
     return {**got, "why": why} if m[1] == "yes" else {**got, "is": "?", "why": f"it says {m[1]}, but {why}"}
@@ -81,8 +85,9 @@ def _worst(a: dict, b: dict) -> dict:
     return b if RANK.index(b["is"]) > RANK.index(a["is"]) else a
 
 
-def rule_of_two(root: Path, entities: list[dict]) -> dict:
-    """{findings, parts, not_said}: each Component that is an agent or says something, what it has, and what follows; the others by name."""
+def rule_of_two(root: Path, entities: list[dict], over: Path | None = None) -> dict:
+    """{findings, parts, not_said}: each Component that is an agent or says something, what it has, and what follows; the others by name. A file that is in
+    the folder `over` is read there."""
     found, held = {}, {}
     for e in entities:
         kind, spec = str(e["kind"]).lower(), e.get("spec") or {}
@@ -92,7 +97,7 @@ def rule_of_two(root: Path, entities: list[dict]) -> dict:
         ident = backstage.parse_ref(str(e["metadata"]["name"]), kind, ns)
         rules = (spec.get("morphogen") or {}).get("rule_of_two") or {}
         found[ident] = {"name": backstage.ref_name(str(e["metadata"]["name"]), kind, ns), "says": bool(rules),
-                        "agent": str(spec.get("type") or "").lower() in AGENTS, "own": {p: _said(root, rules.get(p)) for p in PROPERTIES}}
+                        "agent": str(spec.get("type") or "").lower() in AGENTS, "own": {p: _said(root, rules.get(p), over) for p in PROPERTIES}}
         if spec.get("subcomponentOf"):
             held.setdefault(backstage.parse_ref(str(spec["subcomponentOf"]), "component", ns), []).append(ident)
 
@@ -213,6 +218,13 @@ def compare(before: dict, after: dict) -> dict:
     silent = {p["part"] for p in before.get("parts", [])} & set(after.get("not_said", []))       # a part that said something, and now says nothing
     unchecked = sorted(set(before["checks"]) - set(after["checks"])) + sorted(f"{RULE}: {p}" for p in silent)
     return {"passes": not new and not unchecked, "new": new, "gone": sorted((a - b).elements()), "unchecked": unchecked}
+
+
+def brought(root: str | Path, changed: Path) -> list[str]:
+    """What the Rule of Two finds once the files in the folder `changed` are in place of those at `root`, and does not find now."""
+    root, entities = Path(root).resolve(), backstage.read([backstage.ROOT], backstage.fs_reader(Path(root)))[0]
+    before, after = ({f["id"]: f["says"] for f in rule_of_two(root, entities, over)["findings"]} for over in (None, changed.resolve()))
+    return [f"it brings a finding of `morphogen security`: {i.rsplit('/', 1)[-1]}: {says}" for i, says in after.items() if i not in before]
 
 
 def by_part(root: str | Path, entities: list[dict]) -> dict[str, list[dict]]:
