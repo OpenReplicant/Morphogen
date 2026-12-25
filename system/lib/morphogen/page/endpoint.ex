@@ -14,6 +14,29 @@ end
 
 defmodule Morphogen.Page.Errors do
   @moduledoc false
+  use Phoenix.Component
+
+  # an address that is not there: a page, with the way back
+  def render("404.html", assigns) do
+    ~H"""
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Not found · Morphogen</title>
+        <link rel="stylesheet" href="/assets/lab.css" />
+      </head>
+      <body>
+        <main>
+          <h1>There is no page at this address</h1>
+          <p><a href="/">Go to the start</a></p>
+        </main>
+      </body>
+    </html>
+    """
+  end
+
   def render(template, _), do: Phoenix.Controller.status_message_from_template(template)
 end
 

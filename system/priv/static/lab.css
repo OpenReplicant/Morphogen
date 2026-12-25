@@ -113,10 +113,15 @@ td:first-child { width: 26%; min-width: 190px; } td:nth-child(2) { width: 14%; }
 .points dt { font-size: 14px; color: var(--color-text-secondary); }
 .points dd > * { display: block; }
 .points b { max-height: 9em; overflow-y: auto; }
+main:has(.mapped) { max-width: 1500px; }
+/* two columns only where the map keeps the width its drawing needs: more of it for a broad one, and never for one that needs the page */
 @media (min-width: 1360px) {
-  main:has(.mapped) { max-width: 1500px; }
-  .mapped { grid-template-columns: minmax(0, 1fr) 290px; }
-  .mapped .part { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .mapped:not(.broad, .full) { grid-template-columns: minmax(0, 1fr) 290px; }
+  .mapped:not(.broad, .full) .part { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+}
+@media (min-width: 1760px) {
+  .mapped.broad { grid-template-columns: minmax(0, 1fr) 290px; }
+  .mapped.broad .part { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
 }
 
 details summary { cursor: pointer; color: var(--color-text-secondary); }
@@ -124,9 +129,11 @@ details ul { margin-top: 8px; font-size: .9em; overflow-wrap: anywhere; }
 
 @media (max-width: 820px) {
   .lab { grid-template-columns: minmax(0, 1fr); }
-  nav { flex-flow: row wrap; padding: 12px; }
+  .lab { grid-template-rows: auto 1fr; }
+  nav { flex-flow: row nowrap; align-items: center; overflow-x: auto; padding: 8px 12px; scrollbar-width: thin; scrollbar-color: #5a667d var(--color-background-inverse); }
   nav h2, nav .system { display: none; }
-  nav .brand { width: 100%; }
+  nav div { display: contents; }
+  nav a, nav .brand { flex: none; white-space: nowrap; }
   main { padding: 24px 16px 48px; }
   .row, .answer { grid-template-columns: minmax(0, 1fr); }
   .row .when { grid-column: 1; text-align: left; }

@@ -159,7 +159,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Map | the parts of the system and what uses what, in order, as a web or in rings. Each box says how many settings and options it has; choose one to see them, with its goals and questions, and what stops with it. Drawn by `CascodeWeb.Map`, with G6 |
 | Running | what runs in this process now and what it watches: cells, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
-| Options | for each part and role, what could fill it, its ranges, where each option stands and the evidence with links; which have none ([docs/options.md](../docs/options.md)) |
+| Options | for each part and role that has options: what could fill it, its ranges, where each option stands and the evidence with links ([docs/options.md](../docs/options.md)) |
 
 The pages follow the light or dark setting of your browser, and look for new files every five seconds.
 
