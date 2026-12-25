@@ -51,7 +51,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import bench
+from . import bench, claude
 from .project import Project, _glob_re
 from .questions import DRAWS, FEWEST
 
@@ -189,8 +189,7 @@ class Claude(Model):
         left = self._left()
         if self.usd <= 0.01:
             raise Over("the money for it is spent")
-        cmd = ["claude", "-p", "--model", self.c["claude"], *self.flags, "--restricted", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--output-format", "json",
-               "--max-budget-usd", f"{self.usd:.2f}"]
+        cmd = claude.command(self.c["claude"], "--output-format", "json", "--max-budget-usd", f"{self.usd:.2f}", before=(*self.flags, "--restricted"))
         shape = f"\n\nAnswer with JSON of this schema, and nothing else:\n{json.dumps(schema)}" if schema else ""
         with tempfile.TemporaryDirectory(prefix="morphogen-adviser-") as empty:
             try:

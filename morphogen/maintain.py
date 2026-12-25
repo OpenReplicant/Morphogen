@@ -124,8 +124,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import bench, files, hopper, options, questions as qs, research as rs, sysmap
-from .improve import DEFAULT_WORKER
+from . import bench, claude, files, hopper, options, questions as qs, research as rs, sysmap
 from .parts import goals as part_goals
 from .project import Project, ProjectError, local_config
 from .sandbox import SETTINGS as SANDBOX, SandboxError, named as sandbox_named
@@ -964,8 +963,7 @@ class Maintain:
         cmd, minutes = shlex.split(self.c["author"]), float(self.c.get("author_minutes", 60 if self.free else 30))
         by, small = self._by(), cmd == ["model"]
         if cmd == ["claude"]:
-            cmd = [*shlex.split(DEFAULT_WORKER), "--restricted"]
-            cmd[cmd.index("--model") + 1] = str(self.c.get("author_model", "sonnet"))
+            cmd = claude.worker(str(self.c.get("author_model", "sonnet")), "--restricted")
         tried = []
         q = qs.Questions(self.tree)
         for r in q.names():

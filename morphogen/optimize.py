@@ -37,6 +37,7 @@ from typing import Any, Callable, Protocol
 
 import yaml
 
+from . import claude
 from . import judge as judge_mod
 
 
@@ -304,9 +305,8 @@ class ClaudeCLI:
             prompt = "\n\n".join(m.get("content", "") if isinstance(m.get("content"), str) else
                                    json.dumps(m.get("content")) for m in prompt)
         with tempfile.TemporaryDirectory(prefix="morphogen-lm-") as d:
-            r = subprocess.run([self.command, "-p", "--model", self.model, "--tools", "", "--strict-mcp-config",
-                                "--no-session-persistence", "--output-format", "json", "--system-prompt", self.SYSTEM],
-                               input=prompt, cwd=d, capture_output=True, text=True, timeout=self.timeout)
+            cmd = claude.command(self.model, "--output-format", "json", "--system-prompt", self.SYSTEM, program=self.command)
+            r = subprocess.run(cmd, input=prompt, cwd=d, capture_output=True, text=True, timeout=self.timeout)
         if r.returncode != 0:
             raise RuntimeError(f"{self.command} -p failed ({r.returncode}): {(r.stderr or r.stdout)[-400:]}")
         out = json.loads(r.stdout)
