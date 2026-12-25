@@ -76,6 +76,45 @@ document.addEventListener("alpine:init", function () {
     };
   });
 
+  // The hopper's filters, by topic and state, kept in the address (?topic=&state=). A link to a hidden entry (#id)
+  // clears them. Without JavaScript every entry is listed.
+  Alpine.data("hopper", function () {
+    return {
+      off: true, none: false, countText: "",
+      init: function () {
+        var self = this;
+        this.form = this.$root.querySelector("form");
+        this.items = Array.prototype.slice.call(this.$root.querySelectorAll("li[data-state]"));
+        var params = new URLSearchParams(location.search), f = this.form;
+        ["topic", "state"].forEach(function (name) {
+          f[name].value = params.get(name) || "";
+          if (f[name].selectedIndex < 0) f[name].value = "";
+        });
+        this.off = false;
+        this.apply();
+        window.addEventListener("hashchange", function () {
+          var target = document.getElementById(location.hash.slice(1));
+          if (target && target.hidden) { f.reset(); f.topic.value = ""; f.state.value = ""; self.apply(); target.scrollIntoView(); }
+        });
+      },
+      apply: function () {
+        var topic = this.form.topic.value, state = this.form.state.value, shown = 0;
+        this.items.forEach(function (li) {
+          var ok = (!topic || li.dataset.topics.split(" ").indexOf(topic) !== -1) && (!state || li.dataset.state === state);
+          li.hidden = !ok;
+          if (ok) shown++;
+        });
+        this.countText = shown + " of " + this.items.length + " shown";
+        this.none = shown === 0 && this.items.length > 0;
+        var p = new URLSearchParams();
+        if (topic) p.set("topic", topic);
+        if (state) p.set("state", state);
+        var qs = p.toString();
+        history.replaceState(null, "", (qs ? "?" + qs : location.pathname) + location.hash);
+      },
+    };
+  });
+
   // Search over data/search.json (fetched from this site only). ?q= from the header's search box fills it in.
   var KIND = { claim: "Claim", paper: "Paper", trial: "Trial", option: "Option", role: "Role", resource: "Resource",
     component: "Component", system: "System", page: "Page" };

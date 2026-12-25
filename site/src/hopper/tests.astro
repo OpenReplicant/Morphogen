@@ -1,0 +1,18 @@
+---
+import Frame from "./Frame.astro";
+import Filters from "./Filters.astro";
+import TestItem from "./TestItem.astro";
+import { getHopper } from "./data.mjs";
+import { TEST_STATES } from "../lib/hopper.mjs";
+const h = await getHopper();
+const root = process.env.MORPHOGEN_SITE_BASE ? h.site.base : "../";
+---
+<Frame h={h} title="Hopper tests" page="hopper/tests.html" depth={1}>
+<section class="hero small-hero"><h1>Tests and results</h1><p class="lede">Each test tries a change on the system and compares it with what was there before.</p></section>
+<div x-data="hopper">
+  <Filters topics={h.data.topics} states={TEST_STATES} label="tests" />
+  {h.data.tests.length === 0 && <p class="empty">No test yet.</p>}
+  <ul class="feed">{h.data.tests.map((t) => <TestItem h={h} t={t} id={h.testId.get(t.name)} claimsPage={`${root}hopper/claims.html`} />)}</ul>
+  <p class="empty" hidden x-bind:hidden="!none">No test matches these filters.</p>
+</div>
+</Frame>

@@ -1,0 +1,14 @@
+---
+import { slugify } from "../lib/text.mjs";
+const { h, p, claimsPage, id, heading = "h2" } = Astro.props;
+const H = heading;
+const claims = h.data.claims.filter((c) => c.paper === p.id);
+---
+<li id={id} data-topics={h.topicKeys(p.topics)} data-state={slugify(p.status)}>
+  <article class="card">
+    <H class="h-title">{p.url ? <a href={p.url} rel="noopener noreferrer">{p.title}</a> : p.title}</H>
+    <p class="meta">{p.id} · {p.status}{p.found && <> · found <time datetime={p.found}>{p.found}</time></>}{p.published && <> · published <time datetime={p.published}>{p.published}</time></>}{p.topics.length > 0 && <> · {p.topics.join(", ")}</>}</p>
+    {p.why && <p class="meta">{p.why}</p>}
+    {claims.length > 0 && <p class="meta">Claims taken from it: {claims.map((c) => <a class="h-ref" href={`${claimsPage}#${h.claimId.get(c.name)}`}>{c.statement}</a>)}</p>}
+  </article>
+</li>

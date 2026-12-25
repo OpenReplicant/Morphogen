@@ -1,0 +1,28 @@
+---
+// The frame of the hopper's pages: the site's own frame in the lab's colours, the pages of the hopper, and what a
+// reader has to know before believing any of it.
+import Base from "../layouts/Base.astro";
+import { issueUrl } from "../lib/steer.mjs";
+const { h, title, page, depth = 0 } = Astro.props;
+const u = "../".repeat(depth);
+const root = process.env.MORPHOGEN_SITE_BASE ? h.site.base : u;
+const pages = [["hopper.html", "Overview"], ["hopper/claims.html", "Claims"], ["hopper/tests.html", "Tests and results"], ["hopper/papers.html", "Papers"]];
+const object = issueUrl(h.site.repo, "Objection to the research hopper: ",
+  "Which claim or test (its address on the page):\n\n\nWhat is wrong, and where the paper says otherwise:\n\n", h.site.labels.dispute);
+---
+<Base site={h.site} title={title} depth={depth} current="hopper.html" hopper>
+<nav class="h-nav" aria-label="Research hopper"><ul>{pages.map(([href, text]) => <li><a href={root + href} aria-current={href === page ? "page" : undefined}>{text}</a></li>)}<li><a href={root + "hopper/feed.xml"}>Feed (Atom)</a></li><li><a href={root + "hopper/hopper.json"}>hopper.json</a></li></ul></nav>
+{!h.data.written && <p class="h-note">There is no data to show: the file could not be read when this page was built.</p>}
+{h.data.written && h.stale && <p class="h-note">This may be out of date: {h.stale} when this page was built, so it shows the copy kept with the site, written <time datetime={h.data.written}>{h.data.written.slice(0, 10)}</time>, {h.age} {h.age === 1 ? "day" : "days"} old at that time.</p>}
+<slot />
+<aside class="h-read" aria-labelledby="read-h">
+  <h2 id="read-h">Before you rely on this</h2>
+  <ul>
+    <li>A model read the papers and wrote the claims, the chances, the reasons and the tests.</li>
+    <li>A program checked each quoted sentence against the paper's text. No person reviewed the rest.</li>
+    <li>A result holds for this one system under its conditions. It says nothing against the paper anywhere else.</li>
+    <li>If something here is wrong, or you wrote one of these papers and object, <a href={object} rel="noopener noreferrer">open an issue on GitHub</a>. You need a GitHub account.</li>
+  </ul>
+  {h.data.written && <p class="muted small">Data written <time datetime={h.data.written}>{h.data.written.slice(0, 10)}</time>{h.data.system.name && <> for the system {h.data.system.repo ? <a href={h.data.system.repo} rel="noopener noreferrer">{h.data.system.name}</a> : h.data.system.name}</>}.</p>}
+</aside>
+</Base>

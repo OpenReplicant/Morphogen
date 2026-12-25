@@ -83,6 +83,30 @@ The funding figures themselves (a bar, price, share funded, a "ready" badge and 
 
 Morphogen's own demo builds from [config.toml](config.toml), which points at [demos/research-loop](../demos/research-loop).
 
+## The hopper
+
+`hopper.html` and the pages under `hopper/` show the research hopper: the topics searched for, the papers found, the
+claims taken from them, the tests made of those claims and their results, with an Atom feed (`hopper/feed.xml`) and the
+data (`hopper/hopper.json`). They are built only when the config has a `[hopper]` table.
+
+The input is one `hopper.json` of version 1: `version`, `written`, `system`, `topics`, `papers`, `claims`, `tests`.
+[src/lib/hopper.mjs](src/lib/hopper.mjs) is the reader and lists every field and state it takes;
+[test/hopper-sample.json](test/hopper-sample.json) is a made-up example, which the reader refuses outside the tests.
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `[hopper] source`, or `MORPHOGEN_SITE_HOPPER` | a path or an https address, read at each build | the copy |
+| `[hopper] copy` | the committed file, shown with its date and age when the source cannot be read | `hopper.json` |
+| `[hopper] site_url`, or `MORPHOGEN_SITE_URL` | the site's address, for the feed's links | `https://<owner>.github.io/<repo>/` |
+
+A broken entry is left out with a warning in the build log. A quote is shown only if it was checked against the paper's
+text and is one sentence of at most 400 characters. Only https links to arxiv.org and github.com become links.
+
+To rebuild the public page daily: set Pages to "GitHub Actions" in the repository's settings; uncomment `schedule` (and
+`push`) in [site.yml](../.github/workflows/site.yml); and give it the data, either by committing a new `hopper.json`
+here or by setting the repository variable `HOPPER_SOURCE` to its https address. Run the workflow by hand once first.
+GitHub turns scheduled workflows off in a public repository after 60 days without activity.
+
 ## Working on the templates
 
 Needs Node 22.23.4 or later (the workflows use 24.5.0).
