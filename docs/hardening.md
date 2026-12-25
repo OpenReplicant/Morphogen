@@ -13,8 +13,8 @@ fork) is what this page is about.
 |---|---|---|
 | Actions pinned by commit, and a workflow may only read unless a job needs more | a tag can be moved to other code | done here; look again at every new workflow |
 | Check that a pinned commit belongs to the repository it names (zizmor, `impostor-commit`) | a commit of a fork can be pinned by mistake | open |
-| Look up every locked package in [OSV](https://osv.dev) each day, and at each pull request | new flaws are found in old versions | tried once by hand, 2026-12-25; open |
-| Wait some days before a new version of a package is taken, except to mend a flaw | most poisoned releases are found within days | open |
+| Look up every locked package in [OSV](https://osv.dev) each day, and at each pull request | new flaws are found in old versions | the Elixir packages at each pull request (`mix hex.audit`); Python and each day: open |
+| Wait some days before a new version of a package is taken, except to mend a flaw | most poisoned releases are found within days | Elixir: a week (`hex: [cooldown: "7d"]`); Python: open |
 | Give the paper reader, the researcher and the author no more than two of: strangers' text, private data, acting outside | nothing yet stops prompt injection for certain | to be checked for each |
 | Attack trials: strangers' text that tries to steer each agent that reads it | a rule that is not tried is a hope | open |
 | Read `judge.yml` again as an attacker: it runs on `pull_request_target`, beside secrets | that event runs with the rights of the repository | open |
@@ -63,8 +63,19 @@ reach all of it. So what is not trusted runs in a container, as the judge's cand
 | A mailbox has no limit | count and refuse at the door |
 | LiveView: rights checked only in `mount` | check again in each event |
 
-Tools: `mix hex.audit` (retired packages), `mix_audit` (known flaws), [Sobelow](https://github.com/nccgroup/sobelow) (Phoenix), and the
-Erlang Ecosystem Foundation's [security guides](https://security.erlef.org).
+What there is to use, looked up on 2026-12-25:
+
+| Tool | For | |
+|---|---|---|
+| [Hex](https://hex.pm/blog/hex-v25-released) 2.5 or later | `mix hex.audit` fails on a known flaw or a withdrawn package; `cooldown` waits with new releases | in use |
+| [Sobelow](https://hex.pm/packages/sobelow) | faults in Phoenix code: injection, missing checks, unsafe calls | next |
+| [OSV-Scanner](https://google.github.io/osv-scanner/supported-languages-and-lockfiles) | known flaws in `mix.lock`, Python and images with one tool | next |
+| [mix_sbom](https://github.com/erlef/mix_sbom) | the list of what is in a release | with the first release |
+| [Hex's staged publishing](https://hex.pm/blog/announcing-workload-identity-and-staged-publishing) | publishing from GitHub without a stored key, and a person's yes for each release | if we publish on Hex |
+| [StreamData](https://hex.pm/packages/stream_data) | made-up input thrown at parsers and at the judge's borders | later |
+
+The Erlang Ecosystem Foundation gives out the CVE numbers for Erlang, Elixir and Hex packages ([cna.erlef.org](https://cna.erlef.org)). What we did not find:
+CodeQL for Elixir, a fuzzer guided by coverage, and anything for agents. The last is a gap that the checks above could fill.
 
 On 2026-12-25 a search of the Elixir code of Morphogen, Cascode and Graphboard found none of the calls in rows two to five on input from outside. That was
 a search for words, not a review.

@@ -10,6 +10,8 @@ defmodule Morphogen.MixProject do
       elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
+      # a release is taken when it is a week old, by when most that were tampered with have been found
+      hex: [cooldown: "7d"],
       deps: [
         {:cascode_web,
          git: "https://github.com/OpenReplicant/Cascode.git",
