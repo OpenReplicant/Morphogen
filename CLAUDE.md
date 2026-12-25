@@ -82,7 +82,7 @@ nothing.
 - Model calls: through this session's Claude Code (the user's subscription), never an API key. Headless runs and
   subagents use sonnet (`claude -p --model sonnet`). GEPA's reflection does this through `optimize.ClaudeCLI`.
   `MORPHOGEN_LIVE_MODEL=1` runs the one live GEPA test.
-- Mapping lives with the mapper (graphboard), files only between them: docs/contract.md.
+- A mapper and Morphogen share files only (Morphogen's `map` skill is one mapper): docs/contract.md.
 
 ## Next
 Substrate's `docs/replan-handoff.md` has the order. For the judge, later items (a model-based selector, a bubblewrap
