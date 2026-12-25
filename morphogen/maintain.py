@@ -37,6 +37,7 @@ operator's settings, in morphogen.local.yaml, which no commit can change:
       live_days: 7               # for how long after a merge it is looked at, at most
       base: main                 # the branch that changes go to
       research: {papers: 3, usd: 2}    # papers, once a day (hopper.py, which lists the settings). Left out: nothing is watched or read
+      options: true            # once a day, options are looked for in public catalogs for one part (below). Left out: nothing is asked of them
 
 It works in a clone of its own (`dir`, default .morphogen/maintain), never in the operator's checkout, and pushes branches named
 `maintain/QUESTION` and `maintain/QUESTION@live`, with nothing in them but the question's own files and the change that was tried.
@@ -44,6 +45,12 @@ It works in a clone of its own (`dir`, default .morphogen/maintain), never in th
 DIR/research, beside the clone: nothing of that is pushed by itself, unless `publish` names a branch for hopper.json. When nothing is broken and
 nothing else can go on, it takes the best waiting test: the author gets the change in words and the checked claim, never the paper's text, and
 all else goes on as for any question. The question's branch holds the claim too, with what came of it.
+
+**Options** (`options: true`). Once a day it looks for options for one part or role (options.py): one not looked at for longest, then one with a
+trial, then the one with the fewest options. It takes a part with a trial, and one whose words were chosen (`search:`, or a kind of model); without
+an author to choose what fits, only the latter. The new candidate entities go on a branch `maintain/options-PART-DAY`, with a pull request. No other
+is looked for while that one waits, and what a closed one held is not offered again. What is asked of the catalogs is only words of the part
+(docs/options.md), and nobody sees them before they are sent: so it is off until named.
 
 **It merges nothing.** While a pull request of its own waits for a yes, it waits too: the next change is measured on top of what was
 decided. One that is closed is a no, and is not offered again.
@@ -117,7 +124,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import bench, files, hopper, questions as qs, research as rs, sysmap
+from . import bench, files, hopper, options, questions as qs, research as rs, sysmap
 from .improve import DEFAULT_WORKER
 from .parts import goals as part_goals
 from .project import Project, ProjectError, local_config
@@ -209,7 +216,7 @@ class Maintain:
         self.root = Path(root).resolve()
         c = (local_config(self.root) if cfg is None else cfg).get("maintain") or {}
         known = {"work", "author", "author_env", "ideas", "author_every_h", "author_way", "author_model", "author_usd", "author_minutes", "author_url", "author_key",
-                 "author_request", "escalate", "trials", "hide", "dir", "base", "live", "live_days", "research", *SANDBOX}
+                 "author_request", "escalate", "trials", "hide", "dir", "base", "live", "live_days", "research", "options", *SANDBOX}
         if set(c) - known:
             raise MaintainError(f"maintain: unknown settings {sorted(set(c) - known)}")
         self.c = c
@@ -258,6 +265,8 @@ class Maintain:
             if p.is_absolute() or ".." in p.parts or not p.parts:
                 raise MaintainError(f"maintain: hide: {h} is not a path within the repository")
         self.base = c.get("base", "main")
+        if type(c.get("options", False)) is not bool:
+            raise MaintainError("maintain: options is true or false")
         try:
             self.research = hopper.settings({"maintain": c}) if "research" in c else None
         except rs.ResearchError as e:
@@ -316,9 +325,10 @@ class Maintain:
         day = self._day() if self.research else ""
         if self.research and not said:
             said = self._take(waits, broken)
+        looked = self._options_day() if self.c.get("options") else ""
         said = said or (waits[0] if waits else f"nothing is asked on origin/{self.base}. `morphogen ask` writes a question; commit and push it")
         bare = [] if self.sandbox or self.c.get("trials") else ["(trials run here without a sandbox)"]
-        return "\n".join([*(f"passed over: {b}" for b in broken), said, *([day] if day else []), *bare])
+        return "\n".join([*(f"passed over: {b}" for b in broken), said, *([day] if day else []), *([looked] if looked else []), *bare])
 
     def _state(self, **new) -> dict:
         """What only this clone knows: the question under way (`question`), the day of the last look at it in use (`looked`), when its
@@ -354,6 +364,70 @@ class Maintain:
             said = f"{type(e).__name__}: {e}"
         self._state(research_day=rs.today())
         return f"research: {said}"
+
+    # ---- options from catalogs
+
+    def _options_day(self) -> str:
+        """Once a day, options for one part, as a pull request; what it did, or "". What fails is said and holds up nothing."""
+        state = self._state()
+        kept = state.get("options", {})
+        if kept.get("day") == rs.today():
+            return ""
+        try:
+            said = self._look_for_options(kept)
+        except Exception as e:
+            said = f"{type(e).__name__}: {e}"
+        self._state(options={**self._state().get("options", {}), "day": rs.today()})
+        self._clean()
+        self._to_base()
+        return f"options: {said}" if said else ""
+
+    def _look_for_options(self, kept: dict) -> str:
+        self._clean()
+        self._to_base()
+        if (name := kept.get("pr")) and (pr := self._pr(name)):
+            if pr["state"] == "OPEN":
+                return ""
+            if pr["state"] == "CLOSED":         # a no: what it held is not offered again
+                kept["no"] = sorted({*kept.get("no", []), *kept.get("offered", [])})
+            kept = {k: v for k, v in kept.items() if k not in ("pr", "offered")}
+            self._state(options=kept)
+        looked, ask = kept.get("looked", {}), options.author({"maintain": self.c})
+        targets, have, can = options._map(self.tree)[0], options.listing(self.tree), []
+        for ident, e in targets.items():
+            kind = ident.split(":")[0]
+            if kind not in ("component", "airesource"):
+                continue
+            trial = (self.tree / "questions/trials" / f"{ident.rsplit('/', 1)[-1]}.yaml").is_file()
+            need = options.need(e)
+            if need.phrases and (need.chosen or trial and ask):
+                can.append((looked.get(ident, ""), not trial, len(have.get(ident, [])), ident))
+        month = (dt.date.today() - dt.timedelta(days=30)).isoformat()
+        can = sorted(x for x in can if x[0] < month)
+        if not can:
+            return ""
+        ident = can[0][3]
+        r = options.find(self.tree, ident, ask=ask, skip=set(kept.get("no", [])))
+        looked[ident] = rs.today()
+        self._state(options={**kept, "looked": looked})
+        short = ident.rsplit("/", 1)[-1]
+        if not r["new"]:
+            return f"none found for {short}" + "".join(f"; {n}" for n in r["notes"])
+        name = f"options-{rs.slug(short, 40)}-{rs.today()}"
+        self.git("checkout", "-q", "--no-track", "-B", f"maintain/{name}", f"origin/{self.base}")
+        # the files were written on the base's tree, and are still there
+        self.git("add", "-f", "--", *r["wrote"])
+        self.git("commit", "-q", "-m", f"options: {len(r['new'])} found for {short}")
+        self.git("push", "-q", "origin", "HEAD")
+        rows = "".join(f"| `{e['metadata']['name']}` | {e['spec']['morphogen']['docs']['url']} | {_code(e['spec']['morphogen'].get('licence', 'none found'))} | "
+                       f"{_code(e['spec']['morphogen'].get('version', '-'))} | {_code(e['metadata']['description'])} |\n" for e in r["new"])
+        body = (f"Options for `{short}` that public catalogs list. Nothing of them was tried, and nothing in the system changes: merged, they are on the "
+                f"map as candidates.\n\nAsked {', '.join(r['catalogs'])} for {', '.join(_code(p) for p in r['asked'])}; chosen by {_code(r['chosen_by'])}.\n\n"
+                f"| Option | Source | Licence | Version | What it says it is |\n| --- | --- | --- | --- | --- |\n{rows}\n"
+                "Made by `morphogen maintain`; nothing merges it but you, and closing it is a no.\n")
+        url = self._open(name, f"Options found for {short}", body)
+        self._state(options={**kept, "looked": looked, "pr": name, "offered": [e["spec"]["morphogen"]["docs"]["url"] for e in r["new"]]})
+        return f"{len(r['new'])} found for {short}: {url}"
 
     def _take(self, waits: list[str], broken: list[str]) -> str:
         """The best test from a paper that waits, when nothing else could go on and nothing is broken. "" when there is none to take."""
@@ -455,6 +529,13 @@ class Maintain:
             print(f"status.json is not written: {type(e).__name__}: {e}", file=sys.stderr)
         self._map()
 
+    def _asked(self) -> dict:
+        """The questions as status.json has them: also those on branches, with their pull requests."""
+        try:
+            return {e["name"]: e for e in json.loads((self.dir / "status.json").read_text())["questions"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+
     def _map(self) -> None:
         """Writes DIR/map.json (system/README.md has its form): the map as origin/BASE of this clone has it, whatever branch is being worked on.
         It only reads, and nothing about it stops maintain."""
@@ -466,7 +547,7 @@ class Maintain:
                 tar = subprocess.run(["git", "archive", commit], cwd=self.tree, capture_output=True, check=True, timeout=600).stdout
                 with tempfile.TemporaryDirectory(prefix="morphogen-map-") as tmp:
                     subprocess.run(["tar", "-x"], cwd=tmp, input=tar, check=True, timeout=600)
-                    got = {"commit": commit, **sysmap.read(tmp)}
+                    got = {"commit": commit, **sysmap.read(tmp, self._asked())}
             except Exception as e:
                 got = {"error": sysmap.cut(f"{type(e).__name__}: {e}", 500)}
             got = json.loads(json.dumps({"version": 1, **got}, default=str))
