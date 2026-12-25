@@ -2,7 +2,7 @@
 #
 #   suite            the whole Python suite, sandbox none (CLAUDE.md, "Checks before every commit")
 #   suite-podman     the test files that start candidates, with these in rootless Podman, on three machines at once. A file
-#                    that names neither the fixtures nor MORPHOGEN_TEST_SANDBOX runs the same without, so `suite` has run it
+#                    that takes nothing from tests/ and does not name MORPHOGEN_TEST_SANDBOX runs the same without, so `suite` has run it
 #   system           the Elixir layer's tests, offline: no test opens a connection beyond 127.0.0.1
 #   base-red-team    main's red team against the candidate's code: every cheat main refuses must still be
 #                    refused. It stops at once if the pull request changes nothing in tests/ (then `suite` ran the
@@ -56,7 +56,7 @@ jobs:
         run: |
           loops="test_improve test_optimize test_judge"
           files=
-          for f in $(grep -lE 'fixture|SANDBOX' tests/test_*.py); do
+          for f in $(grep -lE 'from tests|SANDBOX' tests/test_*.py); do
             n=$(basename "$f" .py)
             case " $loops " in *" $n "*) p=loops ;; *) p=rest ;; esac
             [ "$n" != test_redteam ] || p=red-team
