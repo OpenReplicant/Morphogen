@@ -38,6 +38,12 @@ defmodule Morphogen.PageTest do
   }
   @held %{"answers" => %{"shorter" => %{"result" => "holds", "gain" => 5.5, "from" => 4.0, "to" => 7.0}}}
 
+  test "a time of one minute is not told as several" do
+    now = ~U[2026-12-24 12:00:00Z]
+    assert Morphogen.Page.LabLive.ago(DateTime.add(now, -100), now) == "just now"
+    assert Morphogen.Page.LabLive.ago(DateTime.add(now, -120), now) == "2 minutes ago"
+  end
+
   test "with nothing there it says how to ask", %{dir: dir} do
     assert page(dir) =~ "has written no status here yet"
     assert page(dir) =~ "morphogen ask"

@@ -826,7 +826,7 @@ defmodule Morphogen.Page.LabLive do
 
   def ago(t, now) do
     case DateTime.diff(now, t) do
-      s when s < 90 -> "just now"
+      s when s < 120 -> "just now"
       s when s < 7_200 -> "#{div(s, 60)} minutes ago"
       s when s < 172_800 -> "#{div(s, 3600)} hours ago"
       s -> "#{div(s, 86_400)} days ago"
