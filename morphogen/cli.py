@@ -6,6 +6,7 @@
     morphogen questions next|show|check|... ROOT   # the questions, one step at a time (morphogen/questions.py)
     morphogen research day ROOT                    # new papers, their claims, and tests of them here (morphogen/hopper.py)
     morphogen options [PART]                       # what could fill each part, and its ranges; `options find PART` looks for more
+    morphogen security [check|compare|ask]         # what is unsafe: the Rule of Two on the map, and what scanners found (docs/security.md)
     morphogen status
     morphogen structure check|scope|render|kpis FILE [CELL] [--observed FILE]
     morphogen measure TARGET [--ref main]
@@ -236,6 +237,11 @@ def cmd_options(a) -> int:
     return options.main(a.args, _root())
 
 
+def cmd_security(a) -> int:
+    from . import security
+    return security.main(a.args, _root())
+
+
 def cmd_maintain(a) -> int:
     from . import maintain, start
     if need := start.missing(_root()):
@@ -310,6 +316,10 @@ def main(argv: list[str] | None = None) -> int:
     opt = sub.add_parser("options", add_help=False, help="what could fill each part or role, and its ranges; `find PART` searches public catalogs "
                          "for more (docs/options.md)")
     opt.set_defaults(fn=cmd_options)
+
+    sec = sub.add_parser("security", add_help=False, help="what is unsafe: the Rule of Two on the map, and what scanners found; `compare` two reports; "
+                         "`ask` a question for each finding (docs/security.md)")
+    sec.set_defaults(fn=cmd_security)
 
     sa = sub.add_parser("status", help="where the project stands: sources, cells on the trunk, what is missing, the next step")
     sa.set_defaults(fn=cmd_status)
@@ -450,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
 
     argv = sys.argv[1:] if argv is None else argv
     # what comes after `questions` is its own, --help too, which argparse would take for this parser's
-    own = {"questions": cmd_questions, "research": cmd_research, "options": cmd_options}.get(argv[0] if argv else "")
+    own = {"questions": cmd_questions, "research": cmd_research, "options": cmd_options, "security": cmd_security}.get(argv[0] if argv else "")
     a = argparse.Namespace(fn=own, args=argv[1:]) if own else ap.parse_args(argv)
     try:
         return a.fn(a)

@@ -46,6 +46,7 @@ from pathlib import Path
 
 import yaml
 
+from . import security
 from .files import shipped
 from .parts import goals
 from .project import Project, ProjectError, local_config
@@ -199,6 +200,31 @@ def ask_person(q: Questions, text: str, because: str | None = None, kind: str = 
     return name
 
 
+FINDING = "security finding "      # how `asked.because` begins of a question that `morphogen security ask` wrote
+
+
+def ask_finding(q: Questions, f: dict, at: str | None = None) -> tuple[str, bool]:
+    """A question from a finding of security.py: its name, and whether it is new. The same finding asks once, whatever became of it."""
+    part = str(f.get("of") or "").rsplit("/", 1)[-1]
+    slug = re.sub(r"[^a-z0-9]+", "-", f"{f['kind']} {part}".lower()).strip("-")[:48].strip("-")
+    name = f"{slug}-{hashlib.sha256(f['id'].encode()).hexdigest()[:8]}"
+    if q.path(name).exists():
+        return name, False
+    what = f"{part or 'the system'}: {f['says']}"
+    q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": name},
+             "spec": {"question": f"{'What is true, and is it safe' if f['kind'].endswith('unknown') else 'What makes this safe'}? {what}",
+                      "kind": "explain" if f["kind"].endswith("unknown") else "fix", **({"of": f["of"]} if f.get("of") else {}),
+                      "asked": {"at": at or now(), "because": f"{FINDING}{f['id']}",
+                                "evidence": {f"{i} {e['about']}".replace("_", " "): e["says"] for i, e in enumerate(f["evidence"], 1)}}}})
+    return name, True
+
+
+def for_a_person(s: dict) -> bool:
+    """Whether a question came from a finding and has no trial yet. No part's own trial measures that, so no author is asked: what a person or
+    `propose` offers is carried on like any other."""
+    return str((s.get("asked") or {}).get("because", "")).startswith(FINDING) and not s.get("trial")
+
+
 # ------------------------------------------------------------------ next
 
 def state(spec: dict) -> str:
@@ -254,7 +280,7 @@ def show(q: Questions, name: str) -> dict:
 
 def _patched(q: Questions, project: Project, part: str, patch: str, reverse: bool = False) -> list[str]:
     """The files a patch changes (or `reverse`, taken out again), when it does so within what the map lets change in `part`, its ranges and
-    choices too, and changes none of what it `keep`s. It may only edit files that are there. It is read as bytes, as git will: a carriage return in it is
+    choices too, changes none of what it `keep`s, and brings no finding of `morphogen security`. It may only edit files that are there. It is read as bytes, as git will: a carriage return in it is
     no new line."""
     if re.search(r"^(new file|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
         raise QuestionError("a change only edits the text of files that are there")
@@ -280,6 +306,8 @@ def _patched(q: Questions, project: Project, part: str, patch: str, reverse: boo
             raise QuestionError(f"{', '.join(gone)}: a change only edits files, and deletes none")
         if wrong := project.check_changes([part], files, *trees) or _beyond(project, part, files, *trees):
             raise QuestionError("; ".join(wrong))
+        if not reverse and (new := security.brought(q.root, trees[1])):       # what is taken back was there before
+            raise QuestionError("; ".join(new))
     return files
 
 

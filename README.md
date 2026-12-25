@@ -114,7 +114,8 @@ through **by hand**, before `maintain` existed. Sources:
 - No image or package is published: you build the image, or install from this repository.
 - Pull requests are for GitHub only, and it has been tried on Linux only.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
-- What is still open against attackers from outside is in [docs/hardening.md](docs/hardening.md).
+- What is unsafe in a system is told by the map and by files of scanners that you run ([docs/security.md](docs/security.md)). The attack trial has been run on
+  a stand-in without a model only. What is still open against attackers from outside is in [docs/hardening.md](docs/hardening.md).
 
 ## More
 

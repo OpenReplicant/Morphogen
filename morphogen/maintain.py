@@ -434,7 +434,8 @@ class Maintain:
             return ""
         self._clean()
         self._to_base()
-        if any(r["kind"] == "fix" for r in qs.rank(qs.Questions(self.tree), [])) or any(i.get("status") == "breach" for _, i in self._items().values()):
+        q = qs.Questions(self.tree)
+        if any(r["kind"] == "fix" and not qs.for_a_person(q.read(r["name"])["spec"]) for r in qs.rank(q, [])) or any(i.get("status") == "breach" for _, i in self._items().values()):
             return ""
         for name in hopper.waiting(self.tree, self.home):
             if f"maintain/{name}" in self._state().get("prs", {}):
@@ -828,6 +829,9 @@ class Maintain:
 
     def _propose(self, q: qs.Questions, s: dict) -> None:
         """Asks the author for changes to try, unless it was asked just now."""
+        if qs.for_a_person(s):
+            raise Waits("waits for you: it is a finding of `morphogen security`, and no author is asked. Offer a change to a part whose trial "
+                        "attacks the agent (`morphogen questions propose`, docs/security.md), or mend it by hand and take the question's file away")
         name, state = s["name"], self._state()
         kept = state.get("ideas", {})
         got, why = kept["got"] if kept.get("question") == name else [], ""      # of a step that was cut off

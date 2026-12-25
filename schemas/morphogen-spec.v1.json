@@ -18,6 +18,17 @@
         }
       ]
     },
+    "Said": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*(yes|no)\\s*\\|\\s*\\S[\\s\\S]*\\|\\s*\"[\\s\\S]+\"\\s*$"
+        }
+      ]
+    },
     "Option": {
       "description": "An option for a role: carried by a Component with `spec.lifecycle: candidate`.",
       "type": "object",
@@ -291,6 +302,33 @@
         "search": {
           "$ref": "#/$defs/StringOrList",
           "description": "Words to ask public catalogs for options (`morphogen options find`), on a part or a role. They leave the machine."
+        },
+        "rule_of_two": {
+          "type": "object",
+          "description": "What somebody who steers the part with words could use (`morphogen security`, docs/security.md). Each is `yes | FILE | \"QUOTE\"` or `no | FILE | \"QUOTE\"`, the quote being looked up. A bare yes counts, a bare no does not, and what is left out is not known, which is not safe.",
+          "additionalProperties": false,
+          "properties": {
+            "untrusted_input": {
+              "$ref": "#/$defs/Said",
+              "description": "It reads text that strangers can write: web pages, mail, papers, issues, packages."
+            },
+            "private_data": {
+              "$ref": "#/$defs/Said",
+              "description": "It has private data, or access to what is sensitive."
+            },
+            "acts_outside": {
+              "description": "It sends something out, or changes something. `asks` in place of yes: only after a person's yes to each time.",
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(yes|no|asks)\\s*\\|\\s*\\S[\\s\\S]*\\|\\s*\"[\\s\\S]+\"\\s*$"
+                }
+              ]
+            }
+          }
         }
       }
     },

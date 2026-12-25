@@ -69,6 +69,8 @@ The words, for the judge:
   `keep` holds a setting fixed inside a file `change` opens.
 - **What it should reach:** `goal`, one measure with its direction, the number that is good enough and the number now
   (section 4). A trial and a KPI go by it.
+- **What it could be used for:** on each part that a model decides in, `rule_of_two`: whether it reads strangers' text, has private data and acts
+  outside, each with its evidence (docs/security.md). Leave out what you did not find: that is told as not known.
 - **How it is judged,** for a part with held-out cases or one that `improve` and `tune` work on (`maintain` needs none
   of this, only a trial): `run` (the workload), `better` (the primary metric and its direction),
   `tests` (must pass), and optionally `score` (a scorer for outputs that are scored, not timed). A scorer

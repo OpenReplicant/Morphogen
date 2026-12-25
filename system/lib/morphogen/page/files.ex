@@ -206,6 +206,16 @@ defmodule Morphogen.Page.Files do
       parent: words(p["parent"]),
       trial: p["trial"] == true,
       options: clean_options(p["options"]),
+      unsafe:
+        for(
+          %{} = f <- list(p["security"]),
+          says = words(f["says"]),
+          do: %{
+            says: says,
+            known: f["kind"] != "rule-of-two-unknown",
+            evidence: f["evidence"] |> list() |> Enum.map(&words/1) |> Enum.filter(& &1)
+          }
+        ),
       goals: for(%{} = g <- list(p["goals"]), says = words(g["says"]), do: %{says: says, target: words(g["target"])}),
       may_change:
         for %{} = c <- list(p["may_change"]), file = words(c["file"]) do
