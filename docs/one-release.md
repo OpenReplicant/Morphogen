@@ -1,6 +1,6 @@
 # One release for all our Elixir programs?
 
-Pete asked (2026-12-22) if our Elixir projects can be packaged as actors in a single binary instead of in containers. Tried and
+The question (2026-12-22) was whether our Elixir projects can be packaged as actors in a single binary instead of in containers. Tried and
 measured the same day with Morphogen, Cascode, its pages and Graphboard.
 
 **Yes, and it works. Build one release. Run it as two nodes: one for the graph, one for the assistant.** What is packaged together and
@@ -19,7 +19,7 @@ env = fn name -> fn -> System.fetch_env!(name) end end    # a function, so a cra
 
 config :morphogen,
   sessions: [
-    {"assistant", %{intent: "answer Pete's messages", kpis: %{}},
+    {"assistant", %{intent: "answer my messages", kpis: %{}},
      loop: fn -> [ledger_path: "assistant.jsonl", tiers: [{Cascode.Tier.System2, gateway: "http://127.0.0.1:8090/v1", model: "m"}]] end,
      now: [url: "http://127.0.0.1:8120", key: env.("GRAPH_KEY")]}
   ],

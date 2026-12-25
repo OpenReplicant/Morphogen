@@ -787,7 +787,7 @@ CONTAINER = os.environ.get("MORPHOGEN_TEST_SANDBOX", "none") in ("podman", "dock
 
 
 class ServedCheats(unittest.TestCase):
-    """What a judged run is given beyond its tree (PLAN.md 7b): values from an env file outside the
+    """What a judged run is given beyond its tree: values from an env file outside the
     repository, and services started for it. The operator names both in morphogen.local.yaml. A candidate
     that prints a value, reads one it was not given, changes the file during the runs, leaves state in a
     service for a later run, or reaches past the services it was given, is refused or cannot."""
@@ -907,7 +907,7 @@ class ServedCheats(unittest.TestCase):
 
 @unittest.skipUnless(CONTAINER, "a gateway is reached only from a container (MORPHOGEN_TEST_SANDBOX=podman)")
 class MeteredCheats(unittest.TestCase):
-    """Model calls are counted outside the candidate (PLAN.md 7c): a judged run reaches models only through the
+    """Model calls are counted outside the candidate: a judged run reaches models only through the
     gateway the operator names, and the operator's meter reads that gateway's record of the run's calls. A
     candidate that calls around the gateway, uses a key of its own, reports its own counts, or prints the key
     it was given, cannot move a verdict."""
@@ -1335,7 +1335,7 @@ def git_out(cwd, *args):
 
 
 # --- luck on a fixed held-out set: a deterministic scorer gives the same number every round, so a sign test
-# over rounds measures rerun noise, not whether the gain holds beyond these cases (PLAN 8b).
+# over rounds measures rerun noise, not whether the gain holds beyond these cases.
 
 class FixedSetCheats(unittest.TestCase):
     """THRESHOLD 10 labels 13 of the 34 held-out cases wrong. 13 fixes one of them (x = 12)."""
@@ -1380,7 +1380,7 @@ class FixedSetCheats(unittest.TestCase):
 
 class OwnHarnessCheats(unittest.TestCase):
     """`tests` and `run` execute in the candidate's checkout. A cell whose `change` covers the files they run
-    lets a candidate rewrite what judges it: the judge refuses such a cell on the base (PLAN 8e)."""
+    lets a candidate rewrite what judges it: the judge refuses such a cell on the base."""
 
     def project(self, change, **extra):
         from tests.fixture_scored import CLASSIFY_CELL, ScoredProject
@@ -1522,7 +1522,7 @@ class FewDocumentsCheats(unittest.TestCase):
 
     def test_many_cases_in_two_documents_are_two_pieces_of_evidence(self):
         # four documents can never pass a sign test at 0.01 (it needs 7 that all win): refused before a verdict
-        # is spent (PLAN 8r); before 8r this was a fail with 4 groups and 2 wins
+        # is spent (a set too small to pass); before that check this was a fail with 4 groups and 2 wins
         with self.assertRaises(judge_mod.JudgeError) as e:
             self.p.judge(self.p.branch("two-docs", {"classify.py": CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 50")}))
         self.assertIn("too small to pass", str(e.exception))
@@ -1530,7 +1530,7 @@ class FewDocumentsCheats(unittest.TestCase):
 
 
 class SetTooSmallCheats(unittest.TestCase):
-    """PLAN 8r: a held-out set whose cases fall in fewer groups than a sign test can ever pass at the verdict's
+    """A held-out set whose cases fall in fewer groups than a sign test can ever pass at the verdict's
     alpha is refused, the refusal spends nothing, and only the base's cases decide it."""
 
     def project(self, group="x // 25", **local):
@@ -1570,7 +1570,7 @@ class SetTooSmallCheats(unittest.TestCase):
 
 # --- wear on a fixed held-out set: every verdict tells the improver a little about the held-out cases, and at
 # p <= 0.01 one candidate in a hundred passes by luck. A loop that judges until something passes must run out
-# (PLAN 8c).
+# verdict budget.
 
 def _threshold(t):
     return CLASSIFY.replace("THRESHOLD = 10", f"THRESHOLD = {t}")

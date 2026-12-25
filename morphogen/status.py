@@ -80,7 +80,7 @@ def _cell_report(proj: Project, name: str, local: dict, tree: Path | None = None
         a = float((lc or {}).get("alpha", judge_mod.HELDOUT_ALPHA)) / v if v else 0.01
         notes.append(f"a verdict here runs at alpha {a:g}: its held-out cases must fall in at least "
                      f"{judge_mod.groups_needed(a)} groups (documents) that all win, or the judge refuses the set "
-                     "as too small to pass (PLAN 8r)")
+                     "as too small to pass")
     out.update(ready=not problems, change=list(c.change) if isinstance(c.change, list) else [c.change] if c.change else [])
     if problems:
         out["problems"] = problems

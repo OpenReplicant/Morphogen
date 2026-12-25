@@ -1,4 +1,4 @@
-"""A request: everything a caller passes to the judge, in one document (PLAN.md, phase 7a).
+"""A request: everything a caller passes to the judge, in one document.
 
 The rules (cells, interfaces, tests, settings) always come from the base commit. A request names only what
 is the caller's or the operator's: which repository, which commits, what to judge, labels, and the local

@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-from . import backstage
+from . import backstage, options
 from .judge import _read_parameter
 from .project import Project, parse_change
 
@@ -98,8 +98,9 @@ def _goals(rules: dict) -> list[dict]:
     return out
 
 
-def read(root: str | Path) -> dict:
-    """{system, parts, links} of the catalog at `root`. Options and roles are not parts of the system. Raises when there is no map to read."""
+def read(root: str | Path, questions: dict | None = None) -> dict:
+    """{system, parts, links, roles} of the catalog at `root`. Options and roles are not parts of the system: each part and each role has its
+    options (options.py), told with what `questions` adds to the files. Raises when there is no map to read."""
     root = Path(root)
     project = Project.load(root)
     if project is None:
@@ -145,8 +146,12 @@ def read(root: str | Path) -> dict:
             if (to := ref(d, "component", ns)) in found:
                 links[(i, to, "needs", None)] = None
 
+    got, roles = options.of_map(root, questions)
+    for p in parts:
+        p["options"] = got.get(p["id"], [])
+
     systems = sorted((p for p in parts if p["kind"] == "System"),        # the one with the project's settings, else the outermost
                      key=lambda p: (not set(found[p["id"]][0].get("spec", {}).get("morphogen") or {}) & set(backstage.SETTINGS),
                                     p["parent"] is not None))
     return {"system": {k: systems[0][k] for k in ("name", "title", "about")} if systems else None, "parts": parts,
-            "links": [dict(zip(("from", "to", "kind", "through"), x)) for x in list(links)[:LINKS]]}
+            "links": [dict(zip(("from", "to", "kind", "through"), x)) for x in list(links)[:LINKS]], "roles": roles}

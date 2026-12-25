@@ -38,6 +38,12 @@ defmodule Morphogen.PageTest do
   }
   @held %{"answers" => %{"shorter" => %{"result" => "holds", "gain" => 5.5, "from" => 4.0, "to" => 7.0}}}
 
+  test "a time of one minute is not told as several" do
+    now = ~U[2026-12-24 12:00:00Z]
+    assert Morphogen.Page.LabLive.ago(DateTime.add(now, -100), now) == "just now"
+    assert Morphogen.Page.LabLive.ago(DateTime.add(now, -120), now) == "2 minutes ago"
+  end
+
   test "with nothing there it says how to ask", %{dir: dir} do
     assert page(dir) =~ "has written no status here yet"
     assert page(dir) =~ "morphogen ask"
@@ -257,6 +263,18 @@ defmodule Morphogen.PageTest do
     File.write!(Path.join(dir, "map.json"), JSON.encode!(Map.merge(map, more)))
   end
 
+  # what the page gives the map to draw
+  defp drawn(html) do
+    [_, data] = Regex.run(~r/data-map="([^"]*)"/, html)
+
+    data
+    |> String.replace("&quot;", ~s("))
+    |> String.replace("&lt;", "<")
+    |> String.replace("&#39;", "'")
+    |> String.replace("&amp;", "&")
+    |> JSON.decode!()
+  end
+
   test "the map: a part's page, what may change in it, and what stops with it", %{dir: dir} do
     assert page(dir, :map) =~ "has written no map here yet"
 
@@ -296,22 +314,33 @@ defmodule Morphogen.PageTest do
 
     write(dir, [question("q", %{"of" => "c:helper-reader"})])
     map = page(dir, :map)
-    assert map =~ "Linked to nothing on the map" and map =~ "at abcdef0" and map =~ ~s(href="/map/c%3Ahelper-reader")
+    assert %{"layout" => "placed", "notes" => [%{"text" => "Linked to nothing on the map"}]} = drawn(map)
+    assert map =~ "at abcdef0" and map =~ ~s(href="/map/c%3Ahelper-reader")
 
     reader = page(dir, :map, %{"part" => "c:helper-reader"})
     assert reader =~ "looks things up" and reader =~ "Why is q slow?"
     assert reader =~ "2 to 10" and reader =~ ~s(<circle cx="50") and reader =~ "ten was &lt;slower&gt;"
+    assert reader =~ ~s(data-selected="c:helper-reader")
     # its own link alone is lit, not the other one of what holds it
-    assert length(Regex.scan(~r/class="line on"/, reader)) == 1
-    assert length(Regex.scan(~r/class="line on"/, page(dir, :map, %{"part" => "c:helper"}))) == 2
+    of = fn id -> Enum.count(drawn(reader)["links"], &(id in &1["of"])) end
+    assert {of.("c:helper-reader"), of.("c:helper")} == {1, 2}
+    # its settings are told on the map too
+    about = fn html -> for p <- drawn(html)["parts"], into: %{}, do: {p["title"], p["about"]} end
+    assert about.(map)["Reader"] == "2 settings"
 
     stops = page(dir, :map, %{"part" => "c:model", "show" => "stops"})
 
-    for name <- ["Model", "Gateway", "Reader", "Helper"],
-        do: assert({name, stops =~ ~s(aria-label="#{name}, stops")} == {name, name != "Helper"})
+    marked = for p <- drawn(stops)["parts"], p["mark"] == "warn", do: p["title"]
+    assert Enum.sort(marked) == ["Gateway", "Model", "Reader"]
+    assert stops =~ "Stops with Model" and stops =~ ~s(href="/map/c%3Agateway?show=stops")
+    tried = page(dir, :map, %{"show" => "tried"})
+    assert about.(tried)["Reader"] == "1 question"
 
-    refute stops =~ "Memory, stops"
-    assert page(dir, :map, %{"show" => "tried"}) =~ "Reader, 1 question"
+    # the other two ways to lay it out have all parts beside each other, and what holds one is linked to it
+    web = page(dir, :map, %{"layout" => "web", "part" => "c:model"})
+    assert %{"layout" => "web", "links" => links} = drawn(web)
+    assert %{"from" => "c:helper", "to" => "c:helper-reader", "loose" => true} in links
+    assert web =~ ~s(href="/map/c%3Agateway?layout=web") and web =~ ~s(href="/map/c%3Amodel?show=stops&amp;layout=web")
     settings = page(dir, :settings)
     assert settings =~ "Helper reader" or settings =~ ">Reader<"
     assert settings =~ "the whole file" and settings =~ "words.md"
@@ -329,10 +358,12 @@ defmodule Morphogen.PageTest do
     )
 
     for show <- ["parts", "tried", "stops", "x"],
-        do: assert(page(dir, :map, %{"part" => "c:a", "show" => show}) =~ "<svg")
+        layout <- ["placed", "web", "rings", "x"],
+        do:
+          assert(%{"parts" => [_ | _]} = drawn(page(dir, :map, %{"part" => "c:a", "show" => show, "layout" => layout})))
 
     write_map(dir, [], [])
-    assert page(dir, :map) =~ "<svg"
+    assert %{"parts" => []} = drawn(page(dir, :map))
     assert page(dir, :settings) =~ "allows no change yet"
 
     odd = [
@@ -440,5 +471,50 @@ defmodule Morphogen.PageTest do
       spec = Page.child_spec(port: 1, dir: dir, password: "a password of enough length", bind: {0, 0, 0, 0})
       refute inspect(spec) =~ "enough length"
     end
+  end
+
+  test "options: each part and role, where each option stands, and which have none", %{dir: dir} do
+    assert page(dir, :options) =~ "has written no map here yet"
+
+    option = %{
+      "name" => "other-server",
+      "about" => "<script>alert(1)</script>",
+      "url" => "https://example.org/other",
+      "licence" => "MIT",
+      "version" => "v2",
+      "date" => "2026-12-01",
+      "stands" => "turned down",
+      "evidence" => [
+        %{"says" => "it did not hold", "url" => nil},
+        %{"says" => "stated: fast", "url" => "http://example.org/fast"},
+        %{"says" => "bad link", "url" => "javascript:alert(1)"}
+      ]
+    }
+
+    steps = %{"name" => "steps", "file" => "s.json", "value" => 6, "range" => [2, 10]}
+    role = %{"id" => "c:memory", "name" => "memory", "about" => "keeps", "options" => [%{option | "url" => "data:x"}]}
+
+    write_map(
+      dir,
+      [
+        part("embedder", %{"options" => [option], "about" => "vectors"}),
+        part("reader", %{"may_change" => [steps]}),
+        part("lone")
+      ],
+      [],
+      %{"roles" => [role, 7, %{}]}
+    )
+
+    html = page(dir, :options)
+    assert html =~ ~s(<a href="https://example.org/other" rel="noreferrer">other-server</a>)
+    assert html =~ ~s(href="http://example.org/fast")
+    # what the source says is folded away, and what was found is not
+    [found, source] = html |> String.split("<details") |> Enum.take(2)
+    assert found =~ "it did not hold" and source =~ "fast" and not (source =~ "stated:")
+    refute html =~ ~s(href="javascript) or html =~ ~s(href="data) or html =~ "<script>alert"
+    assert html =~ "turned down" and html =~ "v2, 2026-12-01" and html =~ "bad link"
+    assert html =~ "Memory <small" and html =~ "2 to 10" and html =~ "No options yet."
+    [_, without] = String.split(html, "Without options")
+    assert without =~ "Lone" and without =~ "Reader" and not (without =~ "Embedder")
   end
 end

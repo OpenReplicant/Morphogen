@@ -17,7 +17,7 @@
     },
     "Heldout": {
       "additionalProperties": true,
-      "description": "The held-out set's verdict budget (PLAN 8c): known by a digest of its files, never its content.",
+      "description": "The held-out set's verdict budget: known by a digest of its files, never its content.",
       "properties": {
         "alpha": {
           "description": "this verdict's alpha: the set's alpha divided by its verdicts, or 0.01 with no budget",

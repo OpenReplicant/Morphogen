@@ -100,12 +100,12 @@ defmodule Morphogen.DoorTest do
 
   test "a person takes it, is told when it is free, and gives it back; requests are told who has it", e do
     {:ok, :ok} = Lease.run("a", fn _ -> :ok end)
-    assert {200, %{"held" => [%{"by" => "pete", "size" => 7.5}]}} = post(e, "/resources/gpu/mine", ~s({"by": "pete"}))
+    assert {200, %{"held" => [%{"by" => "ann", "size" => 7.5}]}} = post(e, "/resources/gpu/mine", ~s({"by": "ann"}))
     refute TestEngine.get(e, "a").running
     assert {503, %{"error" => %{"type" => "held", "message" => why}}} = post(e, "/use/a/echo")
-    assert why =~ "taken by pete (7.5, since 20"
+    assert why =~ "taken by ann (7.5, since 20"
     assert {200, %{"gpu" => %{"free" => +0.0}}} = get(e, "/resources")
-    assert {200, %{"held" => []}} = post(e, "/resources/gpu/open", ~s({"by": "pete"}))
+    assert {200, %{"held" => []}} = post(e, "/resources/gpu/open", ~s({"by": "ann"}))
     assert {201, _} = post(e, "/use/a/echo")
     assert {200, %{"free" => 7.5}} = post(e, "/resources/gpu/release", "")
     refute TestEngine.get(e, "a").running

@@ -55,7 +55,3 @@ pages = ["claims", "queue", "predictions", "roles", "map", "notes", "hopper"]
 # source = "https://example.org/hopper.json"   # a path or an https address; MORPHOGEN_SITE_HOPPER replaces it
 copy = "hopper.json"   # the committed copy, shown when the source cannot be read (and the source when none is set)
 # site_url = "https://openreplicant.github.io/Morphogen/"   # the feed's links; this is the default for the repo above
-
-# [funding]
-# url_template = "https://openreplicant.com/fund/{id}/"   # a "fund this" link carrying the claim's id
-# label = "Fund this"

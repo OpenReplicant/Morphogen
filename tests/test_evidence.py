@@ -1,4 +1,4 @@
-"""The evidence log's file for a mapper, its export, and anchors (PLAN 8o, docs/contract.md)."""
+"""The evidence log's file for a mapper, its export, and anchors (docs/contract.md)."""
 
 import json
 import shutil

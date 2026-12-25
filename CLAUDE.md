@@ -1,11 +1,11 @@
 # Morphogen (rebuild 7)
 
-Read BRIEF.md first; it is the design. Older lines are at the tags `archive/rebuild-6` (with docs/restart/LESSONS.md),
-`archive/rebuild-7` and `archive/demos-1` (the two demos removed on 2026-12-19).
+Read BRIEF.md first; it is the design. Older lines are in git's history and at the tags `archive/rebuild-6` (with
+docs/restart/LESSONS.md), `archive/rebuild-7` and `archive/demos-1` (the two demos removed on 2026-12-19).
 
 ## Layout
 - `system/`: the Elixir system layer (see Current direction).
-- `morphogen/`: the judge, its CLI and MCP server. `structure.py` (cells, interfaces, parameters; checks, scopes,
+- `morphogen/`: the judge, its CLI and MCP server. `claude.py` (the command line of every start of Claude Code; tests/test_claude.py writes each out), `structure.py` (cells, interfaces, parameters; checks, scopes,
   boundaries, intended against observed), `render.py` (Mermaid), `judge.py` and `runner.py` (the
   judge), `serve.py` (the env values, services and model gateway a run is given; the meter), `errors.py`, `evidence.py`, `optimize.py` (the optimizer catalog, the selector and `tune`), `improve.py` (`morphogen improve`: the loop on a cell's approved optimizers, a proposal file; the worker's versions, kept and built on with `--archive`), `events.py` (event.v1 lines in, the router role, diagnoses out), `observers.py` (`command`,
   `otel`), `project.py` (the cell format: `spec.morphogen` on the catalog's entities, default deny),
@@ -16,8 +16,7 @@ Read BRIEF.md first; it is the design. Older lines are at the tags `archive/rebu
   `morphogen` (improve a cell), `map` (take a system apart into Backstage entity files and draft cells),
   `catalog` and `research` (options for a role, as `lifecycle: candidate` Components), `research-loop` (one session of
   the research agent: from what is broken to a question, a trial and its answer, with papers as one source, docs/research-loop.md). `schemas/morphogen-spec.v1.json`
-  is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal). `schemas/morphogen-{artifact,map,catalog,blueprint,searchspace}.v1.json`
-  are the draft artifact format (docs/artifacts.md; tests/test_artifacts.py), which nothing reads yet.
+  is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal).
 - `tests/`: the core's tests and red team; fixture projects in `tests/fixture*.py`, the timed
   sample's files in `tests/fixtures`.
 - `demos/`: projects Morphogen can build and drive. The core never imports from them.
@@ -38,7 +37,7 @@ Read BRIEF.md first; it is the design. Older lines are at the tags `archive/rebu
 - Changes reach main by pull request. Before merging, check GitHub shows the head you pushed.
 
 ## Checks before every commit
-Skip them for a commit that changes only Markdown no test reads (docs/, PLAN.md, BRIEF.md, CHANGELOG.md); the
+Skip them for a commit that changes only Markdown no test reads (docs/, BRIEF.md, CHANGELOG.md); the
 `tests` workflow still runs on its pull request. Anything else, including README.md (its quickstart runs in CI),
 schemas and skills, runs them:
 ```
@@ -56,8 +55,8 @@ candidate. Never edit the installed plugin's directory.
 ## Current direction (2026-12-19; Substrate S-312, S-322)
 Two parts in one repository.
 - `morphogen/` (Python): the judge, live and frozen. It runs in GitHub Actions as the required `morphogen-judge` check
-  and as the installed Claude Code plugin; it changes only for a bug, or through the escalation gate (BRIEF.md's first
-  note, S-245). Its overhaul into a judge cell and a CI runner for any forge is Substrate's build step 9, not done.
+  and as the installed Claude Code plugin; it changes only for a bug, or through the escalation gate (BRIEF.md, "How the
+  judge changes"; S-245). Its overhaul into a judge cell and a CI runner for any forge is Substrate's build step 9, not done.
 - `system/` (Elixir, `system/README.md`): what watches and supervises Cascode loops and runs in Substrate's compose or
   on the host. Cascode, with its pages (`cascode_web`), is its one dependency, pinned by commit in `system/mix.exs`;
   Substrate pins this repository.
@@ -67,10 +66,10 @@ merged here; the judge cell, the routing cell, the mapper, builder and repair ag
 as Morphogen's agent for finding candidates are later steps. Until then `skills/research-loop`, `site/`, the optimizers
 and `agents/` stay as they are.
 
-The design is BRIEF.md's first note: the actor model is the base (every running part an actor, an OTP process or an OS
-process behind a port); the map, catalogs and blueprints are `morphogen-spec` files with Backstage as an adapter;
-optimizers live in each component and Morphogen gates what they find (a SearchSpace file, docs/artifacts.md); no
-builder agents.
+The design is BRIEF.md: the actor model is the base (every running part an actor, an OTP process or an OS process behind a
+port); the map and the options are Backstage catalog files; a component may search its own settings, and a change gets in
+only through a measurement it does not control. `morphogen maintain` has changes proposed by an author; the judge proposes
+nothing.
 
 ## State
 - Judge 0.11.0. The tests, the suite in Podman and main's red team run on every pull request (`.github/workflows/tests.yml`);
@@ -83,8 +82,8 @@ builder agents.
 - Model calls: through this session's Claude Code (the user's subscription), never an API key. Headless runs and
   subagents use sonnet (`claude -p --model sonnet`). GEPA's reflection does this through `optimize.ClaudeCLI`.
   `MORPHOGEN_LIVE_MODEL=1` runs the one live GEPA test.
-- Mapping lives with the mapper (graphboard), files only between them: docs/contract.md.
+- A mapper and Morphogen share files only (Morphogen's `map` skill is one mapper): docs/contract.md.
 
 ## Next
-Substrate's `docs/replan-handoff.md` has the order. For the judge, PLAN.md's phases are the record; the later items
-(a model-based selector, a bubblewrap runner) wait for a present need.
+Substrate's `docs/replan-handoff.md` has the order. For the judge, later items (a model-based selector, a bubblewrap
+runner) wait for a present need.

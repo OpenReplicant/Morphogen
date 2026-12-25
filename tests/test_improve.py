@@ -1,4 +1,4 @@
-"""The improve loop (PLAN 8g) and its live trigger, events (8u): only the optimizers a cell approves on the base,
+"""The improve loop and its live trigger, events: only the optimizers a cell approves on the base,
 probes on the `search` set, one verdict, a proposal file; events start a candidate and never decide one."""
 
 import collections

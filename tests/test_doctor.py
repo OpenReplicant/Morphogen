@@ -1,4 +1,4 @@
-"""`morphogen intake doctor` (morphogen/doctor.py, PLAN 8f). A setup the boundary does not hold in must be
+"""`morphogen intake doctor` (morphogen/doctor.py). A setup the boundary does not hold in must be
 reported as failed: run as one user, the author's side always is."""
 
 import getpass
@@ -22,7 +22,7 @@ def failed(checks):
 
 
 def listing(*rules):
-    return "User pete may run the following commands on host:\n" + "".join(f"    {r}\n" for r in rules)
+    return "User ann may run the following commands on host:\n" + "".join(f"    {r}\n" for r in rules)
 
 
 class SudoRules(unittest.TestCase):

@@ -17,8 +17,8 @@ defmodule Morphogen.Door do
 
       GET  /resources
       POST /resources/gpu/release                              stop what is on it; what needs it may start again
-      POST /resources/gpu/mine     {"by": "pete"}              the same, and nothing starts until
-      POST /resources/gpu/open     {"by": "pete"}
+      POST /resources/gpu/mine     {"by": "ann"}              the same, and nothing starts until
+      POST /resources/gpu/open     {"by": "ann"}
       POST /resources/gpu/mine     {"by": "batch", "size": 3}  only so much of it, for a program of one's own
 
   `release` and `mine` answer once it is free. What can't be done is answered with a 503 and the reason in words, as

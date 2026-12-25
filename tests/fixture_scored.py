@@ -105,7 +105,7 @@ class ScoredProject(Project):
         if private_inside:
             files["held-out/gold.json"] = json.dumps(GOLD)
         files = {k: v for k, v in {**files, **(extra or {})}.items() if k not in drop}
-        local["verdicts"] = 0          # no verdict budget (PLAN 8c) unless a test sets one
+        local["verdicts"] = 0          # no verdict budget unless a test sets one
         local.update(local_extra or {})
         super().__init__(files, sample=None, cells=cells or {"classify": copy.deepcopy(CLASSIFY_CELL)},
                          interfaces=interfaces, local={"cells": {"classify": local}}, root_files=root_files,
@@ -249,7 +249,7 @@ class TextProject(Project):
         super().close()
 
 
-# --- the classifier's scorer printing a result per case (PLAN 8b): `per_case` beside the totals, each case
+# --- the classifier's scorer printing a result per case: `per_case` beside the totals, each case
 # with its group (the document it came from). GROUP is an expression in x, the case's input.
 
 PER_CASE_SCORE = '''"""The scorer, per case: accuracy overall and for each case, with the case's group."""

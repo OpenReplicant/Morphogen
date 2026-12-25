@@ -1,4 +1,4 @@
-"""The drop-in improve loop (PLAN 8g): `morphogen improve cell:NAME`.
+"""The drop-in improve loop: `morphogen improve cell:NAME`.
 
 One cell, by the base's rules: only the optimizers the cell approves (`optimizers:` on the cell, read from the
 base commit, default deny), probes scored on the `search` set and never on the held-out answers, one verdict on
@@ -7,7 +7,7 @@ the best through the judge, and a proposal file with its evidence. Merging stays
 Every version a worker writes is kept (`Versions`), also the worse ones. By default each attempt starts from the base and
 the first gain ends the run; with `archive` each starts from an earlier version and the run ends with its budget.
 
-The trigger is a request, or an events file (PLAN 8u): the router's diagnoses name a cell and an approach, and a
+The trigger is a request, or an events file: the router's diagnoses name a cell and an approach, and a
 diagnosis whose approach the cell approves starts this loop. An event can start a candidate, never decide one.
 """
 
@@ -26,6 +26,7 @@ import time
 import traceback
 from pathlib import Path
 
+from . import claude
 from . import events as events_mod
 from . import gitsafe
 from . import judge as judge_mod
@@ -164,8 +165,7 @@ def improve(repo: Path, cfg: dict, target: str, evidence, base: str = "main", op
 # --- the worker: an agent that edits the cell's files
 
 
-DEFAULT_WORKER = ("claude -p --model sonnet --permission-mode acceptEdits --tools Read,Edit,Write,Glob,Grep "
-                  "--strict-mcp-config --no-session-persistence")
+DEFAULT_WORKER = shlex.join(claude.worker("sonnet"))
 
 
 def task_for(proj: Project, name: str, trigger: dict | None, history: list[dict], parent: dict | None = None,

@@ -154,6 +154,8 @@ class OptionRules(_Strict):
     fills: str | list[str] | None = None
     parameters: dict[str, Any] | None = None
     licence: str | None = None
+    version: str | None = None
+    date: str | None = None
     docs: dict[str, Any] | None = None
     evaluation: dict[str, Any] | None = None
 
@@ -182,6 +184,7 @@ class PartRules(_Strict):
     """What a part is to get better at. The judge does not read it: it is for whoever proposes and tries changes, and for the KPIs."""
     goal: Goal | None = None
     no_trial: str | None = Field(None, min_length=1)      # there is no questions/trials/PART.yaml: why, and what one would need
+    search: str | list[str] | None = None      # words to ask the catalogs for options (`morphogen options find`)
 
 
 class MorphogenSpec(CellRules, InterfaceDoc, SystemRules, OptionRules, PartRules):

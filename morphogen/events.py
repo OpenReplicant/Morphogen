@@ -1,5 +1,5 @@
-"""Live events (PLAN 8u): what a component's own monitor saw in use, read as one optional trigger for the
-improve loop (8g), and the router role that turns them into diagnoses.
+"""Live events: what a component's own monitor saw in use, read as one optional trigger for the
+improve loop, and the router role that turns them into diagnoses.
 
 Files only. A component appends `event.v1` lines (docs/contract.md "Events") to a file it owns; Morphogen
 reads it and never imports or calls the component. The judge never reads events, and an event can start a

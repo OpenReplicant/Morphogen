@@ -1,4 +1,4 @@
-"""Model calls counted outside the candidate (PLAN.md 7c, morphogen/serve.py): a cell's `better` can name
+"""Model calls counted outside the candidate (morphogen/serve.py): a cell's `better` can name
 `metered.*`, what the operator's meter counts at the gateway for each run. The cheats are in
 test_redteam.MeteredCheats."""
 

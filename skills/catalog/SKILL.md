@@ -29,6 +29,9 @@ package's versions and licence, `podman search --list-tags REGISTRY/NAME` for im
 given. Rule out early on hard limits the operator gave (a licence, a release age, where it runs) and say which,
 with the source quoted.
 
+`morphogen options find PART` does a first pass over GitHub, Hugging Face and npm and writes candidate files with quotes
+(docs/options.md). Read what it wrote, take out what does not fit, and search further: it knows popularity, not fit.
+
 ## 3. Write each option with what its source says
 
 One entity per option, in the project's catalog folder:
@@ -54,6 +57,7 @@ spec:
       properties:
         batch_size: {type: integer, minimum: 1, maximum: 512}
     licence: MIT
+    version: 1.4.0                              # and date: its day, both as the catalog says them
     docs:
       url: https://example.org/docs
       path: docs/option-name/index.md          # only once fetched into markdown
