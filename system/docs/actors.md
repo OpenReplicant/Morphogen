@@ -19,7 +19,7 @@ gives it a name, a place on the live map, a health and a way to be asked. Where 
 | **A person** | **neither**; free, busy or away | a question; **the answer takes hours, or never comes** | nothing to restart; the question must be on disk | nobody stops them; they may stop everything | Cascode's `ask:` waits for a yes; a person's hold on a resource is kept in a file (`lease.ex:100`). Missing: what happens when nobody answers |
 
 So it holds for what is written in Elixir, for containers, and for something that several must share; of HTTP services Morphogen sees
-the state and acts only on its own calls. Pete's `actor-model` (Go on NATS) had the same aim; its container wrapper believed what it
+the state and acts only on its own calls. An earlier `actor-model` (Go on NATS) had the same aim; its container wrapper believed what it
 had last done and never looked.
 
 ## A container, and a share of the GPU
@@ -34,12 +34,12 @@ config :morphogen,
 ```
 
 A program puts `http://127.0.0.1:4320/use/local-llm` in front of the path. Its request starts the model if there is room, stops an idle
-one if there is not, or waits its turn, two minutes at most. For Pete:
+one if there is not, or waits its turn, two minutes at most. For a person who wants the card:
 
     curl --json '{}' http://127.0.0.1:4320/resources/gpu/release            # stop what is on it; what needs it may start again
-    curl --json '{"by": "pete"}' http://127.0.0.1:4320/resources/gpu/mine   # and nothing starts, until the same with /open
+    curl --json '{"by": "ann"}' http://127.0.0.1:4320/resources/gpu/mine   # and nothing starts, until the same with /open
 
-While Pete has it, a request is answered at once with "taken by pete, since ...", so the assistant can say why it is silent.
+While ann has it, a request is answered at once with "taken by ann, since ...", so the assistant can say why it is silent.
 
 - **The engine's socket gives away everything**: Podman's manual says that it "allows arbitrary code execution as the user running the
   API". A container that has it can start another with the home folder mounted, `.env` included. On the host Morphogen is that user

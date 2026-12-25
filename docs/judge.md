@@ -1,8 +1,8 @@
 # The judge: reference
 
 How to use the judge that is built, moved here from the README on 2026-12-20 so the README can say what Morphogen is
-now. The judge is frozen: it changes only for a bug, or through the escalation gate ([BRIEF.md](../BRIEF.md), the
-first note).
+now. The judge is frozen: it changes only for a bug, or through the escalation gate ([BRIEF.md](../BRIEF.md#two-checks), "How the
+judge changes").
 
 ## From the command line
 
@@ -424,7 +424,7 @@ request, its clone, the answers, its own install, rootless Podman and the images
 
 ## On GitHub: the judge as a reusable workflow
 
-*Current direction, 2026-12-17 (Substrate S-308):* GitHub is the first forge, not the only one. Any forge works that gives
+GitHub is the first forge, not the only one. Any forge works that gives
 the judge three things: **a required check before merge** (`morphogen-judge`), **an agent account without admin** (and
 without workflow write), and **a runner the agent cannot reach**. A self-hosted Forgejo with its Actions runner, or
 Woodpecker, on a separate machine or VM qualifies. Off GitHub, keyless Sigstore signing (which relies on GitHub's
@@ -592,7 +592,7 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
   `--cap-drop`, no `no-new-privileges`, root inside). Keep cases the candidate must never see on a judge it cannot
   reach ("A judge the author cannot reach"), or accept that a container escape on the runner would expose them.
 - **On GitHub, the verdict budget does not hold.** Each run starts a new evidence log, so the count of verdicts a
-  held-out set has served (8c) does not survive the run. Set `verdicts: 0` there, so the verdicts say the budget is
+  held-out set has served does not survive the run. Set `verdicts: 0` there, so the verdicts say the budget is
   off, and replace the set by hand as it wears out; or keep the judge on a machine of its own (intake), where the
   log persists.
 - **Settings are read statically.** Code that changes a setting at run time is the reviewer's to
@@ -614,4 +614,4 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
 - **GEPA's model calls are not sandboxed by the judge:** they run as you, through the Claude CLI,
   with tools switched off. What the model proposes can only be written into the cell's own files.
 - **Not built yet:** the observed structure from traces, verdicts published back to Backstage, and
-  the online stage ([PLAN.md](../PLAN.md)).
+  the online stage.

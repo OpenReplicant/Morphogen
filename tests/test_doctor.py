@@ -1,4 +1,4 @@
-"""`morphogen intake doctor` (morphogen/doctor.py, PLAN 8f). A setup the boundary does not hold in must be
+"""`morphogen intake doctor` (morphogen/doctor.py). A setup the boundary does not hold in must be
 reported as failed: run as one user, the author's side always is."""
 
 import getpass

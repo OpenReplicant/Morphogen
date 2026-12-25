@@ -1,4 +1,4 @@
-"""`morphogen intake doctor`: is the intake set up so the author's side cannot reach the judge's (PLAN 8f)?
+"""`morphogen intake doctor`: is the intake set up so the author's side cannot reach the judge's?
 
 Each side sees only its own half of the boundary, so the doctor runs on both:
 

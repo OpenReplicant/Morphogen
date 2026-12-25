@@ -448,11 +448,11 @@ def _prepare_score(spec: dict, repo: Path, phase: str = "verdict") -> None:
                      "read or copy anything inside it")
 
 
-HELDOUT_VERDICTS, HELDOUT_ALPHA = 5, 0.05     # by default each of 5 verdicts gets 0.01, the judge's alpha before 8c
+HELDOUT_VERDICTS, HELDOUT_ALPHA = 5, 0.05     # by default each of 5 verdicts gets 0.01, the judge's alpha before there was a budget
 
 
 def heldout(spec: dict, evidence) -> dict | None:
-    """The verdict budget of the scorer's held-out set (PLAN 8c), or None when the cell has none. Every verdict
+    """The verdict budget of the scorer's held-out set, or None when the cell has none. Every verdict
     tells the improver a little about the held-out cases, and at a fixed alpha some candidates pass by luck, so
     a set serves `verdicts` verdicts (default 5), each at `alpha / verdicts` (default 0.05 in all: 0.01 each),
     and is then spent: fresh held-out data is needed. The set is known by the digest of its files, wherever it
@@ -595,7 +595,7 @@ def _admit(root: Path, repo: Path, cfg: dict, target: str, cell: str | None, bas
     gate = _cell_gate(proj, cell, ctree, btree)
     denied = proj.check_changes(gate["scope"], changed, btree, ctree)
     # a candidate that changed what it may not is refused for that first; otherwise a cell whose change covers
-    # what judges it (its tests, its workload) is refused before anything runs (PLAN 8e)
+    # what judges it (its tests, its workload) is refused before anything runs
     own = [] if denied else proj.judged_by_own_change(cell, gate["scope"], btree)
     if own:
         raise JudgeError("the cell on the base commit can rewrite what judges it: " + "; ".join(own))
@@ -775,13 +775,13 @@ def _gain(b: float, c: float, lower: bool, absolute: bool = False) -> float:
 
 
 def groups_needed(alpha: float) -> int:
-    """The fewest groups a one-sided sign test can pass at `alpha`: all n win, p = 2**-n <= alpha (PLAN 8r)."""
+    """The fewest groups a one-sided sign test can pass at `alpha`: all n win, p = 2**-n <= alpha."""
     return max(1, math.ceil(math.log2(1 / alpha) - 1e-9))
 
 
 def _enough_groups(base_cases: dict, alpha: float) -> None:
     """Refuse, before any comparison, a held-out set whose cases fall in too few groups to ever pass at this
-    verdict's alpha (PLAN 8r). Counted from the base's own cases only, so a candidate cannot move it, and raised
+    verdict's alpha. Counted from the base's own cases only, so a candidate cannot move it, and raised
     as a refusal: the verdict is not recorded, so the set's budget is not spent."""
     if not base_cases:
         return

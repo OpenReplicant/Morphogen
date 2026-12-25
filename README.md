@@ -10,6 +10,9 @@ which parts may change, and in what, and nothing else is touched.
 
 It is young. The loop is built; parts of the promise are not ([what is missing](#not-built-yet)).
 
+![The lab's page of one question, from a made-up sample, a spelling helper: two proposed changes with the chance each was given beforehand, a first
+trial in which one held and one was not settled, and a second trial in which it held again. It waits for a yes or no.](docs/lab.png)
+
 ## One round
 
 1. **The map** names the parts and what may change in each. A part that can be worked on has a **trial**, a file that
@@ -100,21 +103,22 @@ through **by hand**, before `maintain` existed. Sources:
 ## Not built yet
 
 - Taking a change back by itself: when one is worse in use, a pull request does it, and you merge that too.
-- `maintain` has been run with a real author, Claude Code, on the sample alone, and with a stand-in for GitHub.
+- `maintain` has been run on one real system, with Claude Code as the author and pull requests on GitHub. In the first of them nothing held
+  twice, so it only kept what was found ([Substrate #122](https://github.com/OpenReplicant/Substrate/pull/122)). Looking after a merged change
+  in use has been tried with stand-ins only.
 - A trial that runs here runs each change in a container without network or your files (`sandbox:`, Podman or Docker), or, if you say
   `none`, as you. What a change can still do to its own measurement is in [docs/start.md](docs/start.md#the-sandbox). The author itself is in
   no container: hidden folders are left out of its copy, which is not a wall on one machine.
 - An agent drafts the map and the trials, and you approve them. Nothing builds what a spec asks for, or finds by itself what runs, to compare it with the map.
-- Questions come from a missed goal or from a person. The system layer deploys and rolls back nothing.
+- Questions come from a missed goal, from a person or, with `research:`, from a paper. The system layer deploys and rolls back nothing.
 - No image or package is published: you build the image, or install from this repository.
 - Pull requests are for GitHub only, and it has been tried on Linux only.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
 
 ## More
 
-The design and its changes are in [BRIEF.md](BRIEF.md); where it is heading, in the
-[product brief](docs/product-brief-2026-12-20.md); the judge's plan, in [PLAN.md](PLAN.md). Tests and fixtures are in
-`tests/`, projects to try it on in [demos/](demos/README.md).
+The design is in [BRIEF.md](BRIEF.md); where it is heading, in the [product brief](docs/product-brief-2026-12-20.md).
+Tests and fixtures are in `tests/`, projects to try it on in [demos/](demos/README.md).
 
 ## Licence
 

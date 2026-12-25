@@ -1,4 +1,4 @@
-"""The evidence log's records, as a caller reads them (PLAN.md, phase 7a): a published, versioned schema, so a
+"""The evidence log's records, as a caller reads them: a published, versioned schema, so a
 system that calls the judge can check a verdict and verify the log without importing Morphogen.
 
     python -m morphogen.schema > schemas/evidence-record.v1.json     # regenerate the published file
@@ -76,7 +76,7 @@ class Served(_Open):
 
 
 class Heldout(_Open):
-    """The held-out set's verdict budget (PLAN 8c): known by a digest of its files, never its content."""
+    """The held-out set's verdict budget: known by a digest of its files, never its content."""
     digest: str
     n: int = Field(description="this verdict's number on the set")
     verdicts: int = Field(description="how many verdicts the set serves; 0: no budget")

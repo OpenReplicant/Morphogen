@@ -218,7 +218,7 @@ It is rewritten only when something besides `written` changed. The form:
 ## Where it came from, and its tests
 
 It started as part of build step 2 in Cascode (Substrate `docs/replan-2026-12-18.md`) and moved here on 2026-12-19,
-when Pete scoped Cascode to the cascading agent loop. Cascode is its one dependency, with its pages (`cascode_web`, which brings
+when Cascode was scoped to the cascading agent loop. Cascode is its one dependency, with its pages (`cascode_web`, which brings
 Phoenix), pinned by one commit in `mix.exs`.
 
 ```sh

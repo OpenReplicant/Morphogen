@@ -1,4 +1,4 @@
-"""What a judged run is given beyond its tree (morphogen/serve.py, PLAN.md 7b): env values from a file outside
+"""What a judged run is given beyond its tree (morphogen/serve.py): env values from a file outside
 the repository, and services started fresh for each run. The cheats are in test_redteam.ServedCheats."""
 
 import json

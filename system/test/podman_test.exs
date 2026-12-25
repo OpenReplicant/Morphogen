@@ -57,7 +57,7 @@ defmodule Morphogen.PodmanTest do
   end
 
   defp person(what) do
-    post = {"http://127.0.0.1:8170/resources/gpu/#{what}", [], ~c"application/json", ~s({"by": "pete"})}
+    post = {"http://127.0.0.1:8170/resources/gpu/#{what}", [], ~c"application/json", ~s({"by": "ann"})}
     {:ok, {{_, code, _}, _, _}} = :httpc.request(:post, post, [], [])
     code
   end
@@ -85,7 +85,7 @@ defmodule Morphogen.PodmanTest do
     assert person("mine") == 200
     assert running() == []
     assert {503, why} = say("morphogen-test-a")
-    assert why =~ "taken by pete"
+    assert why =~ "taken by ann"
     assert person("open") == 200
 
     assert say("morphogen-test-a") == {200, "I am morphogen-test-a"}

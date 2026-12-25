@@ -1,4 +1,4 @@
-"""A service for the served-runs tests (PLAN.md 7b): a key-value store over TCP, in the sandbox's image."""
+"""A service for the served-runs tests: a key-value store over TCP, in the sandbox's image."""
 
 KV_SERVER = r'''
 import os, socketserver

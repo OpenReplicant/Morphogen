@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The design and the docs say what holds now.** BRIEF.md is rewritten to what Morphogen is and decides. PLAN.md is gone, with the references to
+  its phases. The draft artifact format (docs/artifacts.md and the schemas of map, catalog, blueprint, search space and artifact), which nothing
+  read, is removed: the map in Backstage files, `map.json` and the options do this. git's history holds them.
+- **One function builds the command line of Claude Code** (`morphogen/claude.py`); each caller's flags are as before and written out in a test.
+- **README** has a picture of the lab, and its "Not built yet" says how far `maintain` has been run.
+- The lab no longer says "1 minutes ago".
 - **Options for each part** (docs/options.md). `morphogen options` lists what could fill each part and role, its ranges, and whether each option is
   found, in trial, adopted or turned down; the lab has a page "Options", and `map.json` carries the list (`options`, `roles`).
 - **A search for options.** `morphogen options find PART` asks GitHub, Hugging Face and npm (and GitHub releases, deps.dev and PyPI for facts) for

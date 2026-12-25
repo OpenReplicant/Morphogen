@@ -1,4 +1,4 @@
-"""A request (morphogen/request.py, PLAN.md phase 7a): one document in, one verdict out. The cheats a caller or
+"""A request (morphogen/request.py): one document in, one verdict out. The cheats a caller or
 an agent could try through a request are in RequestCheats; each must be refused."""
 
 import json

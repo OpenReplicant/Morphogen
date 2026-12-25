@@ -3,26 +3,19 @@
 Morphogen works on cells: parts of a system marked as optimisable, with rules saying what may change and
 how the change is judged.
 
-*2026-12-24:* mapping is part of Morphogen too (its `map` skill writes these files; [BRIEF.md](../BRIEF.md)). What
-follows holds for any other mapper, and for the judge, which only reads the map. It does not build the map its cells sit in. A mapper does: graphboard (formerly
-mapkit) is the recommended one, and Substrate is the first system wired this way (graphboard, Cascode and
-Morphogen). A person writing one cell by hand is also a mapper.
+Mapping is part of Morphogen too: its `map` skill writes these files ([BRIEF.md](../BRIEF.md)). What follows holds for any
+other mapper, and for the judge, which only reads the map and does not build it. graphboard can be one, and a person writing
+one cell by hand is another.
 
 The mapper and Morphogen share files only, in both directions. Neither imports the other's code or reads
 the other's store. Each file format below has a published, versioned schema, so either side can check
 the other's output without the other's code.
 
-*Current direction, 2026-12-17 (Substrate S-308):* files stay the contract. The map (what a system is), catalogs (the
-options for a role) and blueprints (what the system should be) join cells in `morphogen-spec`, each with a versioned
-schema, written by graphboard's agents from Cognee; Backstage entity files become one import and export rather than
-the format Morphogen reads. The draft format is [artifacts.md](artifacts.md) (schemas only; nothing reads it yet).
-Until Morphogen reads it, the tables below are what the code reads.
-
 | Direction | Files | Schema |
 |---|---|---|
 | map to Morphogen | Backstage entity files: `catalog-info.yaml` at the repository root and the files its `Location` entities name | [`schemas/morphogen-spec.v1.json`](../schemas/morphogen-spec.v1.json) for `spec.morphogen`; Backstage's own descriptor format for the rest |
 | Morphogen to map | evidence records: verdicts, probes, measurements | [`schemas/evidence-record.v1.json`](../schemas/evidence-record.v1.json) |
-| a running component to Morphogen (PLAN 8u) | events: what a component's own monitor saw in use | `event.v1`: schemas/event.v1.json |
+| a running component to Morphogen | events: what a component's own monitor saw in use | `event.v1`: schemas/event.v1.json |
 
 ## Map to Morphogen: the catalog
 
@@ -62,7 +55,7 @@ write as much of Backstage as it likes.
    against live outside the repository.
 4. **A cell's `change` must not cover what judges it:** its tests, its `run` workload, or its scorer.
    The scorer runs from the base wherever it lies; tests and the workload run in the candidate's
-   checkout. The judge refuses such a cell on the base and `status` reports it (8e); a cell whose
+   checkout. The judge refuses such a cell on the base and `status` reports it; a cell whose
    workload is what changes says `runs_what_it_changes: true`, and its tests are never exempt.
 5. **A person marks the cells.** Which parts become cells, and their rules, are a person's decision,
    marked in the map. A mapper exports them; it never infers rules on its own.
@@ -75,7 +68,7 @@ facts observed about a cell: what was measured, what passed, what was refused an
 - **Fields a mapper uses:** `kind` (`verdict`, `probe`, `measurement`), `verdict` (`pass` or `fail`),
   `subject` (the cell), `refs` (base and candidate commits), `outcome` (what was measured and checked),
   `gate` (who may merge a pass), `trust` (`measured`: the judge on the real system; `simulated`: on a
-  model of it), `heldout` (the held-out set's digest and its verdict count, from PLAN 8c), `at`, `seq`.
+  model of it), `heldout` (the held-out set's digest and its verdict count), `at`, `seq`.
 - **Only the judge writes `measured` and `simulated`.** A mapper treats anything else in the log as a
   claim, not a measurement. The improve loop writes one such kind, `version` (by `improve`): a version it tried,
   with its parent in `refs.parent` and the seq of the judge's probe behind each score in `outcome.scores`.
@@ -98,10 +91,10 @@ end, every hash recomputed, is a chain again. The copy a mapper keeps shows it: 
 --against COPY.jsonl` names the first record the log no longer holds as the copy does. So a mapper should
 keep the lines it has read, not only what it derived from them.
 
-## A running component to Morphogen: events (PLAN 8u)
+## A running component to Morphogen: events
 
 The improver's live Monitor. Any component in use (an agent harness, a service) appends one JSON object per line
-to an events file; the improver reads it as one optional trigger for its loop (8g). A mapper may ingest the same
+to an events file; the improver reads it as one optional trigger for its loop. A mapper may ingest the same
 file for knowledge (signature, diagnosis, fix, verdict), and offer what it learns back only as files.
 
 ```json
@@ -125,33 +118,3 @@ file for knowledge (signature, diagnosis, fix, verdict), and offer what it learn
 - **The router's output** is `diagnosis.v1`, one JSON object per line: `signature`, `cell`, `approach` (an
   optimizer the cell approves, or `any`), `confidence` (0 to 1), `why`. A router given as a command reads the
   first event of each signature (plus `count`) on standard input and writes these on standard output.
-
-## What moves, and when
-
-Under this contract the mapping skills belong with the mapper:
-
-| Now in Morphogen | Goes to | When |
-|---|---|---|
-| `map` skill (take a system apart into entity files) | graphboard | once graphboard writes the same entity files |
-| `catalog` and `research` skills (options for a role) | graphboard | same |
-| `research-loop` skill, `morphogen/research.py`, the research site (`site/`, `morphogen/site.py`) | graphboard, or a repository of their own | same; nothing in the judge imports them |
-| `status` (where a project stands, read from the files) | stays: it reads the contract's files | |
-| `morphogen` skill, `worker` and `reviewer` agents | stay: the improver's | |
-
-Nothing moves before graphboard produces the same files. Until then both work, and nothing breaks for
-anyone using the skills.
-
-## mapkit's answers (2026-12-06; mapkit is now graphboard)
-
-- **Entity files:** an export step from mapkit's own typed graph (`map.yaml`), not yet built. It writes
-  only to a branch or a path the owner reviews, never to the trunk, and never `morphogen.local.yaml`.
-  Cells are the items a person marked.
-- **Evidence:** read as the JSON Lines file, the chain verified with the rules above, each record attached
-  to its cell's item under a proof kind of its own ("measured by the judge", citing `seq` and `hash`),
-  not one of mapkit's weaker kinds (stated, inferred, recalled). mapkit asks that the file's path stay
-  stable.
-- **Options for a role:** mapkit's catalogs are slots with compatible options and ports; `fills` maps to a
-  slot, and `licence`, `docs` and `parameters` would become properties of the option. Not mapped until
-  the judge reads those fields.
-- **Rule 4:** mapkit's export checks it and warns; since 8e the judge also refuses such a cell.
-- **Per-case data:** none in the evidence, by design, so no view of which documents changed. Accepted.

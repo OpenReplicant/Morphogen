@@ -3,7 +3,7 @@
 # base's scorer), and the operator's morphogen.local.yaml naming them. It runs here, inside Actions, so no agent
 # working on Morphogen reads the answers. Refuses to overwrite. Run by hand: Actions -> morphogen-split-cases.
 #
-# The verdict budget (PLAN 8c) is set off (`verdicts: 0`), and the verdicts say so: on GitHub each run's evidence
+# The verdict budget is set off (`verdicts: 0`), and the verdicts say so: on GitHub each run's evidence
 # log is new, so a count of the verdicts a set has served would not survive the run.
 name: morphogen-split-cases
 on: workflow_dispatch

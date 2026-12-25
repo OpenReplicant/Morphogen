@@ -192,18 +192,18 @@ defmodule Morphogen.LeaseTest do
       on_exit(fn -> File.rm_rf!(Path.dirname(file)) end)
       e = setup_(%{"a" => 3}, %{}, %{file: file})
       {:ok, :ok} = Lease.run("a", fn _ -> :ok end)
-      assert :ok = Lease.mine("gpu", by: "pete")
+      assert :ok = Lease.mine("gpu", by: "ann")
       refute TestEngine.get(e, "a").running
-      assert {:error, {:held, [%{by: "pete", size: 7.5}]}} = Lease.run("a", fn _ -> :ok end)
+      assert {:error, {:held, [%{by: "ann", size: 7.5}]}} = Lease.run("a", fn _ -> :ok end)
 
       old = Placement.whereis({:resource, "gpu"})
       Process.exit(old, :kill)
       eventually(fn -> (p = Placement.whereis({:resource, "gpu"})) && p != old end)
-      assert {:error, {:held, [%{by: "pete"}]}} = Lease.run("a", fn _ -> :ok end)
+      assert {:error, {:held, [%{by: "ann"}]}} = Lease.run("a", fn _ -> :ok end)
       # somebody else does not open it by the way
       :ok = Lease.open("gpu", by: "batch")
       assert {:error, {:held, _}} = Lease.run("a", fn _ -> :ok end)
-      :ok = Lease.open("gpu", by: "pete")
+      :ok = Lease.open("gpu", by: "ann")
       assert {:ok, :ok} = Lease.run("a", fn _ -> :ok end)
       assert asked(e, "a") == [:start, :stop, :start]
     end
@@ -215,9 +215,9 @@ defmodule Morphogen.LeaseTest do
       assert %{free: 0.5, held: [%{by: "batch", size: 4}]} = Lease.status("gpu")
       assert TestEngine.get(e, "a").running
       assert {:error, {:held, _}} = Lease.run("b", fn _ -> :ok end)
-      assert {:error, {:held, [%{by: "batch"}]}} = Lease.mine("gpu", by: "pete", size: 5)
+      assert {:error, {:held, [%{by: "batch"}]}} = Lease.mine("gpu", by: "ann", size: 5)
       assert {:error, :bad_size} = Lease.mine("gpu", by: "batch", size: 9)
-      assert :ok = Lease.mine("gpu", by: "pete")
+      assert :ok = Lease.mine("gpu", by: "ann")
       assert Lease.status("gpu").free == 0
     end
   end

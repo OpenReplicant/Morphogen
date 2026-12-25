@@ -1,4 +1,4 @@
-"""A model gateway for the metered-runs tests (PLAN.md 7c): a fake one in a container on its own bridge network,
+"""A model gateway for the metered-runs tests: a fake one in a container on its own bridge network,
 which answers calls that carry a key it knows and logs each (time, key, tokens), and a meter outside the
 repository that reads that log, as an operator's meter reads their gateway's own record."""
 

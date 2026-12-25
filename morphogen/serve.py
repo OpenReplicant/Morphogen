@@ -1,4 +1,4 @@
-"""What a judged run is given beyond its tree (PLAN.md, phase 7b): values from an env file, and services.
+"""What a judged run is given beyond its tree: values from an env file, and services.
 
 A caller's tests may need a database, a service, or settings such as a connection string. The operator names
 them in morphogen.local.yaml (or a request's `local`), never in a commit:

@@ -1,6 +1,6 @@
 # Demos
 
-> These projects describe themselves in a Backstage `catalog-info.yaml`, with Morphogen's fields under `spec.morphogen` (the kit's phase K2, [PLAN.md](../PLAN.md)).
+> These projects describe themselves in a Backstage `catalog-info.yaml`, with Morphogen's fields under `spec.morphogen`.
 
 Projects a fresh Morphogen instance can start building, and that Morphogen can then drive. Each
 is a component that stands alone, or a larger system built from them.
