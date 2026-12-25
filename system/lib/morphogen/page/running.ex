@@ -58,33 +58,37 @@ defmodule Morphogen.Page.Running do
     <section :if={@shared != []}>
       <h2>Shared by turns</h2>
       <p class="quiet">What needs a share of these runs only while somebody uses it, and waits its turn.</p>
-      <table>
-        <thead><tr><th>Resource</th><th>Free</th><th>Waiting</th><th>Taken by a person</th></tr></thead>
-        <tbody>
-          <tr :for={r <- @shared}>
-            <td>{r["name"]}<br /><small>{r["intent"]}</small></td>
-            <td><b>{r["free"]}</b> of {r["size"]} {r["unit"]}</td>
-            <td>{r["waiting"]}</td>
-            <td>{for(h <- r["held"], do: "#{h["by"]} (#{h["size"]})") |> Enum.join(", ") |> or_none()}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Resource</th><th>Free</th><th>Waiting</th><th>Taken by a person</th></tr></thead>
+          <tbody>
+            <tr :for={r <- @shared}>
+              <td>{r["name"]}<br /><small>{r["intent"]}</small></td>
+              <td><b>{r["free"]}</b> of {r["size"]} {r["unit"]}</td>
+              <td>{r["waiting"]}</td>
+              <td>{for(h <- r["held"], do: "#{h["by"]} (#{h["size"]})") |> Enum.join(", ") |> or_none()}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
-    <.parts title="Run elsewhere" about="Asked how they are, those with the role health_check or gateway. None is restarted from here." parts={@far} />
+    <.parts title="Run elsewhere" about="Asked how they are. None is restarted from here." parts={@far} />
     <section :if={@measures != []}>
       <h2>Measures</h2>
       <p class="quiet">One that stays beyond its limit becomes a piece of work, and then a question for the lab, where that is set up.</p>
-      <table>
-        <thead><tr><th>Measure</th><th>Now</th><th>Limit</th><th>Over</th></tr></thead>
-        <tbody>
-          <tr :for={k <- @measures}>
-            <td>{k["name"]}</td>
-            <td><b class={["is", k["status"]]}>{word(k["status"])}</b></td>
-            <td>{limit(k["threshold"], k["aggregate"])}</td>
-            <td>{time(k["window_s"])}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Measure</th><th>Now</th><th>Limit</th><th>Over</th></tr></thead>
+          <tbody>
+            <tr :for={k <- @measures}>
+              <td>{k["name"]}</td>
+              <td><b class={["is", k["status"]]}>{word(k["status"])}</b></td>
+              <td>{limit(k["threshold"], k["aggregate"])}</td>
+              <td>{time(k["window_s"])}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
     <section>
       <h2>Lately</h2>
@@ -106,16 +110,18 @@ defmodule Morphogen.Page.Running do
     <section :if={@parts != []}>
       <h2>{@title}</h2>
       <p class="quiet">{@about}</p>
-      <table>
-        <thead><tr><th>Part</th><th>Now</th><th>What it is for</th></tr></thead>
-        <tbody>
-          <tr :for={p <- @parts}>
-            <td>{p["name"]}</td>
-            <td><b class={["is", p["status"]]}>{if p["role"] == "observer" and p["status"] == "unknown", do: "not asked", else: word(p["status"])}</b></td>
-            <td class="why">{p["intent"] || "a part of the configuration"}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Part</th><th>Now</th><th>What it is for</th></tr></thead>
+          <tbody>
+            <tr :for={p <- @parts}>
+              <td>{p["name"]}</td>
+              <td><b class={["is", p["status"]]}>{if p["role"] == "observer" and p["status"] == "unknown", do: "not asked", else: word(p["status"])}</b></td>
+              <td class="why">{p["intent"] || "a part of the configuration"}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
     """
   end

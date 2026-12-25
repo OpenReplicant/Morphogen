@@ -47,6 +47,7 @@ defmodule Morphogen.PageTest do
   test "with nothing there it says how to ask", %{dir: dir} do
     assert page(dir) =~ "has written no status here yet"
     assert page(dir) =~ "morphogen ask"
+    assert page(dir, :map) =~ ~r/<h1>Morphogen's lab<\/h1> <p>The lab shows what a system is made of.*How to start/
     write(dir, [])
     assert page(dir) =~ "Nothing is asked."
     assert page(dir) =~ "morphogen ask"
@@ -128,7 +129,7 @@ defmodule Morphogen.PageTest do
     refute html =~ "Why is half-again slow?"
     bench = page(dir, :bench)
     assert bench =~ "On the bench · Reader" and bench =~ ~s(aria-current="step">First trial</li>)
-    assert bench =~ "Why is open slow?" and bench =~ "2 running"
+    assert bench =~ "Why is open slow?" and bench =~ "2 in trial"
     changes = page(dir, :changes)
     assert changes =~ "Why is half slow?" and changes =~ "Why is merged slow?" and changes =~ "fewer words"
     refute changes =~ "Why is trial slow?" or changes =~ "Why is found slow?"
@@ -182,6 +183,7 @@ defmodule Morphogen.PageTest do
     ])
 
     assert page(dir, :changes) =~ "gain 3.5"
+    assert page(dir, :changes) =~ "Measured: seconds."
     refute page(dir, :changes) =~ "gain 5.5"
   end
 
@@ -364,6 +366,8 @@ defmodule Morphogen.PageTest do
     html = page(dir, :map, %{"show" => "unsafe", "part" => "c:mailer"})
     said = for p <- drawn(html)["parts"], into: %{}, do: {p["title"], {p["mark"], p["about"]}}
     assert said["Mailer"] == {"warn", "unsafe"} and said["Helper"] == {"on", "not known"}
+    listed = page(dir, :map, %{"show" => "unsafe"})
+    assert listed =~ ~r/<h3>Unsafe<\/h3>.*Mailer.*<h3>Not known<\/h3>.*Helper.*<h3>Others<\/h3>.*Db/
     assert {nil, _} = said["Db"]
     assert {nil, _} = said["Old"]
     assert html =~ "What is unsafe" and html =~ "It has all three."
@@ -476,6 +480,12 @@ defmodule Morphogen.PageTest do
       assert File.ls!(dir) == []
     end
 
+    test "an unknown address has a way back", %{dir: dir} do
+      {status, _, body} = get(serve(dir, []) <> "/nope")
+      assert status == 404
+      assert body =~ "There is no page at this address" and body =~ ~s(<a href="/">)
+    end
+
     test "with a password, it is asked for", %{dir: dir} do
       url = serve(dir, password: fn -> "a password of enough length" end)
       basic = &[{"authorization", "Basic " <> Base.encode64("me:" <> &1)}]
@@ -500,7 +510,7 @@ defmodule Morphogen.PageTest do
     end
   end
 
-  test "options: each part and role, where each option stands, and which have none", %{dir: dir} do
+  test "options: each part and role that has options, and where each stands", %{dir: dir} do
     assert page(dir, :options) =~ "has written no map here yet"
 
     option = %{
@@ -540,8 +550,8 @@ defmodule Morphogen.PageTest do
     assert found =~ "it did not hold" and source =~ "fast" and not (source =~ "stated:")
     refute html =~ ~s(href="javascript) or html =~ ~s(href="data) or html =~ "<script>alert"
     assert html =~ "turned down" and html =~ "v2, 2026-12-01" and html =~ "bad link"
-    assert html =~ "Memory <small" and html =~ "2 to 10" and html =~ "No options yet."
-    [_, without] = String.split(html, "Without options")
-    assert without =~ "Lone" and without =~ "Reader" and not (without =~ "Embedder")
+    assert html =~ "Memory <small" and html =~ ~s(href="/settings")
+    # what has no options is not repeated here
+    refute html =~ "Lone" or html =~ "2 to 10"
   end
 end
