@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A chance of exactly 60 % was counted in two bands** of `morphogen.questions scores`. The totals were right.
 - **The map as a file.** `morphogen maintain` writes `map.json` beside `status.json`: parts, what may change in each with its value now, and how they
   are joined (system/README.md).
 - **A first run for a system that is not ours** (docs/start.md, demos/first-run). `morphogen init` writes a map with one part, a trial and the settings, each
@@ -13,8 +14,9 @@
   map, an event for KPIs, ended after a limit, and gone with its children when the BEAM ends. One image holds both (`Containerfile`); docs/run.md says how to
   run it, in a container or on the host.
 - **The system layer alone** is a target of the Containerfile (`--target system`, 45 MB), for a system that runs `maintain` elsewhere or not at all.
-- **A page shows where the questions stand** (`page:`, system/README.md): what waits for your yes, trials and gains, use, and how good the predictions were. It
-  reads `status.json`, which `morphogen maintain` writes in its folder.
+- **The lab** (`page:`, system/README.md): pages in Phoenix LiveView, as in Cascode and Graphboard, that show what is in trial, the questions, the changes and what
+  they gained, how good the predictions were, the system's map with what stops when a part does, and every setting that may change. It reads `status.json`
+  and `map.json`, which `morphogen maintain` writes in its folder.
 - **From a spec to a map with goals** (docs/from-a-spec.md, demos/intake). The map skill takes a spec, or a system without documents, to a map in which each part has a
   purpose, a measurable goal, what may change and a trial, or what one would need; what is open is a short, ordered list of questions. `spec.morphogen` takes `goal`
   and `no_trial`; assumptions go in `morphogen.dev/assumptions`. `structure check` and `status` say what each part lacks, and report a goal's number that no quote

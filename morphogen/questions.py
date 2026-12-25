@@ -769,10 +769,11 @@ def scores(q: Questions, specs: list[dict] | None = None) -> dict:
                 "said": round(statistics.fmean(p for p, _, _ in rows), 3),
                 "brier": round(statistics.fmean((p - h) ** 2 for p, h, _ in rows), 3)}
     bands = {}
-    for lo in (0, 0.2, 0.4, 0.6, 0.8):
-        rows = [r for r in seen if lo <= r[0] < lo + 0.2 or (lo == 0.8 and r[0] == 1)]
+    for i in range(5):
+        # 0.4 + 0.2 is a little more than 0.6, so each chance is put in one band by its fifth; 1 is in the last
+        rows = [r for r in seen if min(int(r[0] * 5 + 1e-9), 4) == i]
         if rows:
-            bands[f"{lo:.1f}-{lo + 0.2:.1f}"] = of(rows)
+            bands[f"{i / 5:.1f}-{(i + 1) / 5:.1f}"] = of(rows)
     return {**of(seen), "bands": bands, "by": {b: of([r for r in seen if r[2] == b]) for b in sorted({r[2] for r in seen})}}
 
 

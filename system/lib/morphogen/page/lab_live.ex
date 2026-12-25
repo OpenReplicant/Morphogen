@@ -1,0 +1,740 @@
+defmodule Morphogen.Page.LabLive do
+  @moduledoc "The lab's pages (`Morphogen.Page`). Each has an address of its own, and shows what is new by itself."
+  use Phoenix.LiveView
+  import Morphogen.Page.Files, only: [said: 1]
+  alias Morphogen.Page.{Chart, Files}
+
+  # how often it looks whether maintain has written
+  @every 5_000
+
+  @impl true
+  def mount(_params, _session, socket) do
+    config = Morphogen.Page.config()
+    if connected?(socket), do: Process.send_after(self(), :look, @every)
+
+    {:ok,
+     socket
+     |> assign(dir: config.dir, links: config.links, now: DateTime.utc_now(), stamp: Files.stamp(config.dir))
+     |> assign(looked(config.dir))}
+  end
+
+  @impl true
+  def handle_params(params, _uri, s), do: {:noreply, assign(s, place(s.assigns.live_action, params))}
+
+  @impl true
+  def handle_info(:look, s) do
+    Process.send_after(self(), :look, @every)
+    stamp = Files.stamp(s.assigns.dir)
+    s = assign(s, now: DateTime.utc_now())
+    {:noreply, if(stamp == s.assigns.stamp, do: s, else: s |> assign(stamp: stamp) |> assign(looked(s.assigns.dir)))}
+  end
+
+  @doc false
+  def looked(dir), do: %{status: Files.status(dir), map: Files.map(dir)}
+
+  @doc false
+  def place(view, params) do
+    titles = %{
+      bench: "Bench",
+      questions: "Questions",
+      question: "Question",
+      changes: "Changes",
+      predictions: "Predictions",
+      map: "System map",
+      settings: "Settings"
+    }
+
+    show = if params["show"] in ["tried", "stops"], do: String.to_existing_atom(params["show"]), else: :parts
+    %{view: view, name: params["name"], part: params["part"], show: show, page_title: titles[view]}
+  end
+
+  @impl true
+  def render(assigns) do
+    {status, map} = {assigns.status, assigns.map}
+    questions = with({:ok, s} <- status, do: s.questions, else: (_ -> []))
+    parts = with({:ok, m} <- map, do: Map.new(m.parts, &{&1.id, &1}), else: (_ -> %{}))
+
+    assigns =
+      assign(assigns,
+        questions: questions,
+        parts: parts,
+        system: with({:ok, %{name: name}} <- map, do: name, else: (_ -> nil)),
+        waiting: Enum.count(questions, &(waits_for(&1) != [])),
+        running: Enum.count(questions, &running?/1)
+      )
+
+    ~H"""
+    <div class="lab">
+      <nav aria-label="Lab">
+        <p class="brand">Morphogen</p>
+        <p :if={@system} class="system">{@system}</p>
+        <h2>System</h2>
+        <.to to="/map" here={@view == :map}>Map</.to>
+        <.to to="/settings" here={@view == :settings}>Settings</.to>
+        <h2>Lab</h2>
+        <.to to="/" here={@view == :bench} n={@running > 0 && "#{@running} running"}>Bench</.to>
+        <.to to="/questions" here={@view in [:questions, :question]} n={@questions != [] && length(@questions)}>Questions</.to>
+        <.to to="/changes" here={@view == :changes} n={@waiting > 0 && "#{@waiting} for you"}>Changes</.to>
+        <.to to="/predictions" here={@view == :predictions}>Predictions</.to>
+        <div :if={@links != []}>
+          <h2>Elsewhere</h2>
+          <a :for={{name, url} <- @links} href={url}>{name}</a>
+        </div>
+      </nav>
+      <main>
+        <.not_there :if={@view not in [:map, :settings]} file={@status} />
+        <.not_there :if={@view in [:map, :settings]} file={@map} of="map" />
+        {page(assigns)}
+      </main>
+    </div>
+    """
+  end
+
+  attr(:to, :string, required: true)
+  attr(:here, :boolean, required: true)
+  attr(:n, :any, default: nil)
+  slot(:inner_block, required: true)
+
+  defp to(assigns) do
+    ~H"""
+    <.link patch={@to} aria-current={@here && "page"}><span>{render_slot(@inner_block)}</span><small :if={@n}>{@n}</small></.link>
+    """
+  end
+
+  attr(:file, :any, required: true)
+  attr(:of, :string, default: "status")
+
+  defp not_there(%{file: {:ok, _}} = assigns), do: ~H""
+
+  defp not_there(%{file: :none} = assigns) do
+    ~H"""
+    <p class="note">maintain has written no {@of} here yet.</p>
+    <.how_to_ask :if={@of == "status"} />
+    """
+  end
+
+  defp not_there(assigns) do
+    ~H"""
+    <p class="note">The {@of} file could not be read: {elem(@file, 1)}.</p>
+    """
+  end
+
+  defp how_to_ask(assigns) do
+    ~H"""
+    <p>
+      A measure that stays beyond its limit is written as a work item, and <code>morphogen maintain</code> makes a question of it. To ask one
+      yourself, run <code>morphogen ask "Why is it slow?"</code> in the system's checkout, then commit and push the file.
+    </p>
+    """
+  end
+
+  ## The pages
+
+  defp page(%{view: :bench, status: {:ok, _}} = assigns) do
+    assigns =
+      assign(assigns,
+        now_on: Enum.find(assigns.questions, &running?/1),
+        yours: Enum.filter(assigns.questions, &(waits_for(&1) != [])),
+        found:
+          assigns.questions
+          |> Enum.filter(&(&1.result && &1.result.at))
+          |> Enum.sort_by(& &1.result.at, {:desc, DateTime})
+          |> Enum.take(4)
+      )
+
+    ~H"""
+    <section :if={@now_on} class="bench">
+      <p class="top"><span>On the bench{of_part(@now_on, @parts)}</span><span>{since(@now_on, @now)}</span></p>
+      <h1><.link patch={at(@now_on)}>{@now_on.question}</.link></h1>
+      <dl>
+        <div :for={{n, says} <- figures(@now_on)}><dt>{n}</dt><dd>{says}</dd></div>
+      </dl>
+      <.steps q={@now_on} />
+    </section>
+    <section :if={!@now_on} class="bench free">
+      <h1>The bench is free</h1>
+      <p>When a measure stays beyond its limit, maintain asks why, and the trial of an answer runs here.</p>
+    </section>
+    <div class="two">
+      <section>
+        <h2>Waiting for your yes</h2>
+        <p :if={@yours == []}>Nothing. A change that holds twice comes to you as a pull request, with its numbers.</p>
+        <ul class="plain"><li :for={q <- @yours}><.link patch={at(q)}>{q.question}</.link> <.waits q={q} /></li></ul>
+      </section>
+      <section>
+        <h2>Last found</h2>
+        <p :if={@found == []}>Nothing yet.</p>
+        <ul class="plain"><li :for={q <- @found}><.link patch={at(q)}>{q.question}</.link> <span class="quiet">{state(q)}</span></li></ul>
+      </section>
+    </div>
+    <.how_to_ask :if={@questions == []} />
+    <p :if={@status |> elem(1) |> Map.get(:said)} class="quiet">
+      maintain's last step, {ago(elem(@status, 1).written, @now)}: <q>{elem(@status, 1).said}</q>
+    </p>
+    """
+  end
+
+  defp page(%{view: :questions, status: {:ok, _}} = assigns) do
+    groups = Enum.group_by(assigns.questions, &group/1)
+    titles = [waits: "Waiting for your yes", open: "Under way", merged: "Merged", done: "Finished with no change"]
+    assigns = assign(assigns, groups: for({key, title} <- titles, qs = groups[key], do: {title, qs}))
+
+    ~H"""
+    <h1>Questions</h1>
+    <p :if={@questions == []} class="note">Nothing is asked.</p>
+    <.how_to_ask :if={@questions == []} />
+    <section :for={{title, qs} <- @groups}>
+      <h2>{title}</h2>
+      <article :for={q <- qs} class="row">
+        <div>
+          <h3><.link patch={at(q)}>{q.question}</.link></h3>
+          <p class="quiet">{state(q)}{of_part(q, @parts)}</p>
+        </div>
+        <.span :if={best(q)} gain={best(q).gain} short />
+        <p class="quiet when">{ago(q.asked_at, @now)}</p>
+      </article>
+    </section>
+    """
+  end
+
+  defp page(%{view: :question, status: {:ok, _}} = assigns) do
+    assigns = assign(assigns, q: Enum.find(assigns.questions, &(&1.name == assigns.name)))
+
+    ~H"""
+    <p :if={!@q} class="note">There is no question of that name.</p>
+    <article :if={@q} class="question">
+      <p class="quiet"><.link patch="/questions">Questions</.link>{of_part(@q, @parts)}</p>
+      <h1>{@q.question}</h1>
+      <p class="state">{state(@q)} <.waits q={@q} /></p>
+      <.steps q={@q} />
+      <section>
+        <h2>Why it was asked</h2>
+        <p>{@q.because || "No reason is written down."}</p>
+        <dl :if={@q.evidence != []} class="facts"><div :for={{k, v} <- @q.evidence}><dt>{k}</dt><dd>{v}</dd></div></dl>
+        <p class="quiet">Asked {moment(@q.asked_at, @now)}.</p>
+      </section>
+      <section :if={@q.answers != []}>
+        <h2>Proposed answers</h2>
+        <div :for={a <- @q.answers} class="answer">
+          <p class="chance"><b>{percent(a.p)}</b> <small>chance given beforehand{a.by && ", by #{a.by}"}</small></p>
+          <div>
+            <h3>{a.name}</h3>
+            <p>{a.says}</p>
+            <p :if={a.because} class="quiet">{a.because}</p>
+          </div>
+        </div>
+      </section>
+      <section :if={@q.trial}>
+        <h2>Trial</h2>
+        <p>
+          It measures {@q.trial.measure || "something that is not written down"}{@q.trial.better && "; #{@q.trial.better} is better"}{@q.trial.hours && ". It takes about #{said(@q.trial.hours)} hours"}.
+        </p>
+        <p :if={@q.registered_at} class="quiet">Question, answers and measure were fixed {moment(@q.registered_at, @now)}, before any result.</p>
+        <p :if={!@q.result && @q.started} class="quiet">Started {moment(@q.started, @now)}.</p>
+      </section>
+      <.result :if={@q.result} result={@q.result} title="First trial" />
+      <.result :if={@q.again && @q.again.result} result={@q.again.result} title="Second trial, by itself" />
+      <p :if={@q.again && !@q.again.result && @q.again.started} class="quiet">Started for the second time {moment(@q.again.started, @now)}.</p>
+      <.used :if={@q.live} live={@q.live} open={@q.live_pr_open} />
+      <p :if={waits_for(@q) == [] && @q.pr}><.out url={@q.pr}>The pull request</.out></p>
+    </article>
+    """
+  end
+
+  defp page(%{view: :changes, status: {:ok, _}} = assigns) do
+    changes =
+      Enum.filter(assigns.questions, &(waits_for(&1) != [] or group(&1) == :merged or (&1.again != nil and held?(&1))))
+
+    assigns = assign(assigns, changes: changes)
+
+    ~H"""
+    <h1>Changes</h1>
+    <p>What was found that went into the system, or is on its way. Each needs your yes, is then looked at in use, and can be taken out again.</p>
+    <p :if={@changes == []} class="note">No change yet.</p>
+    <article :for={q <- @changes} class="change">
+      <p class="state">{state(q)}</p>
+      <h2><.link patch={at(q)}>{(best(q) && best(q).name) || q.name}</.link></h2>
+      <p>{for a <- q.answers, best(q) && a.name == best(q).name, do: a.says}</p>
+      <.span :if={best(q)} gain={best(q).gain} />
+      <p class="quiet">{q.question}{of_part(q, @parts)} <.waits q={q} /></p>
+    </article>
+    """
+  end
+
+  defp page(%{view: :predictions, status: {:ok, status}} = assigns) do
+    assigns = assign(assigns, s: status.scores)
+
+    ~H"""
+    <h1>Predictions</h1>
+    <p>Before a trial each answer is given a chance that it holds. This says how good those guesses are.</p>
+    <p :if={!@s} class="note">No prediction is settled yet.</p>
+    <div :if={@s}>
+      <dl class="figures">
+        <div><dt>{said(@s.settled)}</dt><dd>settled</dd></div>
+        <div><dt>{said(@s.held)}</dt><dd>held</dd></div>
+        <div><dt>{percent(@s.said)}</dt><dd>mean chance given</dd></div>
+        <div><dt>{said(@s.brier)}</dt><dd>Brier score: 0 is perfect, and 0.25 is what saying 50 % of everything gives</dd></div>
+      </dl>
+      <table>
+        <thead><tr><th>Chance given</th><th>Settled</th><th>Held</th></tr></thead>
+        <tbody><tr :for={b <- @s.bands}><td>{b.band}</td><td>{said(b.settled)}</td><td>{said(b.held)}</td></tr></tbody>
+      </table>
+      <p :if={@s.settled < 20} class="quiet">Fewer than 20 are settled, so this says little yet.</p>
+    </div>
+    """
+  end
+
+  defp page(%{view: :map, map: {:ok, map}} = assigns) do
+    chosen = Map.get(assigns.parts, assigns.part)
+    lit = if chosen && assigns.show == :stops, do: Chart.stops(map, chosen.id), else: MapSet.new()
+    asked = assigns.questions |> Enum.filter(& &1.of) |> Enum.frequencies_by(& &1.of)
+    assigns = assign(assigns, m: map, chart: Chart.draw(map), chosen: chosen, lit: lit, asked: asked)
+
+    ~H"""
+    <h1>System map</h1>
+    <p :if={@m.about}>{@m.about}</p>
+    <div class="lenses" role="group" aria-label="What the map shows">
+      <.link :for={{key, name} <- [parts: "Parts", tried: "Questions", stops: "What if it stops"]} patch={map_at(@part, key)} aria-current={@show == key && "true"}>{name}</.link>
+    </div>
+    <p class="quiet">{lens(@show, @chosen)}</p>
+    <div class="chart">
+      <svg viewBox={"0 0 #{@chart.width} #{@chart.height}"} width={@chart.width} height={@chart.height} role="group" aria-label={"The parts of #{@system || "the system"}, what uses something left of it"}>
+        <path :for={l <- @chart.lines} d={l.path} class={["line", @chosen && @chosen.id in l.of && "on"]} />
+        <text :if={@chart.alone_at} x="12" y={@chart.alone_at} class="head">Linked to nothing on the map</text>
+        <g :for={b <- @chart.boxes}>
+          <.box b={b} show={@show} chosen={@chosen} lit={@lit} asked={@asked} />
+          <.box :for={i <- b.inside} b={i} show={@show} chosen={@chosen} lit={@lit} asked={@asked} holder={b.part} />
+        </g>
+      </svg>
+    </div>
+    <.part :if={@chosen} p={@chosen} m={@m} parts={@parts} questions={@questions} />
+    <p class="quiet">From the catalog{@m.commit && " at #{String.slice(@m.commit, 0, 7)}"}, read {ago(@m.written, @now)}.</p>
+    """
+  end
+
+  defp page(%{view: :settings, map: {:ok, map}} = assigns) do
+    assigns = assign(assigns, with: Enum.filter(map.parts, &(&1.may_change != [])))
+
+    ~H"""
+    <h1>Settings</h1>
+    <p>What may be changed in the system, how far, and what it is now. The lab tries other values of these; nothing else is touched.</p>
+    <p :if={@with == []} class="note">The map allows no change yet.</p>
+    <section :for={p <- @with}>
+      <h2><.link patch={map_at(p.id, :parts)}>{title(p, @parts[p.parent])}</.link></h2>
+      <p class="quiet">{p.about}</p>
+      <.settings p={p} />
+    </section>
+    """
+  end
+
+  defp page(assigns), do: ~H""
+
+  ## Pieces
+
+  attr(:p, :map, required: true)
+
+  defp settings(assigns) do
+    ~H"""
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Setting</th><th>Now</th><th>May be</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr :for={c <- @p.may_change}>
+            <td>{(c.name && human(c.name)) || "the whole file"}<br /><small>{c.file}</small></td>
+            <td><b>{c.value || "–"}</b></td>
+            <td>
+              <span :if={c.range}>{said(elem(c.range, 0))} to {said(elem(c.range, 1))}<.track :if={at_in(c)} at={at_in(c)} /></span>
+              <span :if={c.choices != []}>{Enum.join(c.choices, ", ")}</span>
+              <span :if={!c.range && c.choices == []}>anything</span>
+            </td>
+            <td class="why">{c.why}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  # where the value is between the two ends, in hundredths
+  defp at_in(%{range: {a, b}, value: v}) when b > a and is_binary(v) do
+    case Float.parse(v) do
+      {n, ""} when n >= a and n <= b -> round((n - a) / (b - a) * 100)
+      _ -> nil
+    end
+  end
+
+  defp at_in(_), do: nil
+
+  attr(:at, :integer, required: true)
+
+  defp track(assigns) do
+    ~H"""
+    <svg class="track" viewBox="-4 0 108 10" width="108" height="10" aria-hidden="true"><path d="M0 5 H100" /><circle cx={@at} cy="5" r="4" /></svg>
+    """
+  end
+
+  attr(:p, :map, required: true)
+  attr(:m, :map, required: true)
+  attr(:parts, :map, required: true)
+  attr(:questions, :list, required: true)
+
+  defp part(assigns) do
+    p = assigns.p
+    uses = for %{from: from} = l <- assigns.m.links, from == p.id, do: {assigns.parts[l.to], l}
+    used = for %{to: to} = l <- assigns.m.links, to == p.id, do: {assigns.parts[l.from], l}
+    once = fn links -> Enum.uniq_by(links, &elem(&1, 0).id) end
+
+    assigns =
+      assign(assigns,
+        uses: once.(uses),
+        used: once.(used),
+        inside: Enum.filter(assigns.m.parts, &(&1.parent == p.id and &1.kind != "API")),
+        asked: Enum.filter(assigns.questions, &(&1.of == p.id)),
+        holder: assigns.parts[p.parent]
+      )
+
+    ~H"""
+    <section class="part" id="part">
+      <h2>{title(@p, nil)}</h2>
+      <p>{@p.about || "The map says nothing of it."}</p>
+      <div class="two">
+        <div>
+          <.named title="Is part of" parts={if(@holder && @holder.kind != "System", do: [@holder], else: [])} />
+          <.named title="Uses" parts={Enum.map(@uses, &elem(&1, 0))} />
+          <.named title="Is used by" parts={Enum.map(@used, &elem(&1, 0))} />
+          <.named title="Holds" parts={@inside} />
+        </div>
+        <div>
+          <h3>Goals</h3>
+          <p :if={@p.goals == []} class="quiet">None on the map.</p>
+          <ul class="plain"><li :for={g <- @p.goals}>{g.says}{g.target && " (#{g.target})"}</li></ul>
+          <h3>Questions about it</h3>
+          <p :if={@asked == []} class="quiet">None{if !@p.trial, do: ", and it has no trial, so no answer could be tried"}.</p>
+          <ul class="plain"><li :for={q <- @asked}><.link patch={at(q)}>{q.question}</.link> <span class="quiet">{state(q)}</span></li></ul>
+        </div>
+      </div>
+      <h3 :if={@p.may_change != []}>What may change</h3>
+      <.settings :if={@p.may_change != []} p={@p} />
+    </section>
+    """
+  end
+
+  attr(:title, :string, required: true)
+  attr(:parts, :list, required: true)
+
+  defp named(assigns) do
+    ~H"""
+    <h3 :if={@parts != []}>{@title}</h3>
+    <p :if={@parts != []} class="chips"><.link :for={p <- @parts} patch={map_at(p.id, :parts)}>{title(p, nil)}</.link></p>
+    """
+  end
+
+  attr(:b, :map, required: true)
+  attr(:show, :atom, required: true)
+  attr(:chosen, :any, required: true)
+  attr(:lit, :any, required: true)
+  attr(:asked, :map, required: true)
+  attr(:holder, :any, default: nil)
+
+  defp box(assigns) do
+    %{b: %{part: p} = b, show: show} = assigns
+    n = assigns.asked[p.id]
+    on = (show == :stops and p.id in assigns.lit) or (show == :tried and n != nil)
+    sub = if show == :tried and n, do: "#{n} #{if n == 1, do: "question", else: "questions"}"
+    holds? = Map.get(b, :inside, []) != []
+    lines = p |> title(assigns.holder) |> wrapped(if(assigns.holder, do: 15, else: 18))
+    lines = if sub, do: [hd(lines), sub], else: lines
+    # the first line's middle, so that all of them are in the middle of the box
+    first = if holds?, do: b.y + 24, else: b.y + b.h / 2 + 5 - (length(lines) - 1) * 8.5
+
+    assigns =
+      assign(assigns,
+        p: p,
+        lines: Enum.with_index(lines),
+        first: first,
+        x: if(holds?, do: b.x + 14, else: b.x + b.w / 2),
+        class: [
+          "box",
+          holds? && "holds",
+          on && to_string(show),
+          assigns.chosen && assigns.chosen.id == p.id && "chosen",
+          p.kind == "API" && "outside"
+        ],
+        says: Enum.join([title(p, assigns.holder), sub || (on && "stops")] |> Enum.filter(& &1), ", ")
+      )
+
+    ~H"""
+    <.link patch={map_at(@p.id, @show)} aria-label={@says}>
+      <g class={@class}>
+        <rect x={@b.x} y={@b.y} width={@b.w} height={@b.h} rx="8" />
+        <text :for={{line, i} <- @lines} x={@x} y={@first + i * 17}>{line}</text>
+      </g>
+    </.link>
+    """
+  end
+
+  # at most two lines
+  defp wrapped(words, most) do
+    case Enum.reduce(String.split(words), [""], fn w, [line | done] ->
+           if line == "" or String.length(line) + String.length(w) < most,
+             do: [String.trim(line <> " " <> w) | done],
+             else: [w, line | done]
+         end)
+         |> Enum.reverse() do
+      [one] -> [cut(one, most + 3)]
+      [one, two] -> [cut(one, most + 3), cut(two, most + 3)]
+      [one, two | _] -> [cut(one, most + 3), cut(two <> " …", most + 3)]
+    end
+  end
+
+  defp cut(s, most), do: if(String.length(s) > most, do: String.slice(s, 0, most - 1) <> "…", else: s)
+
+  attr(:result, :map, required: true)
+  attr(:title, :string, required: true)
+
+  defp result(assigns) do
+    ~H"""
+    <section class="result">
+      <h2>{@title}</h2>
+      <p :if={@result.unsound} class="note">It says nothing: {@result.unsound}.</p>
+      <div :for={a <- @result.answers} class="answer">
+        <p class={["verdict", a.result]}><b>{verdict(a.result)}</b></p>
+        <div>
+          <h3>{a.name}</h3>
+          <.span :if={a.gain} gain={a.gain} />
+          <p :if={a.loses} class="quiet">What it may cost, by its own measure: {said(a.loses.is)} ({said(a.loses.from)} to {said(a.loses.to)}).</p>
+          <p :if={a.why} class="quiet">{a.why}</p>
+        </div>
+      </div>
+      <p :if={@result.at} class="quiet">{Calendar.strftime(@result.at, "%Y-%m-%d %H:%M")} UTC{@result.run && ", from the run #{@result.run}"}.</p>
+    </section>
+    """
+  end
+
+  attr(:gain, :any, required: true)
+  attr(:short, :boolean, default: false)
+
+  # a gain with how far it may be off, against no gain at all
+  defp span(assigns) do
+    g = assigns.gain
+    most = Enum.max([abs(g.from), abs(g.to), abs(g.is), 1.0e-9]) * 1.1
+    x = &Float.round(120 + &1 / most * 116, 1)
+    assigns = assign(assigns, from: x.(g.from), to: x.(g.to), is: x.(g.is))
+
+    ~H"""
+    <figure class={["span", @from > 120 && "better", @to < 120 && "worse"]}>
+      <svg viewBox="0 0 240 24" width="240" height="24" aria-hidden="true">
+        <path d="M0 12 H240" class="base" /><path d="M120 2 V22" class="zero" /><path d={"M#{@from} 12 H#{@to}"} class="off" /><circle cx={@is} cy="12" r="5" />
+      </svg>
+      <figcaption>
+        gain {said(@gain.is)}<span :if={!@short}> (95 % interval {said(@gain.from)} to {said(@gain.to)}; the upright line is no gain)</span>
+      </figcaption>
+    </figure>
+    """
+  end
+
+  attr(:live, :map, required: true)
+  attr(:open, :boolean, required: true)
+
+  defp used(assigns) do
+    ~H"""
+    <section>
+      <h2>In use</h2>
+      <p>{in_use(@live.result)} {@live.why}</p>
+      <p :if={@live.measure} class="quiet">Measured: {@live.measure}.</p>
+      <p :for={s <- @live.sides}>{s.said}: {said(s.cases)} cases{s.mean && ", mean #{said(s.mean)}"}.</p>
+      <.span :if={@live.gain} gain={@live.gain} />
+      <p :if={@live.taken_out == true && @open}>The pull request takes the change out.</p>
+      <p :if={@live.taken_out == false}>The change is not taken out by itself: that is yours to do.</p>
+    </section>
+    """
+  end
+
+  attr(:q, :map, required: true)
+
+  defp waits(assigns) do
+    ~H"""
+    <.out :for={{words, url} <- waits_for(@q)} url={url}>{words}</.out>
+    """
+  end
+
+  attr(:url, :string, required: true)
+  slot(:inner_block, required: true)
+
+  # only an https address is a link
+  defp out(assigns) do
+    ok = match?({:ok, %URI{scheme: "https", host: h}} when is_binary(h) and h != "", URI.new(assigns.url))
+    assigns = assign(assigns, ok: ok)
+
+    ~H"""
+    <a :if={@ok} href={@url} rel="noreferrer">{render_slot(@inner_block)}</a><span :if={!@ok}>{render_slot(@inner_block)}: {@url}</span>
+    """
+  end
+
+  attr(:q, :map, required: true)
+
+  defp steps(assigns) do
+    assigns =
+      assign(assigns,
+        at: step(assigns.q),
+        names: ["Question", "Answers", "First trial", "Second trial", "Your yes", "In use"]
+      )
+
+    ~H"""
+    <ol class="steps">
+      <li :for={{name, i} <- Enum.with_index(@names)} class={[i < @at && "done", i == @at && "at"]} aria-current={i == @at && "step"}>{name}</li>
+    </ol>
+    """
+  end
+
+  defp step(q) do
+    cond do
+      group(q) == :merged -> 5
+      waits_for(q) != [] -> 4
+      q.closed or q.merged -> 6
+      q.again && q.again.result == nil -> 3
+      q.result -> if(held?(q), do: 3, else: 6)
+      q.registered_at || q.started -> 2
+      q.answers != [] -> 1
+      true -> 0
+    end
+  end
+
+  ## Words
+
+  defp lens(:parts, nil), do: "What uses something is left of it. Choose a part to see what is known of it."
+  defp lens(:parts, _), do: "What uses something is left of it. Below the map is what is known of the chosen part."
+  defp lens(:tried, _), do: "Blue parts have been asked about. Most of what the lab does not know is in the others."
+  defp lens(:stops, nil), do: "Choose a part to see what stops with it."
+
+  defp lens(:stops, p),
+    do: "If #{title(p, nil)} stops, so does what is orange, since it needs it. What only uses it goes on without."
+
+  defp map_at(part, show) do
+    path = if part, do: "/map/" <> URI.encode(part, &URI.char_unreserved?/1), else: "/map"
+    if show == :parts, do: path, else: "#{path}?show=#{show}"
+  end
+
+  defp at(q), do: "/questions/" <> URI.encode(q.name, &URI.char_unreserved?/1)
+
+  defp title(%{title: title}, _) when is_binary(title), do: title
+  defp title(p, %{name: holder}), do: p.name |> String.replace_prefix(holder <> "-", "") |> human()
+  defp title(p, nil), do: human(p.name)
+
+  defp human(name) do
+    words = name |> String.replace(["-", "_"], " ") |> String.trim()
+    String.capitalize(String.first(words) || "") <> String.slice(words, 1..-1//1)
+  end
+
+  defp of_part(%{of: nil}, _), do: ""
+  defp of_part(%{of: of}, parts), do: " · " <> title(parts[of] || %{name: of |> String.split("/") |> List.last()}, nil)
+
+  # what a trial that runs is known by
+  defp figures(q) do
+    a = best(q) || (q.result && List.first(q.result.answers))
+    guess = List.first((q.again && q.again.answers) || []) || List.first(q.answers)
+
+    [
+      guess && guess.p && {percent(guess.p), "chance given that it holds"},
+      a && a.gain && {said(a.gain.is), "gain in the first trial (#{said(a.gain.from)} to #{said(a.gain.to)})"},
+      a && a.pairs && {said(a.pairs), "pairs in the first trial"},
+      q.trial && q.trial.hours && {said(q.trial.hours) <> " h", "a trial takes"}
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.take(4)
+  end
+
+  defp since(q, now) do
+    case (q.again && q.again.started) || q.started || q.registered_at do
+      nil -> ""
+      t -> "Started #{ago(t, now)}"
+    end
+  end
+
+  defp running?(q), do: step(q) in [2, 3] and not q.closed
+
+  defp held?(q), do: q.result != nil and Enum.any?(q.result.answers, &(&1.result == "holds"))
+
+  # the answer that was put in, or that held with the most gain
+  defp best(%{result: nil}), do: nil
+
+  defp best(%{result: r}) do
+    with_gain = Enum.filter(r.answers, & &1.gain)
+
+    Enum.find(with_gain, &(&1.name == r.put_in)) ||
+      with_gain |> Enum.filter(&(&1.result == "holds")) |> Enum.max_by(& &1.gain.is, fn -> nil end)
+  end
+
+  defp group(q) do
+    cond do
+      waits_for(q) != [] -> :waits
+      q.merged and q.result != nil and q.result.put_in != nil -> :merged
+      q.merged or q.closed -> :done
+      q.result != nil and q.again == nil and not held?(q) -> :done
+      true -> :open
+    end
+  end
+
+  defp waits_for(q) do
+    change = if q.pr && not q.merged && not q.closed, do: [{"The pull request", q.pr}], else: []
+    change ++ if(q.live_pr && q.live_pr_open, do: [{"The pull request on its use", q.live_pr}], else: [])
+  end
+
+  defp state(q) do
+    cond do
+      waits_for(q) != [] ->
+        "Waits for your yes or no."
+
+      group(q) == :merged ->
+        "Merged. " <> in_use(q.live && q.live.result)
+
+      q.merged ->
+        "Answered; what was found is merged, with no change."
+
+      q.closed ->
+        "Its pull request was closed without a merge."
+
+      q.result && q.again && !q.again.result ->
+        "A change held once. It is being tried once more."
+
+      q.result ->
+        "Answered: " <> (q.result.answers |> Enum.map(&"#{&1.name} #{verdict(&1.result)}") |> Enum.join(", ")) <> "."
+
+      q.registered_at || q.started ->
+        "In trial: no result yet."
+
+      q.answers != [] ->
+        "A change is proposed. Its trial has not started."
+
+      true ->
+        "Asked. No change is proposed yet."
+    end
+  end
+
+  defp in_use("helped"), do: "It helped in use."
+  defp in_use("worse"), do: "It is worse in use."
+  defp in_use("unknown"), do: "Whether it helps in use is not known."
+  defp in_use(_), do: "Not judged in use yet."
+
+  defp verdict("holds"), do: "held"
+  defp verdict("fails"), do: "did not hold"
+  defp verdict("undecided"), do: "not settled"
+  defp verdict(other), do: other || "?"
+
+  defp percent(p) when is_number(p), do: "#{round(p * 100)} %"
+  defp percent(_), do: "?"
+
+  defp moment(nil, _), do: "at an unknown time"
+  defp moment(t, now), do: "#{Calendar.strftime(t, "%Y-%m-%d %H:%M")} UTC (#{ago(t, now)})"
+
+  defp ago(nil, _), do: ""
+
+  defp ago(t, now) do
+    case DateTime.diff(now, t) do
+      s when s < 90 -> "just now"
+      s when s < 7_200 -> "#{div(s, 60)} minutes ago"
+      s when s < 172_800 -> "#{div(s, 3600)} hours ago"
+      s -> "#{div(s, 86_400)} days ago"
+    end
+  end
+end

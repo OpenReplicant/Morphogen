@@ -92,6 +92,6 @@ next turn tries again. [system/README.md](../system/README.md) says how a KPI ca
 **Not built:** a published image, signing in to a forge other than github.com, and following a system whose
 checkout nobody updates (`maintain` fetches its own clone, but what Morphogen runs is what `/config` says).
 
-**A page of the questions.** To see where they stand without reading the log, add `page: [port: 4322, dir: "/state/maintain"]` to the
+**The lab.** To see the system's map, its settings and where the questions stand in a browser, add `page: [port: 4322, dir: "/state/maintain"]` to the
 configuration ([system/README.md](../system/README.md)). On the host that is `http://127.0.0.1:4322`, with your `maintain` folder as `dir:`. In the container
 it also needs `bind: {0, 0, 0, 0}`, a `password:` and `-p 127.0.0.1:4322:4322`.

@@ -1,5 +1,5 @@
 defmodule Morphogen.PageTest do
-  @moduledoc "The page of the questions (`Morphogen.Page`), from status files made up for each state."
+  @moduledoc "The lab (`Morphogen.Page`), from files made up for each state."
   use ExUnit.Case, async: true
   alias Morphogen.Page
 
@@ -17,7 +17,8 @@ defmodule Morphogen.PageTest do
     File.write!(Path.join(dir, "status.json"), JSON.encode!(status))
   end
 
-  defp page(dir), do: Page.html(dir, @now)
+  defp page(dir, view \\ :questions, at \\ %{}), do: dir |> Page.html(@now, view, at) |> String.replace(~r/\s+/, " ")
+  defp of(dir, name), do: page(dir, :question, %{"name" => name})
 
   defp question(name, more \\ %{}) do
     Map.merge(
@@ -43,7 +44,8 @@ defmodule Morphogen.PageTest do
     write(dir, [])
     assert page(dir) =~ "Nothing is asked."
     assert page(dir) =~ "morphogen ask"
-    assert page(dir) =~ "No prediction is settled yet."
+    assert page(dir, :predictions) =~ "No prediction is settled yet."
+    assert page(dir, :bench) =~ "The bench is free"
   end
 
   test "each state is told in words", %{dir: dir} do
@@ -87,37 +89,51 @@ defmodule Morphogen.PageTest do
         "result" => %{"answers" => %{"a" => %{"result" => "fails"}}},
         "pr" => "https://forge/pr/3",
         "merged" => true
+      }),
+      question("nothing", %{
+        "result" => %{"answers" => %{"a" => %{"result" => "undecided"}}},
+        "of" => "component:default/model-server"
       })
     ])
 
-    html = page(dir)
-    of = fn name -> Enum.find(String.split(html, "<article>"), &(&1 =~ "Why is #{name} slow?")) end
-
+    of = &of(dir, &1)
     assert of.("asked") =~ "Asked. No change is proposed yet."
-    assert of.("asked") =~ "2026-12-24 09:00 (3 hours ago)"
-    assert of.("asked") =~ "because: 220 s"
+    assert of.("asked") =~ "2026-12-24 09:00 UTC (3 hours ago)"
+    assert of.("asked") =~ "<p>220 s</p>"
     assert of.("proposed") =~ "Its trial has not started."
-    assert of.("proposed") =~ "Chance given beforehand: 40 %, by claude."
+    assert of.("proposed") =~ "<b>40 %</b> <small>chance given beforehand, by claude</small>"
     assert of.("trial") =~ "In trial: no result yet."
-    assert of.("trial") =~ "Started 2026-12-24 10:30 (90 minutes ago)."
+    assert of.("trial") =~ "Started 2026-12-24 10:30 UTC (90 minutes ago)."
     assert of.("half") =~ "It is being tried once more."
     assert of.("half") =~ "Started for the second time 2026-12-24 11:00"
-    assert of.("half") =~ "gain 5.5 (95 % interval 4.0 to 7.0)"
-    refute html =~ "Why is half-again slow?"
-    assert of.("open") =~ ~s(<a href="https://forge/pr/1" rel="noreferrer">the pull request</a>)
+    assert of.("half") =~ "gain 5.5<span> (95 % interval 4 to 7;"
+    assert of.("open") =~ ~s(<a href="https://forge/pr/1" rel="noreferrer">The pull request</a>)
     assert of.("merged") =~ "Merged. It helped in use."
     assert of.("merged") =~ "After: 12 cases, mean 4.5."
     assert of.("fresh") =~ "Not judged in use yet."
-    assert of.("back") =~ "Waits for your yes or no: <a href=\"https://forge/pr/9\""
+    assert of.("back") =~ ~s(Waits for your yes or no. <a href="https://forge/pr/9")
     assert of.("back") =~ "takes the change out"
     assert of.("no") =~ "closed without a merge"
     assert of.("found") =~ "with no change"
     assert of.("found") =~ "did not hold"
+    assert of.("nowhere") =~ "There is no question of that name."
 
-    [_, waiting, under_way, merged, finished] = String.split(html, "<h2>") |> Enum.take(5)
+    html = page(dir)
+    refute html =~ "Why is half-again slow?"
+    bench = page(dir, :bench)
+    assert bench =~ "On the bench · Reader" and bench =~ ~s(aria-current="step">First trial</li>)
+    assert bench =~ "Why is open slow?" and bench =~ "2 running"
+    changes = page(dir, :changes)
+    assert changes =~ "Why is half slow?" and changes =~ "Why is merged slow?" and changes =~ "fewer words"
+    refute changes =~ "Why is trial slow?" or changes =~ "Why is found slow?"
+
+    [_, waiting, under_way, merged, finished] =
+      html |> String.split("<main") |> List.last() |> String.split("<h2>") |> Enum.take(5)
+
     assert waiting =~ "Waiting for your yes" and waiting =~ "Why is open" and waiting =~ "Why is back"
     assert under_way =~ "Under way" and under_way =~ "Why is trial"
-    assert merged =~ "Why is fresh" and finished =~ "Why is no"
+    assert merged =~ "Why is fresh" and finished =~ "Why is no" and finished =~ "Why is nothing"
+    assert finished =~ "Model server" and not (html =~ "component:default")
   end
 
   test "the second trial, the last step and the predictions", %{dir: dir} do
@@ -141,12 +157,13 @@ defmodule Morphogen.PageTest do
       %{"scores" => scores, "said" => "a: its trial runs"}
     )
 
-    html = page(dir)
+    html = of(dir, "a")
     assert html =~ "Second trial, by itself"
     assert html =~ "It says nothing: too noisy."
     assert html =~ "not settled"
-    assert html =~ "<q>a: its trial runs</q>"
-    assert html =~ "then settled: 4. Of those held: 1." and html =~ "55 %" and html =~ "0.31"
+    assert page(dir, :bench) =~ "<q>a: its trial runs</q>"
+    html = page(dir, :predictions)
+    assert html =~ "<dt>4</dt>" and html =~ "55 %" and html =~ "0.31"
     assert html =~ "<td>0.4-0.6</td><td>4</td><td>1</td>"
   end
 
@@ -168,11 +185,13 @@ defmodule Morphogen.PageTest do
       %{"said" => evil, "written" => evil}
     )
 
-    html = page(dir)
-    refute html =~ "<script"
-    refute html =~ "href="
-    assert html =~ "&lt;script&gt;"
-    assert html =~ "javascript:alert(1)"
+    for html <- [page(dir), page(dir, :bench), page(dir, :changes), of(dir, "x")] do
+      refute html =~ "<script"
+      refute html =~ ~s(href="javascript) or html =~ ~s(href="http)
+      assert html =~ "&lt;script&gt;"
+    end
+
+    assert of(dir, "x") =~ "javascript:alert(1)"
   end
 
   test "a file that is broken, half written or of another form does not fail the page", %{dir: dir} do
@@ -208,6 +227,119 @@ defmodule Morphogen.PageTest do
     assert page(dir) =~ "Why is good slow?"
   end
 
+  defp part(name, more \\ %{}),
+    do: Map.merge(%{"id" => "c:" <> name, "name" => name, "kind" => "Component", "parent" => "s:all"}, more)
+
+  defp write_map(dir, parts, links, more \\ %{}) do
+    links = for {from, to, kind} <- links, do: %{"from" => "c:" <> from, "to" => "c:" <> to, "kind" => kind}
+    all = %{"id" => "s:all", "name" => "all", "kind" => "System"}
+
+    map = %{
+      "version" => 1,
+      "commit" => "abcdef0123",
+      "system" => %{"name" => "all"},
+      "parts" => [all | parts],
+      "links" => links
+    }
+
+    File.write!(Path.join(dir, "map.json"), JSON.encode!(Map.merge(map, more)))
+  end
+
+  test "the map: a part's page, what may change in it, and what stops with it", %{dir: dir} do
+    assert page(dir, :map) =~ "has written no map here yet"
+
+    may = %{
+      "name" => "steps",
+      "file" => "s.json",
+      "value" => 6,
+      "range" => [2, 10],
+      "choices" => nil,
+      "why" => "ten was <slower>"
+    }
+
+    whole = %{"file" => "words.md"}
+
+    write_map(
+      dir,
+      [
+        part("helper"),
+        part("helper-reader", %{
+          "parent" => "c:helper",
+          "about" => "looks things up",
+          "may_change" => [may, whole],
+          "trial" => true
+        }),
+        part("gateway"),
+        part("model"),
+        part("memory"),
+        part("lone")
+      ],
+      [
+        {"helper-reader", "gateway", "needs"},
+        {"gateway", "model", "needs"},
+        {"helper", "memory", "uses"},
+        {"helper", "nowhere", "needs"}
+      ]
+    )
+
+    write(dir, [question("q", %{"of" => "c:helper-reader"})])
+    map = page(dir, :map)
+    assert map =~ "Linked to nothing on the map" and map =~ "at abcdef0" and map =~ ~s(href="/map/c%3Ahelper-reader")
+
+    reader = page(dir, :map, %{"part" => "c:helper-reader"})
+    assert reader =~ "looks things up" and reader =~ "Why is q slow?"
+    assert reader =~ "2 to 10" and reader =~ ~s(<circle cx="50") and reader =~ "ten was &lt;slower&gt;"
+    # its own link alone is lit, not the other one of what holds it
+    assert length(Regex.scan(~r/class="line on"/, reader)) == 1
+    assert length(Regex.scan(~r/class="line on"/, page(dir, :map, %{"part" => "c:helper"}))) == 2
+
+    stops = page(dir, :map, %{"part" => "c:model", "show" => "stops"})
+
+    for name <- ["Model", "Gateway", "Reader", "Helper"],
+        do: assert({name, stops =~ ~s(aria-label="#{name}, stops")} == {name, name != "Helper"})
+
+    refute stops =~ "Memory, stops"
+    assert page(dir, :map, %{"show" => "tried"}) =~ "Reader, 1 question"
+    settings = page(dir, :settings)
+    assert settings =~ "Helper reader" or settings =~ ">Reader<"
+    assert settings =~ "the whole file" and settings =~ "words.md"
+  end
+
+  test "a map of any shape is drawn: circles, itself as its own part, nothing in it, and what is not of the form", %{
+    dir: dir
+  } do
+    circle = [{"a", "b", "needs"}, {"b", "c", "needs"}, {"c", "a", "needs"}, {"a", "a", "uses"}]
+
+    write_map(
+      dir,
+      [part("a", %{"parent" => "c:b"}), part("b", %{"parent" => "c:a"}), part("c"), part("d", %{"parent" => "c:d"})],
+      circle
+    )
+
+    for show <- ["parts", "tried", "stops", "x"],
+        do: assert(page(dir, :map, %{"part" => "c:a", "show" => show}) =~ "<svg")
+
+    write_map(dir, [], [])
+    assert page(dir, :map) =~ "<svg"
+    assert page(dir, :settings) =~ "allows no change yet"
+
+    odd = [
+      7,
+      %{},
+      part("e", %{"goals" => 3, "may_change" => [1, %{"file" => "f", "range" => ["a"], "value" => %{}}], "title" => 4})
+    ]
+
+    write_map(dir, odd, [], %{"links" => [1, %{"from" => 2}], "system" => []})
+    assert page(dir, :map, %{"part" => "c:e"}) =~ "anything"
+    write_map(dir, [], [], %{"error" => "no catalog"})
+    assert page(dir, :map) =~ "could not be read: no catalog"
+    # some hundred parts, each linked to the next ones
+    many = for i <- 1..150, do: part("p#{i}")
+    write_map(dir, many, for(i <- 1..140, j <- 1..3, do: {"p#{i}", "p#{i + j * 3}", "uses"}))
+    {us, html} = :timer.tc(fn -> page(dir, :map) end)
+    assert html =~ "P150" and us < 5_000_000
+  end
+
   describe "served" do
     defp serve(dir, more) do
       port = 20_000 + rem(System.unique_integer([:positive]), 20_000)
@@ -235,8 +367,16 @@ defmodule Morphogen.PageTest do
       assert headers["content-type"] =~ "text/html"
       assert {200, _, "ok"} = get(url <> "/health")
       assert {404, _, _} = get(url <> "/status.json")
+      assert {200, _, css} = get(url <> "/assets/lab.css")
+      assert css =~ "--color-background-primary"
+      assert {404, _, _} = get(url <> "/assets/lab.exs")
+
+      for path <- ["/questions", "/changes", "/predictions", "/map", "/settings"],
+          do: assert({200, _, _} = get(url <> path))
+
       assert {405, _, _} = get(url <> "/", [], :post)
       assert {403, _, _} = get(url <> "/", [{"host", "other.example"}])
+      assert {403, _, _} = get(url <> "/assets/lab.css", [{"host", "other.example"}])
       assert File.ls!(dir) == []
     end
 
@@ -245,6 +385,8 @@ defmodule Morphogen.PageTest do
       basic = &[{"authorization", "Basic " <> Base.encode64("me:" <> &1)}]
       assert {401, %{"www-authenticate" => "Basic" <> _}, _} = get(url <> "/")
       assert {401, _, _} = get(url <> "/", basic.("wrong"))
+      assert {401, _, _} = get(url <> "/map")
+      assert {401, _, _} = get(url <> "/assets/lab.js")
       assert {200, _, _} = get(url <> "/", basic.("a password of enough length"))
       assert {200, _, "ok"} = get(url <> "/health")
     end
