@@ -6,6 +6,8 @@ judge changes").
 
 ## From the command line
 
+In a clone of this repository. An installed Morphogen ([start.md](start.md)) has the same commands, without `uv sync` and `uv run`.
+
 ```
 uv sync
 uv run morphogen status                         # where the project stands; the next step
@@ -465,9 +467,13 @@ inputs, env file and services, with the directories it names) lives in a private
 outside your checkout. The workflow above is `pull_request_target`, so the definition that runs is main's. Its job then says more:
 
 ```yaml
-    secrets: inherit                                # MORPHOGEN_CASES_TOKEN, and the App's keys with verdict-poster: app
+    secrets:                                        # by name: `inherit` would hand over all of yours
+      MORPHOGEN_CASES_TOKEN: ${{ secrets.MORPHOGEN_CASES_TOKEN }}
+      MORPHOGEN_APP_CLIENT_ID: ${{ secrets.MORPHOGEN_APP_CLIENT_ID }}   # with verdict-poster: app
+      MORPHOGEN_APP_KEY: ${{ secrets.MORPHOGEN_APP_KEY }}
     with:
       judge-ref: COMMIT                             # the same commit
+      base-branch: main                             # left out: the repository's default branch
       cases-repo: you/your-judge-material           # holds DIR/morphogen.local.yaml and what it names
       cases-dir: your-project                       # paths in that file are relative to it
       protected: ".github/** .morphogen/**"         # beyond the catalog files, which are always refused
@@ -480,7 +486,7 @@ candidate is checked out by the workflow), installs the judge at `judge-ref` fro
 (`requirements.lock`, exported from `uv.lock`), clones the private material, and runs `morphogen pr`, which hands the
 judge a request (above) and so keeps every rule it keeps: the rules from main as it is now (a branch behind main is
 judged merged onto it), a candidate that changes a catalog file or `morphogen.local.yaml` refused, every candidate
-command in a container with no network that sees only the candidate's tree, the answers given only to main's scorer.
+command in a container with no network that sees only the candidate's tree, the answers given only to main's scorer. Secrets kept in the environment `morphogen-judge` are passed in the same way.
 A pull request that touches no file any cell may change, and no rule file, is a pass (not judged), whether or not the
 private material could be read; one that touches a `protected` path is a person's to decide. Name the cell to judge with a line `morphogen-target: cell:NAME` in the pull request's
 description; without one, the change is judged as one that claims no improvement (`morphogen change`). The `post`
@@ -496,11 +502,41 @@ runner. Morphogen's own repository is judged this way (`.github/workflows/morpho
 its `catalog-info.yaml`). The rebuild-8 judge it replaced ran candidates in a job that never had the answers on
 disk. The trade-off is open (see "Limits").
 
+### Pull requests from strangers
+
+On a public repository anybody can open a pull request, and `pull_request_target` runs for each at once, beside your secrets. What that can and cannot do:
+
+- **Text and names are data.** The title is not used; the description only names a target; a branch's name, a file's name and what a run prints reach no
+  script, no command to the runner and no Markdown.
+- **The candidate's code runs in the container only**, and no secret is in there, unless your `morphogen.local.yaml` says `env:`, `services:` or `gateway:`. Do not
+  say these where strangers can open pull requests: their code is given the values and can call your model, and the scan of its output knows only
+  the usual ways to write a value.
+- **Inputs are given to the candidate** (`inputs:`), so its author can learn them: up to 600 characters of what a failed run printed are in the
+  verdict, which is public with the repository. The answers are not given to it, and what a failed scorer printed is not shown.
+- **A green `morphogen/verdict` without a target says that your tests ended well, and no more.** The tests run in one process with the code that they test, and code that
+  wants to can end that process with success. Read the change. Say no `autonomy: merge` for a part that strangers may change.
+- **Each push and each edit of the description is a run**, of up to `timeout-minutes`, and with a target a look at the held-out set.
+
+To set it up so that nobody can go around it:
+
+1. **Require the status from the App** (`verdict-poster: app`, and that App as the expected source in the ruleset). With `actions`, a workflow in the pull request
+   itself can have a job called `morphogen/verdict`, which counts for the same name until the judge has posted its own; after that
+   [both must pass](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks).
+2. **Keep the secrets in the environment `morphogen-judge`, and let only your main branch use it** (its "Deployment branches and tags"). Else whoever can push a
+   branch can write a workflow there that reads them.
+3. **To see each change before it is run**, add required reviewers to that environment: its jobs wait, and have no secret, until one says yes. There are two for each
+   pull request, `judge` and `post`.
+4. **Require branches to be up to date before merging**, since a verdict is about main as it was then.
+
+A signature says that this workflow wrote the verdict, and anybody may run this workflow in a repository of their own. So check with `cosign verify-blob` for which
+repository it was too (`--certificate-github-workflow-repository`), and that `head` in the verdict is your commit.
+
 ## What the judge guarantees
 
 - **The rules are the base's.** The catalog files and everything a cell's `change` does not name come
   from the base commit; a candidate that changes any of it is refused before anything runs.
-- **Measurement is outside the code.** Time and memory are measured by a wrapper process; inputs
+- **Measurement is outside the code.** Time and memory are measured by a wrapper process that the code can neither read nor
+  write (on Linux), and that ends and counts what a run leaves behind; inputs
   come from a fresh seed every round; each timed run must print what the base prints (unless the
   output is scored, or `same_output: false`). Numbers the workload prints are kept as `reported.*`
   and never decide a verdict.
@@ -551,11 +587,12 @@ disk. The trade-off is open (see "Limits").
   candidate's tree visible, nothing kept between runs, resource limits. A cell can require them.
 - **Everything is evidence:** every verdict and probe is logged as `trust: measured, by: judge`.
 
-The red team holds the known ways to cheat: 135 tests in `tests/test_redteam.py`, with the default-deny
+The red team holds the known ways to cheat: 147 tests in `tests/test_redteam.py`, with the default-deny
 cheats in `tests/test_cells.py`, from patching the timer to reading the held-out answers, rigging
 the bench, widening `change` in the candidate's own catalog, breaking a neighbour's
 contract, winning locally while the system gets slower, switching telemetry off to look free, raising
-the budget in an uncommitted working copy, or carrying rules in a request.
+the budget in an uncommitted working copy, carrying rules in a request, printing a second measurement after the
+real one, or a file whose name git writes in another way.
 Every one must fail; a new one goes there first. The whole suite also runs with every trial in
 Podman (`MORPHOGEN_TEST_SANDBOX=podman`), where the container-only cheats run too.
 
@@ -586,6 +623,9 @@ Details are from each project's own docs or source, read on 2026-11-04 and 2026-
   candidate's tree is mounted. `sandbox: auto` picks Podman, then Docker, then none; a cell can
   insist with `requires: [network_isolated, private_paths_hidden, ...]`. Containers use
   `sandbox_image` (default `python:3.12-slim`), so a cell's dependencies must be in that image.
+- **Tests run beside the code they test.** `tests` and `change` see only how a command ended, and code under test can end it
+  with success (`os._exit(0)`). A gain is measured from outside; a pass of tests alone is worth what the reading of the change is worth.
+- **A run that goes over its time is refused, but its container may go on** until it ends by itself; on GitHub that is with the machine.
 - **The scorer runs without a container**: it is the judge's code from the base commit.
 - **On GitHub, the held-out answers share the runner with candidate code.** Container isolation (no network, only
   the candidate's tree mounted) is the only thing between them; the containers are not hardened further (no
