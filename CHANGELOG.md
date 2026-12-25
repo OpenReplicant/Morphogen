@@ -4,6 +4,7 @@
 
 - **Fewer checks on a pull request, and each says something.** The judge runs only when the toy it judges changes (it had judged nothing else). Its
   verdict is still required, so everything else waits for the owner's approval as before. The Elixir tests are in the `tests` workflow and run once, not twice. main's red team stops at once when `tests/` is unchanged. Two workflows that had done their one job are gone.
+  The suite in Podman runs on three machines and leaves out the files that start no candidate, which `suite` has run.
 - **`judge.yml`, read as somebody who may open a pull request from a fork.** Each of these let one through, or let out what was private, and has a test now:
   - a protected path or a file of the rules with a letter outside ASCII, a quote or a backslash in its name (`.github/workflows/é.yml`) was passed
     as "not judged", since git writes such a name in another way. A name with characters that do not print is not judged at all;

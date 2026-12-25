@@ -1,7 +1,8 @@
 # The checks of every pull request: whoever merges goes by what GitHub ran, not by the author's report.
 #
 #   suite            the whole Python suite, sandbox none (CLAUDE.md, "Checks before every commit")
-#   suite-podman     the same with candidates in rootless Podman
+#   suite-podman     the test files that start candidates, with these in rootless Podman, on three machines at once. A file
+#                    that names neither the fixtures nor MORPHOGEN_TEST_SANDBOX runs the same without, so `suite` has run it
 #   system           the Elixir layer's tests, offline: no test opens a connection beyond 127.0.0.1
 #   base-red-team    main's red team against the candidate's code: every cheat main refuses must still be
 #                    refused. It stops at once if the pull request changes nothing in tests/ (then `suite` ran the
@@ -32,11 +33,15 @@ jobs:
       - name: Git identity for the fixtures' commits
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: The suite
-        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t . --durations 60
+        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t .
 
   suite-podman:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [red-team, loops, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -46,9 +51,19 @@ jobs:
         run: git config --global user.name tests && git config --global user.email tests@localhost
       - name: Podman
         run: podman --version && podman pull docker.io/library/python:3.12-slim
-      - name: The suite, candidates in Podman
-        env: {MORPHOGEN_TEST_SANDBOX: podman}
-        run: uv run --extra optuna --extra gepa python -m unittest discover -s tests -t . --durations 60
+      - name: This part of the suite, candidates in Podman
+        env: {MORPHOGEN_TEST_SANDBOX: podman, PART: "${{ matrix.part }}"}
+        run: |
+          loops="test_improve test_optimize test_judge"
+          files=
+          for f in $(grep -lE 'fixture|SANDBOX' tests/test_*.py); do
+            n=$(basename "$f" .py)
+            case " $loops " in *" $n "*) p=loops ;; *) p=rest ;; esac
+            [ "$n" != test_redteam ] || p=red-team
+            [ "$p" != "$PART" ] || files="$files tests.$n"
+          done
+          echo "$PART:$files"
+          uv run --extra optuna --extra gepa python -m unittest --durations 20 $files
 
   system:
     runs-on: ubuntu-24.04
