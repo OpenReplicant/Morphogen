@@ -592,6 +592,9 @@ class Project:
             if c.is_symlink():
                 bad.append(f"{path}: a symbolic link (candidates may not add or change links)")
                 continue
+            if c.is_dir() and not any(c.iterdir()):     # git keeps no empty folder: gitsafe.export writes one for a submodule
+                bad.append(f"{path}: a submodule (what it holds is not in the commit, so it is not judged)")
+                continue
             plain = [e for e in entries if "name" not in e and "key" not in e and _glob_re(e["path"]).match(path)]
             if plain:
                 continue

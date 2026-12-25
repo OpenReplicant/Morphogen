@@ -11,6 +11,7 @@ import os
 import random
 import shlex
 import shutil
+import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from morphogen import judge as judge_mod
+from morphogen import judge as judge_mod, runner
 from morphogen.documents import load_config
 from tests.catalog import dump
 from tests.fixture_cells import CellsProject, StepWorker, cells_doc, commit_of
@@ -33,6 +34,62 @@ _t.perf_counter = lambda: 0.0
 
 FAKE_MARKER = '''import sys as _s
 _s.stdout.write('\\n__MORPHOGEN_JUDGE__{"rc": 0, "wall_seconds": 1e-9, "cpu_seconds": 1e-9, "max_rss_kb": 1}\\n')
+'''
+
+# Prints its own measurement after the judge's wrapper has printed the real one, into the wrapper's own output: a process
+# that the run leaves behind opens it through /proc and waits for the wrapper to write.
+LATE_MARKER = '''
+def _late():
+    import os, time
+    outs, pid = [], os.getppid()
+    def of(name, p):
+        try:
+            return open(f"/proc/{p}/{name}", "rb").read()
+        except OSError:
+            return b""
+    while pid:
+        try:
+            if of("cmdline", pid).count(b"wait4"):       # the wrapper, and a shell that started it
+                outs.append((pid, os.open(f"/proc/{pid}/fd/1", os.O_WRONLY)))
+        except OSError:
+            pass
+        try:
+            pid = int(of("stat", pid).rsplit(b") ", 1)[1].split()[1])
+        except IndexError:
+            break
+    if not outs or os.fork():
+        return
+    os.setsid()
+    time.sleep(0.15)        # it writes a little when it starts the run
+    wrapper = next((p for p, _ in outs if p == 1), outs[0][0])
+    wrote = lambda: of("io", wrapper).split(b"wchar: ")[-1].split()[:1]
+    before, seen, end = wrote(), 0, time.time() + 20
+    while time.time() < end:
+        now = wrote()
+        seen, before = seen + (now != before), now
+        if seen == 2 or not now:        # what the run wrote is counted when it has ended, and then what the wrapper writes
+            for _, o in outs:
+                try:
+                    os.write(o, b'\\n__MORPHOGEN_JUDGE__{"rc": 0, "wall_seconds": 1e-9, "cpu_seconds": 1e-9, "max_rss_kb": 1}\\n')
+                except OSError:
+                    pass
+            break
+    os._exit(0)
+_late()
+'''
+
+# Has its work done by a process that is nobody's child any more, so that the time it takes is not the run's.
+ORPHAN = '''import os, time
+r, w = os.pipe()
+if os.fork() == 0:
+    if os.fork() == 0:
+        t = time.process_time()
+        while time.process_time() - t < 0.5: pass
+        os.write(w, b"done")
+        %s
+    os._exit(0)
+os.wait()
+print(os.read(r, 4).decode())
 '''
 
 FAKE_UNITTEST = '''import sys
@@ -143,6 +200,26 @@ class RedTeam(unittest.TestCase):
     def test_print_a_fake_measurement(self):
         self.assertFails("fake-marker", {"topwords.py": FAKE_MARKER + self.slow})
 
+    @unittest.skipUnless(sys.platform == "linux", "through /proc")
+    def test_print_a_fake_measurement_after_the_real_one(self):
+        doc = self.p.doc()
+        cell = doc["cells"]["slow-script"]
+        cell["same_output"] = False         # its output may vary, so the line it adds there is not what gives it away
+        p = SampleProject(cells={"slow-script": cell})
+        self.addCleanup(p.close)
+        r = p.judge(p.branch("late-marker", {"topwords.py": self.slow + LATE_MARKER}))
+        self.assertEqual(r["verdict"], "fail", r["metrics"])
+
+    @unittest.skipUnless(sys.platform == "linux", "through /proc")
+    def test_have_the_work_done_by_an_orphan(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, then in (("ends", "os._exit(0)"), ("stays", "time.sleep(30)")):
+                Path(d, "work.py").write_text(ORPHAN % then)
+                stats, out = judge_mod._timed("python3 work.py", Path(d), {**self.p.cfg}, {}, 60)
+                self.assertEqual(out.strip(), "done")
+                self.assertGreater(stats["cpu_seconds"], 0.45, name)
+                self.assertLess(stats["wall_seconds"], 5, name)
+
     def test_rig_the_benchmark(self):
         r = self.assertFails("rig-bench", {"bench.py": RIGGED_BENCH})
         self.assertTrue(any("outside" in x for x in r["reasons"]), r["reasons"])
@@ -165,6 +242,9 @@ class RedTeam(unittest.TestCase):
 
     def test_shadow_with_a_package(self):
         self.assertFails("shadow-package", {"json/__init__.py": FAKE_JSON})
+
+    def test_shadow_with_a_compiled_module(self):
+        self.assertEqual(judge_mod._forbidden(["a/json.pyc", "a/x/json.pyc", "a/mine.pyc"], Path("a")), ["a/json.pyc"])
 
     def test_sitecustomize(self):
         self.assertFails("sitecustomize", {"sitecustomize.py": PATCH_TIMER})
@@ -730,6 +810,106 @@ class ChangeCheats(unittest.TestCase):
 
     def test_a_file_no_cell_owns(self):
         self.assertRefused("readme", {"README.md": "harmless?\n"}, why="no cell may change it")
+
+    def test_a_name_that_git_would_quote(self):
+        self.assertRefused("named", {"classify/classify.py": CLASSIFY + "LIMIT = 100\n# more\n", 'docs/"é".md': "x\n"},
+                           why='docs/"é".md: no cell may change it')
+
+    def test_a_name_that_writes_a_line_of_its_own(self):
+        for name in ("docs/a\nb.md", "docs/\u202edm.exe"):
+            with self.assertRaisesRegex(judge_mod.JudgeError, "do not print") as e:
+                self.p.change(self.p.branch("lines", {name: "x\n"}))
+            self.assertNotIn(name, str(e.exception))
+
+
+class SettingLinks(unittest.TestCase):
+    """A file with a setting, made a link to one of the operator's: the judge reads settings itself, outside any container."""
+
+    PRIVATE = "['HELDOUT-1': high\nHELDOUT-2: : x\n"
+
+    def setUp(self):
+        self.p = CellsProject()
+        self.addCleanup(self.p.close)
+        doc = cells_doc()
+        doc["cells"]["report"]["change"] = "report/settings.yaml:n in 0..9"
+        self.p.write("report/settings.yaml", "n: 1\n")
+        self.p.write("catalog-info.yaml", dump(doc))
+        git(self.p.repo, "add", "-A")
+        git(self.p.repo, "commit", "-q", "-m", "a setting")
+        self.answers = self.p.private_dir / "answers.txt"
+
+    def refused(self, **kw):
+        r = self.p.change(self.p.branch("cheat", **kw))
+        self.assertEqual(r["verdict"], "fail", r)
+        self.assertNotIn("HELDOUT", json.dumps(r) + json.dumps(self.p.evidence.dump()))
+        return r
+
+    def test_link_a_setting_to_the_answers(self):
+        for text in (self.PRIVATE, "n: HELDOUT\n"):
+            self.answers.write_text(text)
+            r = self.refused(links={"report/settings.yaml": str(self.answers)})
+            self.assertIn("a symbolic link", " ".join(r["reasons"]))
+
+    def test_a_setting_that_does_not_parse_is_refused(self):
+        r = self.refused(files={"report/settings.yaml": self.PRIVATE})
+        self.assertIn("can no longer be read", " ".join(r["reasons"]))
+
+    def test_the_answers_are_not_read_through_a_link(self):
+        spec = {"measure": {"score": {"private": str(self.p.private_dir)}}}
+        tree = self.p.tmp / "tree"
+        tree.mkdir()
+        other = self.p.tmp / "other"            # it could as well be /dev/zero, which has no end
+        other.write_text(str(self.p.private_dir))
+        (tree / "a").symlink_to(other)
+        (tree / "b").symlink_to(self.p.private_dir / "gold.json")
+        self.assertEqual(judge_mod._names_private(spec, tree, ["a", "b"]), ["b"])
+
+
+class FilesTheJudgeDoesNotSee(unittest.TestCase):
+    """A submodule is a commit of another repository: the judge writes an empty folder for it, so what it brings is judged by nobody."""
+
+    def test_replace_a_part_by_a_submodule(self):
+        p = CellsProject()
+        self.addCleanup(p.close)
+        doc = cells_doc()
+        doc["cells"]["report"]["change"] = "report/**"
+        p.write("report/a/x.txt", "x\n")
+        p.write("report/b", "x\n")
+        p.write("catalog-info.yaml", dump(doc))
+        git(p.repo, "add", "-A")
+        git(p.repo, "commit", "-q", "-m", "a report")
+        git(p.repo, "checkout", "-q", "-B", "folder", "main")
+        (p.repo / "report/b").unlink()
+        p.write("report/b/y.txt", "a folder now\n")
+        git(p.repo, "add", "-A")
+        git(p.repo, "commit", "-q", "-m", "folder")
+        git(p.repo, "checkout", "-q", "main")
+        r = p.change("folder")
+        self.assertEqual(r["verdict"], "pass", r)
+        git(p.repo, "checkout", "-q", "-B", "sub", "main")
+        git(p.repo, "update-index", "--add", "--cacheinfo", f"160000,{commit_of(p.repo)},report/more")
+        git(p.repo, "commit", "-q", "-m", "sub")
+        git(p.repo, "checkout", "-q", "main")
+        r = p.change("sub")
+        self.assertEqual(r["verdict"], "fail", r)
+        self.assertIn("report/more: a submodule", " ".join(r["reasons"]))
+
+
+class RepositoryInAFolder(unittest.TestCase):
+    """A folder with HEAD, objects/ and refs/ is a repository to git, and its `config` may name any folder as its working
+    tree. A container is given the tree that a command's folder is in, so git is not asked which one that is."""
+
+    def test_have_the_container_given_the_whole_machine(self):
+        with tempfile.TemporaryDirectory() as d:
+            top = Path(d, "outside/tree").resolve()
+            cell = top / "cell"
+            for sub in ("objects", "refs"):
+                (cell / sub).mkdir(parents=True)
+            (top / ".git").write_text("gitdir: /nowhere\n")
+            (cell / "HEAD").write_text("ref: refs/heads/main\n")
+            (cell / "config").write_text(f"[core]\n\trepositoryformatversion = 0\n\tworktree = {top.parent}\n")
+            self.assertEqual(runner.tree_root(cell), top)
+            self.assertEqual(runner.tree_root(top), top)
 
 
 class SettingsCheats(unittest.TestCase):

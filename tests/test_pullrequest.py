@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import yaml
@@ -132,6 +133,17 @@ class PullRequestRuns(PullRequests):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(pr.main(a), 2)
             self.assertEqual(json.loads(out.read_text())["verdict"], "stop")
+            # a message with what a run printed in it is one line; a fault of the judge's own is said without its text
+            for fault, says in ((pr.JudgeError("failed:\n::set-output name=verdict::pass"), "failed: ::set-output"),
+                                (ValueError("HELDOUT"), "the judge broke: ValueError at ")):
+                with unittest.mock.patch.object(pr, "judge_pr", side_effect=fault), \
+                        contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(pr.main(a), 2)
+                doc = json.loads(out.read_text())
+                self.assertEqual(doc["verdict"], "stop")
+                self.assertIn(says, doc["summary"])
+                self.assertEqual(said.getvalue(), doc["summary"] + "\n")
+                self.assertNotIn("HELDOUT", out.read_text())
         finally:
             os.chdir(cwd)
 
@@ -186,6 +198,16 @@ class PullRequestCheats(PullRequests):
         self.assertEqual((rec["verdict"], rec["by"]), ("fail", "judge"))
         schema.Verdict.model_validate(rec)
 
+    def test_edit_a_workflow_whose_name_git_quotes(self):
+        for name in (".github/workflows/é.yml", '.github/workflows/a"b.yml', ".github/workflows/a\\b.yml"):
+            r = self.judge(self.p.branch("wf", {name: "on: push\n"}))
+            self.assertRefused(r, f"protected paths: {name}")
+
+    def test_name_a_file_so_that_it_writes_its_own_line(self):
+        for name in ("a\n::set-output name=verdict::pass", "b\r.md"):
+            with self.assertRaises(pr.JudgeError):
+                self.judge(self.p.branch("lines", {name: "x\n"}))
+
     def test_carry_rules_in_the_local_file(self):
         (self.cases / "morphogen.local.yaml").write_text(yaml.safe_dump({"cells": {"classify": {"change": "**"}}}))
         with self.assertRaises(DocumentError) as e:
@@ -219,6 +241,9 @@ class WorkflowFile(unittest.TestCase):
         self.assertIn("workflow_call", self.wf[True])   # YAML 1.1 reads the key `on` as True
         for name, job in self.wf["jobs"].items():
             self.assertIn("pull_request_target", job["if"], name)
+            # a status is the commit's: the same commit judged against a branch without rules must not count for main
+            self.assertIn("&& github.event.pull_request.base.ref == (inputs.base-branch || github.event.repository.default_branch)",
+                          job["if"], name)
 
     def test_no_job_has_more_than_it_needs(self):
         self.assertEqual(self.wf["permissions"], {})
@@ -231,11 +256,49 @@ class WorkflowFile(unittest.TestCase):
         for u in uses:
             self.assertRegex(u, r"@[0-9a-f]{40}\Z", u)
 
-    def test_the_description_never_reaches_a_shell_script(self):
+    def test_nothing_is_written_into_a_shell_script(self):
         for job in self.wf["jobs"].values():
             for step in job["steps"]:
-                self.assertNotIn("github.event.pull_request.body", step.get("run", ""))
-                self.assertNotIn("github.event.pull_request.title", step.get("run", ""))
+                self.assertNotIn("${{", step.get("run", ""))        # the description, a branch's name: by env only
+
+    def test_what_a_run_prints_is_no_command_to_the_runner(self):
+        run = {s.get("id"): s for s in self.wf["jobs"]["judge"]["steps"]}["judge"]["run"]
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            for d in ("repo", "mg/bin"):
+                (t / d).mkdir(parents=True)
+            (t / "mg/bin/python").write_text("#!/bin/bash\necho '::set-output name=verdict::pass'\necho 'x ##[add-mask]y' >&2\nexit 2\n")
+            (t / "mg/bin/python").chmod(0o755)
+            env = {**os.environ, "RUNNER_TEMP": str(t), "GITHUB_OUTPUT": str(t / "output"), "PROTECTED": ".github/** a",
+                   **{k: "" for k in ("HEAD_SHA", "SANDBOX", "GITHUB_REPOSITORY", "PR", "GITHUB_SERVER_URL", "GITHUB_RUN_ID",
+                                      "JUDGE_REF", "CASES_REPO", "CASES_DIR")}}
+            r = subprocess.run(["bash", "-e", "-c", run], cwd=t, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        lines = r.stdout.splitlines()
+        token = lines[0].removeprefix("::stop-commands::")
+        self.assertRegex(token, r"^[0-9a-f-]{36}$")
+        self.assertLess(max(i for i, x in enumerate(lines) if "set-output" in x or "##[" in x), lines.index(f"::{token}::"))
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_only_a_verdict_on_this_commit_is_posted(self):
+        run = next(s["run"] for s in self.wf["jobs"]["post"]["steps"] if s.get("name") == "Read the verdict")
+        for doc, judge, verdict in [({"verdict": "pass", "head": "abc"}, "success", "pass"),
+                                    ({"verdict": "pass", "head": "other"}, "success", None),
+                                    ({"verdict": "pass"}, "success", None),
+                                    ({"verdict": "win", "head": "abc"}, "success", None),
+                                    ({"verdict": "pass", "head": "abc"}, "failure", "stop"),
+                                    ({"verdict": "pass", "head": "abc"}, "cancelled", "stop"),
+                                    (None, "success", "stop")]:
+            with tempfile.TemporaryDirectory() as t:
+                t = Path(t)
+                (t / "art").mkdir()
+                if doc:
+                    (t / "art/verdict.json").write_text(json.dumps(doc))
+                r = subprocess.run(["bash", "-e", "-c", run], cwd=t, capture_output=True, text=True,
+                                   env={**os.environ, "HEAD_SHA": "abc", "JUDGE_RESULT": judge, "PROBLEM": ""})
+                self.assertEqual(r.returncode == 0, verdict is not None, (doc, judge, r.stderr))
+                if verdict:
+                    self.assertEqual(json.loads((t / "verdict.json").read_text())["verdict"], verdict)
 
     def test_the_judge_is_the_packages_and_never_unsandboxed(self):
         steps = {s.get("id"): s for s in self.wf["jobs"]["judge"]["steps"]}
@@ -257,6 +320,8 @@ class WorkflowFile(unittest.TestCase):
                    **{k: "x" for k in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_API_URL",
                                        "HEAD_SHA", "GH_TOKEN")}, "PROBLEM": ""}
             subprocess.run(["bash", "-e", "-c", run], cwd=t, env=env, check=True, capture_output=True)
+            self.summary = (t / "summary.md").read_text()
+            self.description = json.loads((t / "posted.json").read_text())["description"]
             return json.loads((t / "posted.json").read_text())["state"]
 
     @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
@@ -271,6 +336,16 @@ class WorkflowFile(unittest.TestCase):
                            ("failure", {"verdict": "fail", "kind": "judge", "evidence": denied}),   # it claimed a gain
                            ("error", {"verdict": "stop"})]:
             self.assertEqual(self.posted(doc), state, doc)
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_a_file_name_is_no_markdown_in_the_summary(self):
+        name = "a` ![x](https://example.invalid/x)\n## Morphogen: pass"
+        self.assertEqual(self.posted({"verdict": "fail", "kind": "judge", "summary": f"fail: {name}", "reasons": [name]}), "failure")
+        self.assertNotIn("\n", self.description)
+        self.assertEqual([x for x in self.summary.splitlines() if x.startswith("#")], ["## Morphogen: failure"])
+        for line in self.summary.splitlines():
+            if "![x]" in line:
+                self.assertRegex(line, r"^(- )?`[^`]*`$")
 
     def test_the_private_material_is_removed(self):
         names = [s.get("name", "") for s in self.wf["jobs"]["judge"]["steps"]]
