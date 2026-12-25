@@ -25,10 +25,10 @@ fork) is what this page is about.
 They are off on purpose for now (Pete, 2026-12-25), and are to be turned on before the release, in each repository:
 
 - vulnerability alerts, and Dependabot's security updates;
-- only actions pinned by a full commit may run;
-- `main` cannot be deleted or force-pushed, and needs the tests to pass.
+- only actions pinned by a full commit may run.
 
-Secret scanning, push protection and private reports of vulnerabilities are on already.
+On already: `main` cannot be deleted or force-pushed and needs its checks to pass, secret scanning, push protection, and private reports of
+vulnerabilities.
 
 ## Checks for any system on the map
 
