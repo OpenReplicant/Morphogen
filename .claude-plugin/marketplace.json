@@ -11,7 +11,7 @@
       "name": "morphogen",
       "source": "./",
       "description": "Looks after a system: map it, try changes to its parts fairly, and offer what is better as a pull request.",
-      "version": "0.10.0"
+      "version": "0.11.0"
     }
   ]
 }

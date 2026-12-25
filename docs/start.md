@@ -64,7 +64,7 @@ morphogen maintain
 ```
 
 It ends with the address of a pull request: the change, a table of what was tried with its gain, and the runs. If nothing was surely better, the pull request
-only keeps what was found. Merge it, or close it; until you do one of them, `morphogen maintain` waits. After that, ask the next question, or leave
+only keeps what was found. Merge it, or close it; until you do one of them, `morphogen maintain` waits. After a merge, `git pull` first. Then ask the next question, or leave
 `morphogen maintain --every 30` running.
 
 ## On your own program
@@ -79,6 +79,14 @@ Run `morphogen init` in the top folder of its repository, in the same way. What 
 - **The image has to hold what the trial needs**: `python3` for the script that `init` writes, and whatever runs your program. Name yours as
   `sandbox_image` in `morphogen.local.yaml`, pinned (`NAME@sha256:...`); one that you built here is found by its name. The program runs in a copy
   that it may write to, beside `/tmp`. One that has to be built first is built by `BUILD` in the script.
+- **A program in C**, for example: `morphogen init longest.c --run './longest {case}' --cases 'cases/*.txt'`, then `BUILD = "cc -O2 -o longest longest.c"`
+  in the script, `longest` in `.gitignore`, and an image with a compiler. Build one from a `Containerfile` of these two lines, in a folder of its own, with
+  `podman build -t my-trial .`, and say `sandbox_image: my-trial`:
+
+  ```
+  FROM docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+  RUN apk add --no-cache build-base
+  ```
 - **`morphogen init` again**, with nothing after it, says what is still missing. It never overwrites a file.
 - `catalog-info.yaml` was there already? `init` leaves it, and prints what to add.
 
@@ -127,7 +135,7 @@ The author can only change the files that the map names, but what it writes ther
 | `sandbox:` | A change that nobody has seen yet can reach |
 | --- | --- |
 | `podman` or `docker` | the committed files, read-only and without `.git`; its own patch; an empty `/tmp`. Not your home, your variables, your settings, other questions or earlier runs, and no network |
-| `none` | everything that you can. `maintain` says so at its start and with each step |
+| `none` | everything that you can. `maintain` says so at its start and with each step. Take out `author_way` then: a coding harness needs a sandbox |
 | left out | nothing: `maintain` does not begin, and says what to choose |
 
 `sandbox_network` (`none`), `sandbox_memory` (`2g`, with what is written to `/tmp`) and `sandbox_processes` (`256`) are for trials that need more; the time

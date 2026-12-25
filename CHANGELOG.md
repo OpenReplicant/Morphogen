@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-24)
 
+Morphogen looks after a system, from a map to a pull request, with a system layer and a lab.
+
+- **From the walk through docs/start.md:** `morphogen init` says to take out `author_way` beside `sandbox: none`, which stopped `maintain` before; the
+  page tells to `git pull` after a merge, and shows a program in C with an image of its own.
+- **The lab's page of changes** gives the gain of the second trial, where there is one, not the flattered first. Before a status is there, it says
+  where the file has to be. docs/run.md starts the lab alone, from the system layer's image.
 - **A chance of exactly 60 % was counted in two bands** of `morphogen.questions scores`. The totals were right.
 - **The map as a file.** `morphogen maintain` writes `map.json` beside `status.json`: parts, what may change in each with its value now, and how they
   are joined (system/README.md).

@@ -35,7 +35,7 @@ It is young. The loop is built; parts of the promise are not ([what is missing](
 
 - [docs/start.md](docs/start.md): install, map your first part, give it a trial, get a first pull request.
 - [docs/from-a-spec.md](docs/from-a-spec.md): from a spec, or a program nobody wrote down, to a map with goals.
-- [docs/run.md](docs/run.md): keep it running.
+- [docs/run.md](docs/run.md): keep it running, and [open the lab](docs/run.md#the-lab).
 
 You need git and [uv](https://docs.astral.sh/uv/). `maintain` also needs a repository on GitHub and the `gh`
 command, since what it offers is a pull request, and Podman or Docker, to run a change apart from your machine.
@@ -62,6 +62,8 @@ and it says where the project stands and what the next step is.
   drafts it from a spec or from what is there, asks you the rest, and you approve it. [skills/map](skills/map/SKILL.md), [cell format](docs/judge.md#the-cell-format).
 - **System layer** (`system/`, Elixir). Runs components under supervision, watches their goals, and writes a missed
   one down as work. [system/README.md](system/README.md).
+- **The lab** (part of the system layer). Web pages that show the map, its settings, the question in trial, the changes
+  and what they gained, and how good the predictions were. They only show. [Start it](docs/run.md#the-lab).
 - **Maintain** (`morphogen/maintain.py`). Carries one question at a time from a missed goal to a pull request. Its
   settings are yours, in `morphogen.local.yaml`, which no commit can change. [The code's notes](morphogen/maintain.py).
 - **Trials** (`morphogen/questions.py`). A question, its possible answers, and a rule fixed before the run. Failed
@@ -97,8 +99,10 @@ through **by hand**, before `maintain` existed. Sources:
 - A trial that runs here runs each change in a container without network or your files (`sandbox:`, Podman or Docker), or, if you say
   `none`, as you. What a change can still do to its own measurement is in [docs/start.md](docs/start.md#the-sandbox). The author itself is in
   no container: hidden folders are left out of its copy, which is not a wall on one machine.
-- An agent drafts the map and the trials, and you approve them. Nothing builds what a spec asks for, or compares the map with what runs.
+- An agent drafts the map and the trials, and you approve them. Nothing builds what a spec asks for, or finds by itself what runs, to compare it with the map.
 - Questions come from a missed goal or from a person. The system layer deploys and rolls back nothing.
+- No image or package is published: you build the image, or install from this repository.
+- Pull requests are for GitHub only, and it has been tried on Linux only.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
 
 ## More

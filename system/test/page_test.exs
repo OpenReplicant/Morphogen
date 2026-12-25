@@ -167,6 +167,18 @@ defmodule Morphogen.PageTest do
     assert html =~ "<td>0.4-0.6</td><td>4</td><td>1</td>"
   end
 
+  test "a change is told with the gain of its second trial, not the flattered first", %{dir: dir} do
+    again = %{"answers" => %{"shorter" => %{"result" => "holds", "gain" => 3.5, "from" => 2.0, "to" => 5.0}}}
+
+    write(dir, [
+      question("a", Map.put(@proposed, "result", Map.put(@held, "put_in", "shorter"))),
+      question("a-again", %{"again_of" => "a", "result" => again})
+    ])
+
+    assert page(dir, :changes) =~ "gain 3.5"
+    refute page(dir, :changes) =~ "gain 5.5"
+  end
+
   test "words are escaped, and only an https address is a link", %{dir: dir} do
     evil = "<script>alert(1)</script>\"'"
 

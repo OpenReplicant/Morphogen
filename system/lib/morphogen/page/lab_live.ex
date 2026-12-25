@@ -109,6 +109,7 @@ defmodule Morphogen.Page.LabLive do
   defp not_there(%{file: :none} = assigns) do
     ~H"""
     <p class="note">maintain has written no {@of} here yet.</p>
+    <p>It is written by a step of <code>morphogen maintain</code>, into the folder that <code>dir:</code> of <code>page:</code> has to name.</p>
     <.how_to_ask :if={@of == "status"} />
     """
   end
@@ -255,7 +256,7 @@ defmodule Morphogen.Page.LabLive do
       <p class="state">{state(q)}</p>
       <h2><.link patch={at(q)}>{(best(q) && best(q).name) || q.name}</.link></h2>
       <p>{for a <- q.answers, best(q) && a.name == best(q).name, do: a.says}</p>
-      <.span :if={best(q)} gain={best(q).gain} />
+      <.span :if={best(q)} gain={to_go_by(q)} />
       <p class="quiet">{q.question}{of_part(q, @parts)} <.waits q={q} /></p>
     </article>
     """
@@ -654,6 +655,14 @@ defmodule Morphogen.Page.LabLive do
   defp running?(q), do: step(q) in [2, 3] and not q.closed
 
   defp held?(q), do: q.result != nil and Enum.any?(q.result.answers, &(&1.result == "holds"))
+
+  # the gain of the second trial, where there is one: the first is flattered, since the answer was chosen by it
+  defp to_go_by(q) do
+    a = best(q)
+    again = q.again && q.again.result
+    second = again && Enum.find(again.answers, &(&1.name == a.name and &1.gain != nil))
+    (second || a).gain
+  end
 
   # the answer that was put in, or that held with the most gain
   defp best(%{result: nil}), do: nil

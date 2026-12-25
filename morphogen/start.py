@@ -160,7 +160,7 @@ maintain:
   # give the answers away, or is not for its eyes. It has to be here beside an author, and each has to exist; [] hides nothing.
   hide: {hide}
   # Where a trial runs. It runs each change before you have seen it. In a container of `podman` or `docker` that reaches the committed files and
-  # nothing else of yours, and no network. `none` runs it on this machine with all your rights.
+  # nothing else of yours, and no network. `none` runs it on this machine with all your rights; take out `author_way` then.
   sandbox: {engine}
   # What the trial needs has to be in the image: python3 for its script, and what runs your program. It is fetched when it is not there.
   sandbox_image: {image}
@@ -292,6 +292,8 @@ def _next(root: Path, part: str) -> list[str]:
     if not c.get("trials"):
         if not (engine := c.get("sandbox")):
             need.append(f"where a trial runs: `sandbox` under `maintain:` in {LOCAL}: podman or docker, with a sandbox_image, or none, with all your rights")
+        elif engine == "none" and c.get("author_way") == "coding-harness":
+            need.append(f"with `sandbox: none`, take out `author_way` in {LOCAL}: a coding harness runs what it tries, which needs a sandbox")
         elif why := sandbox.misplaced(engine):
             need.append(why)
         elif engine in sandbox.ENGINES and not sandbox.available(engine):
