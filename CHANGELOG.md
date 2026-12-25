@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The map as a file.** `morphogen maintain` writes `map.json` beside `status.json`: parts, what may change in each with its value now, and how they
+  are joined (system/README.md).
 - **A first run for a system that is not ours** (docs/start.md, demos/first-run). `morphogen init` writes a map with one part, a trial and the settings, each
   with comments, and says what is missing; it overwrites nothing. `morphogen ask` asks a question of your own; `morphogen questions` has the single steps, with
   `try` to see that a trial works.

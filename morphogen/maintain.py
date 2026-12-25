@@ -111,7 +111,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import bench, files, questions as qs
+from . import bench, files, questions as qs, sysmap
 from .improve import DEFAULT_WORKER
 from .parts import goals as part_goals
 from .project import Project, ProjectError, local_config
@@ -326,6 +326,35 @@ class Maintain:
             new.replace(f)
         except Exception as e:
             print(f"status.json is not written: {type(e).__name__}: {e}", file=sys.stderr)
+        self._map()
+
+    def _map(self) -> None:
+        """Writes DIR/map.json (system/README.md has its form): the map as origin/BASE of this clone has it, whatever branch is being worked on.
+        It only reads, and nothing about it stops maintain."""
+        try:
+            try:
+                if not (self.tree / ".git").exists():
+                    raise MaintainError("there is no clone yet")
+                commit = self.git("rev-parse", f"origin/{self.base}")
+                tar = subprocess.run(["git", "archive", commit], cwd=self.tree, capture_output=True, check=True, timeout=600).stdout
+                with tempfile.TemporaryDirectory(prefix="morphogen-map-") as tmp:
+                    subprocess.run(["tar", "-x"], cwd=tmp, input=tar, check=True, timeout=600)
+                    got = {"commit": commit, **sysmap.read(tmp)}
+            except Exception as e:
+                got = {"error": sysmap.cut(f"{type(e).__name__}: {e}", 500)}
+            got = json.loads(json.dumps({"version": 1, **got}, default=str))
+            f = self.dir / "map.json"
+            try:
+                old = json.loads(f.read_text())
+                old.pop("written")
+            except (OSError, ValueError, KeyError, AttributeError):
+                old = None
+            if got != old:
+                new = f.with_suffix(".json.new")
+                new.write_text(json.dumps({"version": 1, "written": qs.now(), **got}, ensure_ascii=False) + "\n")
+                new.replace(f)
+        except Exception as e:
+            print(f"map.json is not written: {type(e).__name__}: {e}", file=sys.stderr)
 
     def _questions(self, old: dict) -> dict:
         if not (self.tree / ".git").exists():                     # the first step could not clone

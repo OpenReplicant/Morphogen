@@ -176,6 +176,29 @@ step's words", "questions": [...], "scores": {...}}`. A question has `name` and,
 
 Not seen there: a pull request that was merged or closed since the last step, and a breach for which no question is written yet.
 
+Beside it `maintain` writes `map.json`: the system's map as `origin/BASE` of its clone has it, for a page that draws it without reading YAML.
+It is rewritten only when something besides `written` changed. The form:
+
+```json
+{"version": 1, "written": TIME, "commit": SHA, "system": {"name", "title", "about"},
+ "parts": [{"id": "component:default/x", "name", "title", "kind": "System|Component|API|Resource", "type", "about", "parent": ID, "lifecycle", "owner",
+            "goals": [{"says", "target"}],
+            "may_change": [{"name", "file", "key", "value", "range": [LOW, HIGH], "choices": [...], "why"}],
+            "trial": true}],
+ "links": [{"from": ID, "to": ID, "kind": "uses|needs", "through": API_ID}]}
+```
+
+- What an entity does not say is `null`, or `[]`; `system` is `null` when the map has no System. Options (`lifecycle: candidate`) and roles
+  (`type: role`) are not parts. A Domain or AIResource is a part too, with that as its `kind`.
+- `goals` are the entity's `spec.morphogen.goal` (`target` as "at most 60") and `better` (no target).
+- `may_change`: a whole file has only `file`. A setting has its value now, `null` when it cannot be read or its name could be a secret's (key,
+  token, password, secret, credential, a `.env` file). `why` is the comment above its entry in the catalog.
+- `trial`: there is `questions/trials/PART.yaml`, or the judge's `run`.
+- `links`: `uses` is a `consumesApis`, to each part that provides the API (`through` it), or to the API itself when none does (`through` null);
+  `needs` is a `dependsOn`. That a part provides an API which nothing consumes is not in it.
+- At most 500 parts, 2000 links and 100 entries of `may_change` for a part; long words are cut.
+- When the map cannot be read, the file is `{"version": 1, "written": TIME, "error": WHY}`, and `maintain` goes on.
+
 ## Where it came from, and its tests
 
 It started as part of build step 2 in Cascode (Substrate `docs/replan-2026-12-18.md`) and moved here on 2026-12-19,
