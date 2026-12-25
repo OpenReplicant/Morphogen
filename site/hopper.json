@@ -1,0 +1,12 @@
+{
+ "version": 1,
+ "written": "2026-12-24",
+ "system": {
+  "name": "substrate",
+  "repo": "https://github.com/OpenReplicant/Substrate"
+ },
+ "topics": [],
+ "papers": [],
+ "claims": [],
+ "tests": []
+}

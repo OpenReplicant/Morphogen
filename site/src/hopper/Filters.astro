@@ -1,0 +1,11 @@
+---
+import { slugify } from "../lib/text.mjs";
+const { topics, states, label } = Astro.props;
+---
+<form class="filters" hidden x-bind:hidden="off" aria-label={`Filter ${label}`} x-on:change="apply" x-on:submit.prevent="apply">
+  <div class="f-row">
+    <label><span class="f-lab">Topic</span><select name="topic"><option value="">All topics</option>{topics.map((t) => <option value={slugify(t.name)}>{t.name}</option>)}</select></label>
+    <label><span class="f-lab">State</span><select name="state"><option value="">All states</option>{states.map((s) => <option value={slugify(s)}>{s}</option>)}</select></label>
+  </div>
+</form>
+<p class="count" aria-live="polite" x-text="countText"></p>

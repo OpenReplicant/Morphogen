@@ -130,7 +130,7 @@ p { margin: 0 0 0.9em; }
 .brand-sub { font-family: var(--mono); font-weight: 500; color: var(--accent-2); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .top nav { margin-left: auto; }
 .top nav ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; flex-wrap: wrap; }
-.top nav a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: 0.92rem; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 6px 8px; border-radius: 8px; font-size: 0.92rem; }
 .top nav a:hover { color: var(--text); background: var(--accent-soft); }
 .top nav a[aria-current] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
 .theme { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; height: 34px; padding: 0 10px; font: 600 0.75rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; }

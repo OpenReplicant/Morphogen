@@ -1,0 +1,312 @@
+{
+ "made_up": true,
+ "version": 1,
+ "written": "2001-01-03T00:00:00Z",
+ "system": {
+  "name": "made-up-system",
+  "repo": "https://github.com/example/made-up"
+ },
+ "topics": [
+  {
+   "name": "made-up topic one",
+   "question": "An invented question?",
+   "terms": [
+    "invented term"
+   ],
+   "categories": [
+    "cs.CL"
+   ]
+  },
+  {
+   "name": "made-up topic two",
+   "question": "Another?",
+   "terms": [],
+   "categories": []
+  }
+ ],
+ "papers": [
+  {
+   "id": "0000.00001",
+   "title": "MADE UP: a paper that does not exist",
+   "url": "https://arxiv.org/abs/0000.00001",
+   "published": "2001-01-01",
+   "found": "2001-01-02",
+   "topics": [
+    "made-up topic one"
+   ],
+   "status": "read",
+   "why": null
+  },
+  {
+   "id": "0000.00002",
+   "title": "MADE UP: another that does not",
+   "url": "https://arxiv.org/abs/0000.00002",
+   "published": "2001-01-01",
+   "found": "2001-01-01",
+   "topics": [
+    "made-up topic two"
+   ],
+   "status": "read",
+   "why": null
+  },
+  {
+   "id": "0000.00003",
+   "title": "MADE UP: a third",
+   "url": "https://arxiv.org/abs/0000.00003",
+   "published": "2001-01-01",
+   "found": "2001-01-01",
+   "topics": [
+    "made-up topic two"
+   ],
+   "status": "found",
+   "why": null
+  },
+  {
+   "id": "0000.00004",
+   "title": "MADE UP: a fourth",
+   "url": "https://arxiv.org/abs/0000.00004",
+   "published": "2001-01-01",
+   "found": "2001-01-01",
+   "topics": [
+    "made-up topic one"
+   ],
+   "status": "skipped",
+   "why": "Invented reason to skip."
+  }
+ ],
+ "claims": [
+  {
+   "name": "claim-held",
+   "paper": "0000.00001",
+   "statement": "MADE UP: claim held raises a made-up score",
+   "quote": "This sentence is invented for the tests.",
+   "quote_checked": true,
+   "about": "method-claim-held",
+   "role": "role-x",
+   "reporting": "self",
+   "chance": 0.6,
+   "reason": "Invented reason.",
+   "state": "held here",
+   "tests": [
+    "t-merged"
+   ]
+  },
+  {
+   "name": "claim-failed",
+   "paper": "0000.00001",
+   "statement": "MADE UP: claim failed raises a made-up score",
+   "quote": "This sentence is invented for the tests.",
+   "quote_checked": true,
+   "about": "method-claim-failed",
+   "role": "role-x",
+   "reporting": "self",
+   "chance": 0.7,
+   "reason": "Invented reason.",
+   "state": "did not hold here",
+   "tests": [
+    "t-did-not-hold"
+   ]
+  },
+  {
+   "name": "claim-unsettled",
+   "paper": "0000.00002",
+   "statement": "MADE UP: claim unsettled raises a made-up score",
+   "quote": "This sentence is invented for the tests.",
+   "quote_checked": true,
+   "about": "method-claim-unsettled",
+   "role": "role-x",
+   "reporting": "self",
+   "chance": 0.5,
+   "reason": "Invented reason.",
+   "state": "not settled here",
+   "tests": []
+  },
+  {
+   "name": "claim-to-test",
+   "paper": "0000.00002",
+   "statement": "MADE UP: claim to test raises a made-up score",
+   "quote": "This sentence is invented for the tests.",
+   "quote_checked": true,
+   "about": "method-claim-to-test",
+   "role": "role-x",
+   "reporting": "self",
+   "chance": 0.3,
+   "reason": "Invented reason.",
+   "state": "to test",
+   "tests": []
+  },
+  {
+   "name": "claim-predicted",
+   "paper": "0000.00002",
+   "statement": "MADE UP: claim predicted raises a made-up score",
+   "quote": "This sentence is invented for the tests.",
+   "quote_checked": false,
+   "about": "method-claim-predicted",
+   "role": "role-x",
+   "reporting": "self",
+   "chance": 0.2,
+   "reason": "Invented reason.",
+   "state": "predicted",
+   "tests": []
+  },
+  {
+   "name": "claim-untestable",
+   "paper": "0000.00002",
+   "statement": "MADE UP: claim untestable raises a made-up score",
+   "quote": "This sentence is invented for the tests.",
+   "quote_checked": true,
+   "about": "method-claim-untestable",
+   "role": "role-x",
+   "reporting": "self",
+   "chance": null,
+   "reason": "Invented reason.",
+   "state": "not testable here",
+   "tests": []
+  }
+ ],
+ "tests": [
+  {
+   "name": "t-merged",
+   "question": "MADE UP: a test that is merged?",
+   "claims": [
+    "claim-held"
+   ],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "merged",
+   "result": {
+    "gain": 0.05,
+    "from": 0.5,
+    "to": 0.55,
+    "pairs": 20,
+    "measure": "made-up score",
+    "better": "higher"
+   },
+   "url": "https://github.com/example/made-up/pull/1",
+   "written": "2001-01-02",
+   "ended": "2001-01-03"
+  },
+  {
+   "name": "t-offered",
+   "question": "MADE UP: a test that is offered?",
+   "claims": [],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "offered",
+   "result": null,
+   "url": "https://github.com/example/made-up/pull/1",
+   "written": "2001-01-02",
+   "ended": null
+  },
+  {
+   "name": "t-held-once",
+   "question": "MADE UP: a test that is held once?",
+   "claims": [],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "held once",
+   "result": {
+    "gain": 0.05,
+    "from": 0.5,
+    "to": 0.55,
+    "pairs": 20,
+    "measure": "made-up score",
+    "better": "higher"
+   },
+   "url": null,
+   "written": "2001-01-02",
+   "ended": "2001-01-03"
+  },
+  {
+   "name": "t-did-not-hold",
+   "question": "MADE UP: a test that is did not hold?",
+   "claims": [
+    "claim-failed"
+   ],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "did not hold",
+   "result": {
+    "gain": -0.02,
+    "from": 0.5,
+    "to": 0.48,
+    "pairs": 20,
+    "measure": "made-up score",
+    "better": "higher"
+   },
+   "url": null,
+   "written": "2001-01-02",
+   "ended": "2001-01-03"
+  },
+  {
+   "name": "t-not-settled",
+   "question": "MADE UP: a test that is not settled?",
+   "claims": [],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "not settled",
+   "result": {
+    "gain": 0.05,
+    "from": 0.5,
+    "to": 0.55,
+    "pairs": 20,
+    "measure": "made-up score",
+    "better": "higher"
+   },
+   "url": null,
+   "written": "2001-01-02",
+   "ended": "2001-01-03"
+  },
+  {
+   "name": "t-refused",
+   "question": "MADE UP: a test that is refused?",
+   "claims": [],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "refused",
+   "result": {
+    "gain": 0.05,
+    "from": 0.5,
+    "to": 0.55,
+    "pairs": 20,
+    "measure": "made-up score",
+    "better": "higher"
+   },
+   "url": "https://github.com/example/made-up/pull/1",
+   "written": "2001-01-02",
+   "ended": "2001-01-03"
+  },
+  {
+   "name": "t-in-trial",
+   "question": "MADE UP: a test that is in trial?",
+   "claims": [],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "in trial",
+   "result": null,
+   "url": null,
+   "written": "2001-01-02",
+   "ended": null
+  },
+  {
+   "name": "t-waiting",
+   "question": "MADE UP: a test that is waiting?",
+   "claims": [],
+   "part": "part-x",
+   "change": "An invented change.",
+   "chance": 0.4,
+   "state": "waiting",
+   "result": null,
+   "url": null,
+   "written": "2001-01-02",
+   "ended": null
+  }
+ ]
+}

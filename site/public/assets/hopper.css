@@ -1,0 +1,32 @@
+/* The research hopper's pages: the colours of Morphogen's lab (system/priv/static/lab.css), given to the site's own
+   properties. light-dark() follows the color-scheme that style.css sets for the chosen theme. */
+body.hopper {
+  --bg: light-dark(#ffffff, #14181f);
+  --panel: light-dark(#ffffff, #14181f);
+  --panel-2: light-dark(#f1f4fb, #1b212b);
+  --border: light-dark(#d5d9e2, #2c3441);
+  --text: light-dark(#11151d, #e8ecf2);
+  --muted: light-dark(#4a5261, #a7b0c0);
+  --accent: light-dark(#1746c7, #9ab6ff);
+  --accent-2: light-dark(#1746c7, #9ab6ff);
+  --accent-soft: light-dark(#f1f4fb, #1b212b);
+  --ring: light-dark(#6f97ff, #9ab6ff);
+  --grid: transparent;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+.h-nav ul { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; margin: 16px 0 0; }
+.h-nav a { display: inline-block; padding: 8px 0; }
+.h-nav a[aria-current] { color: var(--text); font-weight: 700; }
+.h-note { padding: 10px 14px; border-radius: 6px; background: light-dark(#ffe9dd, #40210f); margin-top: 16px; }
+.hopper section { margin-bottom: 32px; }
+.hopper .feed { margin-bottom: 16px; }
+.hopper .feed > li:target > .card { outline: 3px solid var(--ring); }
+.hopper .card p { margin: 6px 0 0; }
+.hopper .card h3, .h-title { font-size: 1.05rem; margin: 6px 0; }
+.h-state { font-weight: 700; border: 2px solid currentColor; border-radius: 6px; padding: 0 8px; }
+.h-held-here, .h-held-once, .h-merged { color: var(--accent); }
+.h-did-not-hold, .h-did-not-hold-here, .h-refused { color: light-dark(#b42318, #ff9c92); }
+.h-ref { display: block; }
+.h-quote { margin: 8px 0 0; padding-left: 12px; border-left: 3px solid var(--border); }
+.h-read { border-top: 2px solid var(--text); padding-top: 16px; }

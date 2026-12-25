@@ -1,0 +1,47 @@
+---
+import Frame from "./Frame.astro";
+import State from "./State.astro";
+import TestItem from "./TestItem.astro";
+import PaperItem from "./PaperItem.astro";
+import { getHopper } from "./data.mjs";
+import { CLAIM_STATES, TEST_STATES } from "../lib/hopper.mjs";
+import { slugify } from "../lib/text.mjs";
+const h = await getHopper();
+const root = process.env.MORPHOGEN_SITE_BASE ? h.site.base : "";
+const d = h.data;
+const ended = d.tests.filter((t) => t.ended).slice(0, 10);
+const open = d.tests.filter((t) => !t.ended).slice(0, 10);
+const counts = (items, states) => states.map((s) => [s, items.filter((x) => x.state === s).length]);
+---
+<Frame h={h} title="Research hopper" page="hopper.html">
+<section class="hero">
+  <h1>Research hopper</h1>
+  <p class="lede">Papers are searched for on a few topics. Claimed gains are taken from them and tested on one running system. What did not hold is listed beside what did.</p>
+  <p class="meta">So far: {d.papers.length} papers, {d.claims.length} claims, {d.tests.length} tests.</p>
+</section>
+
+<section aria-labelledby="topics-h">
+  <h2 id="topics-h">What is looked for</h2>
+  {d.topics.length === 0 && <p class="empty">No topic yet.</p>}
+  <ul class="feed">{d.topics.map((t) => <li class="card"><h3><a href={`${root}hopper/claims.html?topic=${slugify(t.name)}`}>{t.name}</a></h3>{t.question && <p>{t.question}</p>}<p class="meta">{t.terms.length > 0 && <>Search terms: {t.terms.join(", ")}. </>}{t.categories.length > 0 && <>arXiv categories: {t.categories.join(", ")}.</>}</p></li>)}</ul>
+</section>
+
+<section aria-labelledby="results-h">
+  <h2 id="results-h">Latest results</h2>
+  <ul class="stats" aria-label="Tests by state">{counts(d.tests, TEST_STATES).filter(([, n]) => n).map(([s, n]) => <li><span class="stat-n">{n}</span> <State state={s} /></li>)}</ul>
+  {ended.length === 0 && <p class="empty">No test has ended yet.</p>}
+  <ul class="feed">{ended.map((t) => <TestItem h={h} t={t} claimsPage={`${root}hopper/claims.html`} heading="h3" />)}</ul>
+</section>
+
+{open.length > 0 && <section aria-labelledby="open-h">
+  <h2 id="open-h">Tests not ended</h2>
+  <ul class="feed">{open.map((t) => <TestItem h={h} t={t} claimsPage={`${root}hopper/claims.html`} heading="h3" />)}</ul>
+</section>}
+
+<section aria-labelledby="found-h">
+  <h2 id="found-h">Found lately</h2>
+  <ul class="stats" aria-label="Claims by state">{counts(d.claims, CLAIM_STATES).filter(([, n]) => n).map(([s, n]) => <li><span class="stat-n">{n}</span> <State state={s} /></li>)}</ul>
+  {d.papers.length === 0 && <p class="empty">No paper yet.</p>}
+  <ul class="feed">{d.papers.slice(0, 10).map((p) => <PaperItem h={h} p={p} claimsPage={`${root}hopper/claims.html`} heading="h3" />)}</ul>
+</section>
+</Frame>

@@ -1,0 +1,6 @@
+---
+import { STATE_HELP } from "../lib/hopper.mjs";
+import { slugify } from "../lib/text.mjs";
+const { state } = Astro.props;
+---
+<span class={`h-state h-${slugify(state)}`} title={STATE_HELP[state]}>{state}</span>
