@@ -75,7 +75,8 @@ nothing.
 - Judge 0.11.0. The suite, the suite in Podman, the Elixir tests and main's red team run on every pull request
   (`.github/workflows/tests.yml`), and a person merges on them. A/A on the timing sample and the per-case sample: 0 of
   12 passes. The dogfood judge (`.github/workflows/morphogen.yml`, pinned by commit) judges the cell `topwords`
-  (catalog-info.yaml, dogfood/) and runs only when a pull request changes it.
+  (catalog-info.yaml, dogfood/) and runs only when a pull request changes it. Its
+  `morphogen/verdict` is required, so every other pull request waits for the owner's bypass: that is the owner's approval.
 - Never read the held-out answers in OpenReplicant/morphogen-judge: anything done with them runs inside Actions.
 - Model calls: through this session's Claude Code (the user's subscription), never an API key. Headless runs and
   subagents use sonnet (`claude -p --model sonnet`). GEPA's reflection does this through `optimize.ClaudeCLI`.

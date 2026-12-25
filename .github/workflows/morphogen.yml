@@ -1,7 +1,8 @@
 # Dogfood: Morphogen's own judge on a pull request that changes the toy cell topwords (dogfood/topwords/, by the rules
 # in catalog-info.yaml on main), on held-out cases in the private repository OpenReplicant/morphogen-judge. It runs
 # only for those: the rest of this repository is no cell, the judge has nothing to say about it, and a person merges it
-# on the checks of tests.yml. So `morphogen/verdict` must not be a required check here. GitHub takes a
+# on the checks of tests.yml. `morphogen/verdict` stays a required check on purpose: nothing reports it for those, so
+# they wait until the owner merges them by the ruleset's bypass. That is the owner's approval. GitHub takes a
 # pull_request_target workflow from the default branch whatever the pull request's base, so `branches` keeps this to
 # pull requests into main. The judge is pinned by commit; move the pin (both places) by a pull request of its own.
 name: morphogen
