@@ -14,11 +14,14 @@ on:
 permissions: {}
 jobs:
   judge:
-    uses: OpenReplicant/Morphogen/.github/workflows/judge.yml@b0a8e976077e4d51e6e143e75896d31027da2cce
+    uses: OpenReplicant/Morphogen/.github/workflows/judge.yml@d1d11ce5f27e4e23c63f53d9846ca491d2542d12
     permissions: {contents: read, statuses: write, id-token: write}
-    secrets: inherit
+    secrets:
+      MORPHOGEN_CASES_TOKEN: ${{ secrets.MORPHOGEN_CASES_TOKEN }}
+      MORPHOGEN_APP_CLIENT_ID: ${{ secrets.MORPHOGEN_APP_CLIENT_ID }}
+      MORPHOGEN_APP_KEY: ${{ secrets.MORPHOGEN_APP_KEY }}
     with:
-      judge-ref: b0a8e976077e4d51e6e143e75896d31027da2cce
+      judge-ref: d1d11ce5f27e4e23c63f53d9846ca491d2542d12
       cases-repo: OpenReplicant/morphogen-judge
       sandbox: podman
       verdict-poster: app
