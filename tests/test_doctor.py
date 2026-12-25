@@ -22,7 +22,7 @@ def failed(checks):
 
 
 def listing(*rules):
-    return "User pete may run the following commands on host:\n" + "".join(f"    {r}\n" for r in rules)
+    return "User ann may run the following commands on host:\n" + "".join(f"    {r}\n" for r in rules)
 
 
 class SudoRules(unittest.TestCase):
