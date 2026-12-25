@@ -381,7 +381,7 @@ def told(root: Path, name: str | None = None) -> str:
             out.append(f"  option  {o['name']} [{o['stands']}]{f'  {facts}' if facts else ''}{'  ' + o['url'] if o['url'] else ''}")
             if only:
                 out += [f"          {o['about']}"] if o["about"] else []
-                out += [f"          - {x['says']}{' <' + x['url'] + '>' if x['url'] else ''}" for x in o["evidence"]]
+                out += [f"          - {x['says']}{'  <' + x['url'] + '>' if x['url'] else ''}" for x in o["evidence"]]
         if only and not options:
             out.append("  no options yet: `morphogen options find` looks for some")
     if none:
