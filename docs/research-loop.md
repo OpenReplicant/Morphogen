@@ -4,6 +4,38 @@ It watches arXiv for what your system's open questions need, keeps what a paper 
 paper, writes a test of it for one part of your system with its chance said beforehand, and, with `morphogen maintain`, tries it and offers
 what holds as a pull request. It is young: see "What is missing".
 
+## What to look for
+
+A search begins with what can be tried, not with a subject: a paper is of use when what it measured can be tried on a part of your system, for what a
+trial costs you.
+
+```sh
+morphogen research setup ROOT --author claude    # proposes it from the map, tries the words on arXiv, puts them right once
+morphogen research terms ROOT                    # later: what each word finds, and how many tests came of its topic
+```
+
+`setup` gives a model the parts that have a trial (what may be changed, what is measured, how many hours it takes, what was tried), the roles and the
+goals, and asks for questions that such a trial could answer; then for words. Each term is then asked of arXiv for the last 60 days, and the counts and
+newest titles go back to the model, to put right what finds nothing or something else. The result is `research/watch.proposed.yaml`, which nothing
+reads: strike what is off, and make it `research/watch.yaml`. Goals that you wrote stay as they are.
+
+A term is a phrase, or a list of phrases that all have to be there. "Harness" alone found 1,215 papers in 60 days, robots and chemistry among them;
+"tool output", "tokens" and "agent" together found 10, most of them about it (2026-12-25).
+
+**Goals** say what a claim is weighed by:
+
+```yaml
+goals:
+  - {name: right-answers, says: at most two answers a week are called bad, weight: 5, because: a wrong answer costs more than a slow one}
+  - {name: fast-answers, says: half of all answers come within 60 seconds, weight: 3}
+```
+
+For each claim the model says which goals it would bring nearer if it held here, by `little`, `some` or `much` (0.2, 0.5 and 1), and why. A program works
+out the rest: a claim's **worth** is the share of all weights that it serves, and tests go by **worth times chance over hours**. The weights are yours,
+the model that weighs a claim does not see them, and one that you change counts at once, for claims that were read before too. This settles the order alone: whatever its worth, a claim
+changes nothing before its trial. A claim that no trial here can test keeps its worth and what it would `need`, so the list also says which setting or
+trial would be worth adding.
+
 ## A day's run
 
 ```sh
@@ -13,10 +45,10 @@ morphogen research day ROOT            # ROOT: a repository with a map (catalog-
 | Step | What happens | Model |
 | --- | --- | --- |
 | watch | one search of arXiv's API for each topic of `research/watch.yaml` (its terms and categories), over the last 30 days | no |
-| choose | from the new papers' titles and abstracts, at most `papers` (3) a day are picked | yes |
-| read | arXiv's HTML of each, as text; the model writes down at most four claims of it | yes |
+| choose | from the new papers' titles and abstracts, those are picked whose method could be tried by changing what your parts let be changed; more than are read, since arXiv does not have each as text | yes |
+| read | the first `papers` (3) a day of these that arXiv has as HTML, as text; the model writes down at most four claims of it | yes |
 | check | a claim is kept only if its quote is in the paper's text, its role is on the map and it fits [the schema](../schemas/evidence-claim.v1.json) | no |
-| test | for a claim that bears on a part with a trial and something that may change: a question file with the change in words and its chance. A claim that cannot be tried here keeps the reason. A method tried on that part is not asked again while the conditions are the same | yes |
+| test | for a claim that bears on a part with a trial and something that may change: a question file with the change in words and its chance. A claim that cannot be tried here keeps the reason, and what it would need. A method tried on that part is not asked again while the conditions are the same | yes |
 | list | `research/hopper.json`: topics, papers, claims and tests. No abstract; of a paper's words only the checked quotes | no |
 
 A paper is read once. A run that was cut off goes on when it is called again, within what is left of the day's `papers`, `usd` and `minutes`.
@@ -100,7 +132,7 @@ The loop starts from what is broken or unclear in your system, and papers are on
 - **A question** is a file, `questions/NAME.yaml` ([schemas/question.v1.json](../schemas/question.v1.json)), kept by `morphogen/questions.py`. A KPI's
   breach, which Morphogen's system layer writes as a work item, becomes one by a command.
 - **Order**: a trial that is under way, then fixes, then what is not understood, then improvements; within these by worth (hours a month), times the
-  chance that an answer tried is right, over the trial's hours. Tests from papers wait behind all of these, by chance over the trial's hours.
+  chance that an answer tried is right, over the trial's hours. Tests from papers wait behind all of these, by worth times chance over the trial's hours.
 - **The trial is fixed before it runs** (`register` keeps a hash of the question, the answers, their chances and the rule), it runs once, and what
   is there now is measured twice, so that the noise is known. A trial can also name what must not get worse (`keeps`). An answer holds only when
   the whole 95 % interval of its gain is above nothing, or above the least gain that was asked for; the interval is the wider of two, over the cases
@@ -121,8 +153,6 @@ a share of what is measured; 500 questions for each number on the left, 300 on t
 
 So one round finds next to nothing, three are the fewest that are of use, and where runs differ much more rounds help and more cases do not. Both trials have the same cases: a change that is
 better on those and not on others is not told apart.
-
-So one round finds next to nothing, three are the fewest that are of use, and where runs differ much more rounds help and more cases do not.
 
 ## One step at a time
 
@@ -161,7 +191,9 @@ does for a trial's output. Claim files are never `Location` targets of the judge
 
 - One source, arXiv, and only papers that arXiv gives as HTML (or PDF, where Docling is installed).
 - The check is of the quote alone. Numbers in a statement are not checked against the paper.
-- The chance that a claim carries over is the model's own guess. Scored answers will show how good it is; nothing learns from them yet.
+- Two changes that each held are not tried together, though they may cancel each other out.
+- A change that came from a paper is not attacked by itself before it is offered.
+- The chance that a claim carries over, and how much it serves a goal, are the model's own guesses. Scored answers will show how good it is; nothing learns from them yet.
 - A test can only be tried where a part has a trial (`questions/trials/PART.yaml`) and the map lets the change.
 - Taking a change back still needs a person.
 

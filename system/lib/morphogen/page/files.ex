@@ -178,7 +178,15 @@ defmodule Morphogen.Page.Files do
 
     tests =
       for %{} = t <- list(h["tests"]), name = words(t["name"]), into: %{} do
-        {name, %{name: name, part: words(t["part"]), change: words(t["change"]), chance: number(t["chance"]), state: words(t["state"])}}
+        {name,
+         %{
+           name: name,
+           part: words(t["part"]),
+           change: words(t["change"]),
+           chance: number(t["chance"]),
+           hours: number(t["hours"]),
+           state: words(t["state"])
+         }}
       end
 
     claims =
@@ -190,13 +198,34 @@ defmodule Morphogen.Page.Files do
           chance: number(c["chance"]),
           reason: words(c["reason"]),
           needs: words(c["needs"]),
+          worth: number(c["worth"]),
+          serves:
+            for(
+              %{} = s <- list(c["serves"]),
+              goal = words(s["goal"]),
+              do: %{goal: goal, by: words(s["by"]), because: words(s["because"])}
+            ),
           state: words(c["state"]),
           tests: for(n <- list(c["tests"]), t = tests[n], do: t)
         }
       end
 
     looks_for = for %{} = t <- list(h["topics"]), q = words(t["question"]) || words(t["name"]), do: q
-    %{written: time(h["written"]), looks_for: looks_for, papers: papers, claims: claims}
+
+    goals =
+      for %{} = g <- list(h["goals"]), name = words(g["name"]) do
+        %{name: name, says: words(g["says"]), weight: number(g["weight"]) || 0, because: words(g["because"])}
+      end
+
+    # what is worth most, is likeliest and takes least comes first, as `maintain` takes them (hopper.py, `waiting`)
+    claims = Enum.sort_by(claims, &order/1, :desc)
+    %{written: time(h["written"]), looks_for: looks_for, goals: goals, papers: papers, claims: claims}
+  end
+
+  defp order(c) do
+    hours = c.tests |> Enum.map(& &1.hours) |> Enum.filter(&(is_number(&1) and &1 > 0)) |> Enum.min(fn -> 1 end)
+    chance = c.tests |> Enum.map(& &1.chance) |> Enum.filter(&is_number/1) |> Enum.max(fn -> c.chance || 0 end)
+    {(c.worth || 0) * chance / hours, chance / hours}
   end
 
   defp clean_map(m) do

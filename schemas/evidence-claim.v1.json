@@ -845,6 +845,20 @@
           "type": "string",
           "description": "Why it is untested or not testable, or anything the outcome does not say."
         },
+        "serves": {
+          "type": "array",
+          "description": "Which of the system's goals the claim would bring nearer if it held there, and how much of what is still missing. Said before a trial.",
+          "items": {
+            "type": "object",
+            "required": ["goal", "by", "because"],
+            "additionalProperties": false,
+            "properties": {
+              "goal": {"type": "string"},
+              "by": {"enum": ["little", "some", "much"]},
+              "because": {"type": "string"}
+            }
+          }
+        },
         "needs": {
           "type": "string",
           "description": "Of a claim that is not testable: the setting or the trial that the system would need for it."

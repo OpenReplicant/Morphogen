@@ -216,15 +216,17 @@ class Http:
 
 
 def build_query(topic: dict, since: str | None = None, until: str | None = None) -> str:
-    """arXiv's search_query for one watch topic: any of its phrases in the title or abstract, within its categories,
-    submitted in [since, until] (YYYY-MM-DD)."""
+    """arXiv's search_query for one watch topic: any of its terms in the title or abstract, within its categories,
+    submitted in [since, until] (YYYY-MM-DD). A term is a phrase, or a list of phrases that have to be there together."""
     phrases = topic.get("terms") or []
     if not phrases:
         raise ResearchError(f"topic {topic.get('name')!r} has no terms")
     def one(p: str) -> str:
         p = re.sub(r'["()]', " ", str(p)).strip()
         return f'ti:"{p}" OR abs:"{p}"' if " " in p else f"ti:{p} OR abs:{p}"
-    q = "(" + " OR ".join(one(p) for p in phrases) + ")"
+    def term(t) -> str:
+        return "(" + " AND ".join(f"({one(p)})" for p in t) + ")" if isinstance(t, list) and t else one(t)
+    q = "(" + " OR ".join(term(p) for p in phrases) + ")"
     cats = topic.get("categories") or []
     if cats:
         q += " AND (" + " OR ".join(f"cat:{c}" for c in cats) + ")"
@@ -837,6 +839,13 @@ def main(argv: list[str] | None = None) -> int:
     day.add_argument("--state", type=Path, help="where claims, papers and tests are kept; default: ROOT")
     for flag, kind in (("--papers", int), ("--usd", float), ("--minutes", float), ("--author", str), ("--author-model", str)):
         day.add_argument(flag, type=kind)
+    words = sub.add_parser("terms", help="what each term of research/watch.yaml finds, and what has come of its topic")
+    words.add_argument("root", type=Path)
+    words.add_argument("--state", type=Path, help="where papers are kept; default: ROOT")
+    first = sub.add_parser("setup", help="proposes what to look for, from the map, in research/watch.proposed.yaml")
+    first.add_argument("root", type=Path)
+    for flag, kind in (("--usd", float), ("--minutes", float), ("--author", str), ("--author-model", str)):
+        first.add_argument(flag, type=kind)
     for n in ("watch", "triage", "fetch", "catalog", "steer", "rank", "check"):
         s = sub.add_parser(n)
         s.add_argument("root", type=Path)
@@ -861,7 +870,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     cache = cache_dir(a.cache)
     try:
-        if a.cmd == "day":
+        if a.cmd in ("day", "setup", "terms"):
             from . import hopper
             return hopper.command(a, cache)
         p = Project(a.root)

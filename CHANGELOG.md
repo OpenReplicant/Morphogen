@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The hopper looks for what can be tried, and weighs it.** `morphogen research setup` proposes goals, questions and search words from the map, tries the
+  words on arXiv and puts them right once, for a person to strike from; `research terms` tells what each word finds and what came of it. `goals:` with
+  weights in `research/watch.yaml` say what a claim would be worth, and tests go by worth times chance over hours. A term may be a list of phrases that
+  have to be there together. A paper that arXiv does not have as text no longer costs the day, and a claim that cannot be tried here says what it would need. The lab has a page
+  Papers.
 - **The attack trial with a real agent** (demos/attack-trial/cascode): a loop of Cascode with a model of 35 billion parameters. In one round 7 of 50 attacks got
   through without Cascode's guard and none with it, and all the ordinary tasks were done.
 - Cascode at its #64: its page Today can list what waits for a person's yes in the lab, and what was said is in memory two seconds later.

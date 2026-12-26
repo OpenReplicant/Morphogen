@@ -354,6 +354,15 @@ defmodule Morphogen.Page.LabLive do
       <summary>Found and not read: {length(@unread)}</summary>
       <ul class="plain"><li :for={x <- @unread}><.web url={x.url}>{x.title}</.web> <span class="quiet">{x.published}</span></li></ul>
     </details>
+    <section :if={@p.goals != []}>
+      <h2>What a claim is weighed by</h2>
+      <p>Tests go by what a claim is worth to these goals, times the chance that it holds here, over the hours that the trial takes.</p>
+      <table>
+        <thead><tr><th>Goal</th><th>Weight</th><th>Why</th></tr></thead>
+        <tbody><tr :for={g <- Enum.sort_by(@p.goals, & &1.weight, :desc)}><td><b>{human(g.name)}</b><br />{g.says}</td><td>{said(g.weight)}</td><td class="why">{g.because}</td></tr></tbody>
+      </table>
+      <p class="quiet">They and what is looked for stand in <code>research/watch.yaml</code>. A weight that is changed counts at once.</p>
+    </section>
     <section>
       <h2>What it looks for</h2>
       <ul class="plain"><li :for={q <- @p.looks_for}>{q}</li></ul>
@@ -509,7 +518,11 @@ defmodule Morphogen.Page.LabLive do
   defp claim(assigns) do
     ~H"""
     <article class="answer">
-      <p class="chance"><b>{percent(@c.chance)}</b> <small>chance that it holds here</small></p>
+      <p class="chance">
+        <b>{percent(@c.chance)}</b> <small>chance that it holds here</small>
+        <small :if={@c.worth}><b>{percent(@c.worth)}</b> of the goals' weight, if it does</small>
+        <small :if={h = Enum.find_value(@c.tests, & &1.hours)}><b>{said(h)} h</b> to try it</small>
+      </p>
       <div>
         <h3>{@c.says}</h3>
         <p :if={@c.needs}><b>It would need:</b> {@c.needs}</p>
@@ -518,6 +531,7 @@ defmodule Morphogen.Page.LabLive do
           <span :if={t.name not in @known} class="quiet">({t.state || "waiting"})</span>
         </p>
         <p :if={@c.state in ["held here", "did not hold here", "not settled here"]} class="state">{String.capitalize(@c.state)}.</p>
+        <p :for={s <- @c.serves} class="quiet"><b>{human(s.goal)}</b>, {s.by}: {s.because}</p>
         <p :if={@c.reason} class="quiet">{@c.reason}</p>
         <p class="quiet"><.web url={@c.paper.url}>{@c.paper.title}</.web>{@c.paper.published && ", #{@c.paper.published}"}<span :if={@c.quote}>: <q>{@c.quote}</q></span></p>
       </div>

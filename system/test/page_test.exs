@@ -44,6 +44,100 @@ defmodule Morphogen.PageTest do
     assert Morphogen.Page.LabLive.ago(DateTime.add(now, -120), now) == "2 minutes ago"
   end
 
+  @hopper %{
+    "version" => 1,
+    "written" => "2026-12-24T11:00:00Z",
+    "topics" => [%{"name" => "less", "question" => "Must it read all of it?"}],
+    "goals" => [%{"name" => "fast-answers", "says" => "within a minute", "weight" => 3, "because" => "people wait"}],
+    "papers" => [
+      %{
+        "id" => "2611.1",
+        "title" => "Shorter <b>Wins</b>",
+        "url" => "https://arxiv.org/abs/2611.1",
+        "status" => "read"
+      },
+      %{"id" => "2611.2", "title" => "Another", "url" => "javascript:alert(1)", "status" => "found"}
+    ],
+    "claims" => [
+      %{
+        "name" => "a",
+        "paper" => "2611.1",
+        "statement" => "Little worth",
+        "chance" => 0.9,
+        "worth" => 0.1,
+        "serves" => [%{"goal" => "fast-answers", "by" => "little", "because" => "x"}],
+        "state" => "to test",
+        "tests" => ["paper-a"]
+      },
+      %{
+        "name" => "b",
+        "paper" => "2611.1",
+        "statement" => "Much worth",
+        "quote" => "it was <i>half</i>",
+        "quote_checked" => true,
+        "chance" => 0.4,
+        "worth" => 1.0,
+        "serves" => [%{"goal" => "fast-answers", "by" => "much", "because" => "reading is most of it"}],
+        "state" => "to test",
+        "tests" => ["paper-b", "gone"]
+      },
+      %{
+        "name" => "c",
+        "paper" => "2611.1",
+        "statement" => "Thinks less",
+        "needs" => "a setting for thinking",
+        "state" => "not testable here"
+      },
+      %{
+        "name" => "d",
+        "paper" => "2611.1",
+        "statement" => "Needs training",
+        "quote" => "not looked up",
+        "state" => "not testable here"
+      },
+      %{"name" => "e", "paper" => "nowhere", "statement" => "Of no paper", "state" => "to test"}
+    ],
+    "tests" => [
+      %{
+        "name" => "paper-a",
+        "part" => "reader",
+        "change" => "say less",
+        "chance" => 0.9,
+        "hours" => 7,
+        "state" => "waiting"
+      },
+      %{
+        "name" => "paper-b",
+        "part" => "reader",
+        "change" => "read half",
+        "chance" => 0.4,
+        "hours" => 7,
+        "state" => "waiting"
+      }
+    ]
+  }
+
+  test "papers: what is worth most stands first, and what strangers wrote is text", %{dir: dir} do
+    assert page(dir, :papers) =~ "No paper has been read yet."
+    at = Path.join(dir, "research/research")
+    File.mkdir_p!(at)
+    File.write!(Path.join(at, "hopper.json"), JSON.encode!(@hopper))
+    html = page(dir, :papers)
+
+    assert html =~
+             ~r/To be tried here.*Much worth.*Little worth.*Could be tried if.*Thinks less.*a setting for thinking.*nothing to try here: 1.*Needs training/
+
+    assert html =~ ~r/100 %.*of the goals' weight.*7 h/
+    assert html =~ "read half"
+    assert html =~ "Shorter &lt;b&gt;Wins&lt;/b&gt;"
+    assert html =~ "it was &lt;i&gt;half&lt;/i&gt;"
+    assert html =~ ~s(href="https://arxiv.org/abs/2611.1")
+    assert html =~ "Found and not read: 1"
+    for bad <- ["<b>Wins", "javascript:", "not looked up", "Of no paper"], do: refute(html =~ bad)
+    File.write!(Path.join(at, "hopper.json"), "[")
+    assert page(dir, :papers) =~ "could not be read: it is not whole JSON"
+  end
+
   test "with nothing there it says how to ask", %{dir: dir} do
     assert page(dir) =~ "has written no status here yet"
     assert page(dir) =~ "morphogen ask"

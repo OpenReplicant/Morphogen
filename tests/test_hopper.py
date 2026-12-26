@@ -24,7 +24,8 @@ PAGE = f"""<html><body><article class="ltx_document"><section id="S4"><h2>4 Resu
 
 
 def feed(title="Short Prompts &lt;img src=x onerror=alert(1)&gt; Win"):
-    return f"""<?xml version='1.0'?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+    return f"""<?xml version='1.0'?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom"
+xmlns:s="http://a9.com/-/spec/opensearch/1.1/"><s:totalResults>12</s:totalResults>
 <entry><id>http://arxiv.org/abs/{PID}v1</id><title>{title}</title><summary>An abstract that must not be shown.</summary>
 <published>{dt.date.today()}T00:00:00Z</published><updated>{dt.date.today()}T00:00:00Z</updated><author><name>A</name></author></entry></feed>"""
 
@@ -57,7 +58,7 @@ TEST = {"claim": "short-prompts", "testable": True, "part": "reader", "name": "s
 READER = f"""#!{sys.executable}
 import json, os, sys
 text, seen = sys.stdin.read(), os.environ["SEEN"]
-step = "choose" if text.startswith("You choose") else "read" if text.startswith("You read") else "test"
+step = "choose" if text.startswith("You choose") else "read" if text.startswith("You read") else "setup" if text.startswith("You set up") else "again" if text.startswith("You proposed") else "test"
 open(seen + "/" + step, "a").write(text)
 open(seen + "/where", "a").write(os.getcwd() + " " + str(len(os.listdir("."))) + "\\n")
 if os.path.exists(seen + "/down-" + step):
@@ -203,6 +204,98 @@ class Day(unittest.TestCase):
                 [c] = self.doc["claims"]
                 self.assertEqual(c["state"], "not testable here")
                 self.assertIn(why, c["reason"])
+
+    def test_the_first_paper_that_can_be_read_is_read_and_the_choice_knows_what_may_be_changed(self):
+        real, other = Web.get, "2611.09999"
+        with_two = feed().replace("</feed>", feed().split("</updated>", 1)[0].split("<entry>")[1].join(["<entry>", "</updated></entry></feed>"]).replace(PID, other))
+
+        def get(web, url, timeout=60):
+            if url.startswith(rs.ARXIV_API):
+                return 200, with_two.encode()
+            return (404, b"") if other in url else real(web, url, timeout)
+        self.says({"read": [{"id": other, "why": "x"}, {"id": PID, "why": "y"}]}, [GOOD], [TEST])
+        with mock.patch.object(Web, "get", get), mock.patch.object(rs.shutil, "which", return_value=None):
+            got = self.day(papers=1)
+        self.assertEqual((got["read"], got["tests"]), (1, 1))
+        self.assertEqual({r["id"]: r["status"] for r in rs.Project(self.root).seen().values()}, {other: "no-text", PID: "cataloged"})
+        for step in ("choose", "read"):
+            self.assertIn('"may_change": ["words.md"]', self.asked(step))
+            self.assertNotIn("files_now", self.asked(step))
+
+    def test_a_search_is_proposed_from_the_map_tried_and_put_right_and_nothing_counts_before_a_person_says_so(self):
+        topic = {"name": "Short Prompts", "question": "Do shorter words help?", "roles": ["answering", "no-role"], "parts": ["reader", "x"], "categories": ["cs.CL", "x) OR all:a"],
+                 "because": "near", "terms": ["prompt", ["prompt length", "cost"], 7]}
+        goal = {"name": "Fast", "says": "within a minute", "weight": 3, "because": "it waits"}
+        (self.seen / "said.json").write_text(json.dumps({"setup": {"goals": [goal, {**goal, "weight": 1e9}], "topics": [topic]},
+                                                         "again": {"goals": [goal], "topics": [{**topic, "terms": [["prompt length", "cost"]]}]}}))
+        before = (self.root / "research/watch.yaml").read_text()
+        c = hopper.settings({"maintain": {"research": {"author": str(self.seen.parent / "reader"), "author_env": ["SEEN"]}}})
+        said = []
+        f = hopper.setup(self.root, c, Web(), said.append)
+        d = yaml.safe_load(f.read_text())
+        self.assertEqual((f.name, (self.root / "research/watch.yaml").read_text()), ("watch.proposed.yaml", before))
+        self.assertEqual(d["goals"], [{"name": "fast", "says": "within a minute", "weight": 3, "because": "it waits"}])
+        [t] = d["topics"]
+        self.assertEqual((t["name"], t["terms"], t["roles"], t["parts"], t["categories"]), ("short-prompts", [["prompt length", "cost"]], ["answering"], ["reader"], ["cs.CL"]))
+        self.assertIn("# prompt length + cost: ", f.read_text())
+        self.assertNotIn("<img", f.read_text())
+        self.assertIn('"may_change": ["words.md"]', self.asked("setup"))
+        self.assertIn("Win", self.asked("again").split("--- DATA-", 1)[1])      # what arXiv gave is data
+        # goals that a person wrote are not a model's to change
+        self.goals("goals: [{name: mine, says: x, weight: 2}]\n")
+        self.assertEqual(yaml.safe_load(hopper.setup(self.root, c, Web(), said.append).read_text())["goals"], [{"name": "mine", "says": "x", "weight": 2.0}])
+
+    def test_of_each_word_is_told_what_it_finds_and_what_came_of_it(self):
+        self.day()
+        said = []
+        hopper.terms(self.root, None, Web(), said.append)
+        self.assertIn("prompts: 1 papers found so far, 1 read, 1 claims, 1 tests", said[0])
+        self.assertRegex(said[1], r"12  prompt length")
+
+    def goals(self, text):
+        (self.root / "research/watch.yaml").write_text(WATCH + text)
+
+    def test_a_claim_is_worth_what_it_serves_of_the_goals_and_the_weights_count_at_once(self):
+        self.goals("goals: [{name: fast, says: answers within a minute, weight: 3}, {name: right, says: no wrong answers}]\n")
+        self.says({"read": [{"id": PID, "why": "x"}]}, [GOOD], [{**TEST, "serves": [{"goal": "fast", "by": "some", "because": "<b>half</b>"},
+                  {"goal": "made-up", "by": "much", "because": "x"}, {"goal": "right", "by": 1e9, "because": "x"}, "no"]}])
+        self.day()
+        [c], [t] = self.doc["claims"], self.doc["tests"]
+        self.assertEqual((c["serves"], c["worth"], t["hours"]), ([{"goal": "fast", "by": "some", "because": "half"}], 0.375, 1.0))
+        self.assertNotIn('"weight"', self.asked("test"))
+        self.assertEqual(rs.schema_errors({k: v for k, v in hopper._claims(self.root)["short-prompts"].items() if k != "_file"}), [])
+        self.goals("goals: [{name: fast, says: x, weight: 0}, {name: right, says: x, weight: 1}]\n")
+        self.assertEqual(hopper.write(rs.Project(self.root))["claims"][0]["worth"], 0)
+        self.goals("goals: [{name: fast}]\n")
+        with self.assertRaises(rs.ResearchError):
+            hopper.write(rs.Project(self.root))
+
+    def test_the_order_of_tests_is_worth_times_chance_over_hours(self):
+        names = {"cheap": ("little", 0.9), "best": ("much", 0.4), "for-nothing": (None, 1.0)}
+        self.day()
+        q, base = qs.Questions(self.root), yaml.safe_load((self.root / "claims" / f"arxiv-{PID}" / "short-prompts.yaml").read_text())
+        spec = q.read("paper-short-prompts")
+        q.path("paper-short-prompts").unlink()
+        for n, (by, chance) in names.items():
+            base["metadata"]["name"] = n
+            base["spec"]["assessments"][0]["serves"] = [{"goal": "fast", "by": by, "because": "x"}] if by else []
+            (self.root / "claims" / f"arxiv-{PID}" / f"{n}.yaml").write_text(rs.dump_yaml(base))
+            spec["metadata"]["name"] = f"paper-{n}"
+            spec["spec"]["answers"][0].update(claim=n, p=chance)
+            q.write(spec)
+        self.assertEqual(hopper.waiting(self.root, self.root), ["paper-for-nothing", "paper-cheap", "paper-best"])     # no goals: chance over hours
+        self.goals("goals: [{name: fast, says: x}]\n")
+        self.assertEqual(hopper.waiting(self.root, self.root), ["paper-best", "paper-cheap", "paper-for-nothing"])
+
+    def test_what_a_system_would_need_for_a_claim_is_kept(self):
+        self.says({"read": [{"id": PID, "why": "x"}]}, [GOOD], [{"claim": "short-prompts", "testable": False, "reason": "no", "needs": "a setting <i>for</i> thinking"}])
+        self.day()
+        self.assertEqual(self.doc["claims"][0]["needs"], "a setting for thinking")
+        self.assertEqual(rs.schema_errors({k: v for k, v in hopper._claims(self.root)["short-prompts"].items() if k != "_file"}), [])
+
+    def test_a_list_of_words_is_asked_for_together(self):
+        q = rs.build_query({"terms": ["tool output", ["agent memory", "cost"]]})
+        self.assertEqual(q, '(ti:"tool output" OR abs:"tool output" OR ((ti:"agent memory" OR abs:"agent memory") AND (ti:cost OR abs:cost)))')
 
     def test_a_method_tried_on_the_part_is_not_asked_again_under_the_same_conditions(self):
         self.day()
