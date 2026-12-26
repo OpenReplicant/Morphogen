@@ -307,7 +307,7 @@ def where(d: Distillation, new: int | None = None) -> dict:
         done += [f"{c['name']} ({c['kind']}): {c['measured']['score']:.3f}, {c['measured']['ms']:g} ms" + (f", {c['measured']['memory_mb']:g} MB" if "memory_mb" in c["measured"] else "")
                  for c in cs if _fresh(c)]
         if len({c["kind"] for c in cs}) < KINDS:
-            return at(4, [f"candidates: {len({c['kind'] for c in cs})} kinds, {KINDS} at least (rule, nearest-case, specialist, tuned-specialist, decision-model, language-model)"],
+            return at(4, [f"candidates: {len({c['kind'] for c in cs})} kinds, {KINDS} at least (docs/distill.md has the list)"],
                       cmd.format("next"), ["begin with a small model that was already trained for this kind of question; tune that one"])
         if stale := [c for c in cs if not _fresh(c)]:
             return at(4, [f"{c['name']}.measured: it was not measured, or its command changed since" for c in stale], cmd.format("measure") + f" {stale[0]['name']}",

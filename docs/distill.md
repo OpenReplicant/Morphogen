@@ -72,6 +72,26 @@ with every case of the file and no other, a score from 0 to 1 (higher is better;
 case took, the median. `memory_mb` may be left out. With `measure.keeps` it also prints `"keeps": {"ID": number}`. It runs in ROOT, in the sandbox that
 `morphogen.local.yaml` names under `maintain:`; files outside ROOT are not there in a sandbox.
 
+## What can take a decision
+
+The first that is good enough and fast enough wins, which need not be the smallest. A `kind` is one of these:
+
+| `kind` | What it is | What it needs | Good for |
+| --- | --- | --- | --- |
+| `rule` | plain conditions | nothing but a person's or a model's idea | what a field, a word or a number tells |
+| `nearest-case` | the answer that the most similar examples had | a few cases of each answer, an embedder | questions that come back in other words |
+| `linear` | a line drawn through the embeddings of the examples | dozens to hundreds of cases | a few answers about one text |
+| `specialist` | a small model already trained for this kind of question: ranks passages, tells topics, finds names | nothing, or a threshold | the first thing to try when one exists |
+| `tuned-specialist` | that one, trained further | hundreds of cases | when it is nearly right |
+| `decision-model` | a model that answers a question put in words, with a probability and no text | the question alone | new questions, and labels for the smaller ones |
+| `adapter` | a small set of weights (LoRA) on a language model that runs here anyway | hundreds of cases, and a card that can train that model | open text in a fixed form or manner, arguments of a tool |
+| `learned-by-trying` | a small policy that learned from a score, not from labels | something it can try in thousands of times: a game, a simulator, past cases that can be run again | control, timing, many small steps in a row |
+| `whole-skill` | one small model for all of a skill's steps | probably thousands of runs that went well | skills whose steps do not come apart |
+| `language-model` | a small, a large or a remote one, with its prompt | a prompt | what is rare or new, and open text |
+
+What was measured, on one question so far, is in the [skill](../skills/distill/SKILL.md). The numbers of cases for the others are estimates. **Two things decide more than the kind:** labels that
+are true, and a score of the whole task. With a score and a place to try things, labels are not even needed.
+
 ## What it refuses
 
 A command before its step; a case in both files, also under another id; a file without one of the answers; a decision, measure or file that changed after

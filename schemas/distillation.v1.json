@@ -213,7 +213,11 @@
                 "specialist",
                 "tuned-specialist",
                 "decision-model",
-                "language-model"
+                "language-model",
+                "linear",
+                "adapter",
+                "learned-by-trying",
+                "whole-skill"
               ]
             },
             "run": {
@@ -257,9 +261,13 @@
                   "specialist",
                   "tuned-specialist",
                   "decision-model",
-                  "language-model"
+                  "language-model",
+                  "linear",
+                  "adapter",
+                  "learned-by-trying",
+                  "whole-skill"
                 ],
-                "description": "rule: plain conditions. nearest-case: the most similar example's answer. specialist: a small model already trained for this kind of question. tuned-specialist: the same, trained on with the practice examples or others that are not held out. decision-model: a general model that picks among answers. language-model: one that writes."
+                "description": "rule: plain conditions. nearest-case: the most similar example's answer. specialist: a small model already trained for this kind of question. tuned-specialist: the same, trained on with the practice examples or others that are not held out. decision-model: a general model that picks among answers. language-model: one that writes. linear: a classifier on embeddings. adapter: a LoRA on a language model. learned-by-trying: a policy that learned from a score. whole-skill: one small model for all steps of a skill."
               },
               "run": {
                 "type": "string",
