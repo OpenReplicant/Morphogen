@@ -92,6 +92,7 @@
               "description": "What must not get worse while the measure gets better, such as right answers. The commands then print it as \"keeps\", for the same cases.",
               "properties": {"measure": {"type": "string"}, "better": {"enum": ["lower", "higher"]}, "at_most_loss": {"type": "number", "minimum": 0, "description": "In its own unit, the mean over the cases. With 30 cases or more the end of the 95 % interval has to be within it too, so 0 asks for the same answers, or surely better ones."}, "at_least": {"type": "number", "description": "The worst level it may ever have, in its own unit (the highest, when lower is better): a floor under many changes that each lose a little."}}
             },
+            "reads": {"type": "object", "minProperties": 1, "additionalProperties": false, "description": "The names under which the commands print what is measured and what is kept, when they are not `cases` and `keeps`: with {\"cases\": \"ms\", \"keeps\": \"cases\"} the time is what should get better, and the answers what is kept (morphogen/distill.py).", "properties": {"cases": {"type": "string"}, "keeps": {"type": "string"}}},
             "rounds": {"type": "integer", "minimum": 1},
             "timeout_s": {"type": "integer", "minimum": 1},
             "cost_hours": {"type": "number", "exclusiveMinimum": 0},

@@ -65,6 +65,9 @@ Morphogen looks after a system, from a map to a pull request, with a system laye
 
 - **From the walk through docs/start.md:** `morphogen init` says to take out `author_way` beside `sandbox: none`, which stopped `maintain` before; the
   page tells to `git pull` after a merge, and shows a program in C with an image of its own.
+- **`morphogen distill`** (docs/distill.md, the `distill` skill). Leads an agent or a person through handing one decision of a skill to something cheaper, in
+  seven steps from the decision to its checks in use; says what is missing, refuses a step before its time, and keeps the held-out cases for one trial, which
+  is a question of `morphogen questions`. A trial can now say under which names its commands print what is measured (`reads`).
 - **The research hopper** (docs/research-loop.md). `morphogen research day ROOT` watches arXiv for your system's open questions, reads a few papers, keeps
   what they measured as claims whose quotes are checked against the paper, and writes a test for each claim that a part of the system can try. `maintain`
   does it once a day with `research:`, tries the waiting tests when nothing is broken, and writes what came of it on the claim. Papers are read by a model
