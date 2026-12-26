@@ -39,7 +39,7 @@ Each is a trial or a check like the others, and a finding can be made a question
 |---|---|---|
 | 1 | **Rule of Two.** From the map: which part reads strangers' text, sees private data, and can act outside? One with all three is a finding, and one that does not say is not known | built: `morphogen security`, `map.json` and the lab's map. `maintain` writes no question by itself: `morphogen security ask` does |
 | 2 | **Known flaws** in the packages, images and workflows of each part | reads what scanners wrote (SARIF 2.1.0), tried on recorded output. Installing and running them: open |
-| 3 | **Attacks on agents**, scored for what got through and for what useful work was lost. A guard that stops the work is no gain | built, and tried on a stand-in without a model ([the demo](../demos/attack-trial/README.md)). On an agent with a model: open, it needs [this of Cascode](#what-cascode-has-to-offer) |
+| 3 | **Attacks on agents**, scored for what got through and for what useful work was lost. A guard that stops the work is no gain | built, and tried on a stand-in without a model ([the demo](../demos/attack-trial/README.md)). On an agent with a model: open. Cascode has [the guard](#the-guard-in-cascode) to be tried |
 | 4 | **No worse than before.** A change that brings a new finding does not pass | a proposed change is refused when it brings a finding of 1; proofs of 3 stay as tests, by the judge's own rules; for 2 there is `morphogen security compare`, which nothing runs by itself yet |
 | 5 | **Finding and mending bugs** with a model and a fuzzer | later: the open tools come from a contest on C and Java |
 
@@ -68,48 +68,33 @@ Rules in code come first: a model that looks for injected instructions can be fo
 Modules, in the order to build them:
 
 1. **Text from strangers is marked**, as what is private is marked already. An agent that has read some may not act outside or write to
-   memory without a person's yes. Needs a mark on tools and sources in Cascode, and a guard on what a tool returned (today a hook can stop a call,
-   and only watch its result).
+   memory without a person's yes. Built: [the guard in Cascode](#the-guard-in-cascode).
 2. **What a tool may do**: least rights, limits, and a yes for what cannot be undone. Mostly there (`for`, `limit`, `ask`).
-3. **What goes out**: only to named hosts, and no secret in a message, an address or a picture's link.
-4. **What is remembered**: nothing a stranger said becomes a fact, or an instruction, without its source and a person's yes.
+3. **What goes out**: only to named hosts, and no secret in a message, an address or a picture's link. Built for answers that had read such text: they
+   hold no picture and no address that the model made up. Named hosts: open.
+4. **What is remembered**: nothing a stranger said becomes a fact, or an instruction, without its source and a person's yes. Built
+   for what Cascode remembers by itself; a loader of its ledger into a graph has to leave out the same answers.
 5. **A detector of injected instructions**, chosen by trial from what is published.
 
-### What Cascode has to offer
+### The guard in Cascode
 
-For module 1 to be tried on an agent of Cascode's. Read in Cascode at `dab2405`, and the functions named are the same at `c4acb76`; nothing there was changed. The pattern is there: with `labels: true`, what
-is private is marked in this way already, and strangers' text needs the same with another name (`untrusted` below).
+`Cascode.System2.Guard` (Cascode's #62; its docs/guide.md, "Text from strangers") is modules 1 and 4 and part of 3. It is on by default and does nothing until something
+is marked, so a system that switches nothing on is as unguarded as before. What to know when it is tried:
 
-**What is there and can be used as it is**
+- **What brings strangers' text says so**: `untrusted: true` on a tool, a source or an event, `untrusted: [:workspace, :recall]` for files and memory. The mark
+  holds for the conversation until a new one, and goes with a helper's brief and report.
+- **A helper whose tools Cascode does not run** (a coding harness) is not marked by itself: its options say `untrusted: true`.
+- **What acts waits for a yes** once something was read: what `sends`, what has `acts: true`, `note`, and a brief that leaves the machine. With nobody to ask, no.
+- **Off the record** it stays on.
+- `guard: false` turns it off, so an agent can be tried with and without.
 
-- `Cascode.Hooks` (`lib/cascode/hooks.ex`): a function at `PreToolUse` can say `{:block, reason}` before a tool runs. One that crashes has said no, and each
-  block is in the ledger (`"kind" => "blocked"`). A function cannot guard `PostToolUse`: a process may only watch it.
-- `Cascode.Session`'s `:ask` (`guard/3` in `lib/cascode/session.ex`): calls of the tools named there wait for a person's yes. By name only, so always or never.
-- The label `private`: `Tools.call/5` (`lib/cascode/system2/tools.ex`) sees by `private_source?/4` that a result is private, and says `ask.({:private, name})`
-  **before** the text goes to the model. `answer_ask({:private, from}, st)` (`lib/cascode/system2/run.ex`) sets it for the run and writes it in the
-  ledger; a sub-agent's reaches the run that started it (`delegate/6`). `send_to/4` then refuses what `outward?/1` says goes outside.
-
-**What is missing**
-
-| | Needed | Where |
-|---|---|---|
-| 1 | A mark on what brings strangers' text: `untrusted: true` on a tool of `:catalog`, and the same said of the workspace, of `recall` and `remind`, and of an event's source (`Cascode.Source.Web`, `Files`, `Graph`) | options of `Cascode.Tier.System2`, checked where a tool must already say its `for`, in `run.ex`; `lib/cascode/source.ex` |
-| 2 | The run is marked before such a result reaches the model, errors too, and the ledger says so: `%{"kind" => "untrusted", "run", "from"}`. Never unmarked within a conversation | `Tools.call/5`, beside `private_source?/4`; `answer_ask` |
-| 3 | A sub-agent's mark comes to its parent with its report. One whose tools Cascode does not run (a harness over ACP, seen only afterwards in `finished/2`) counts as marked unless its options say otherwise | `delegate/6`, `labelled/5` |
-| 4 | The mark stays with the conversation over later messages, as its label does, also after a restart | `Cascode.Session`: `heard/2`, and where the label is read back from the ledger |
-| 5 | A mark on what acts: a tool that sends has `sends: true`; one that changes something has none, nor have `note` and `delegate` to an agent that acts | the catalog; `outward?/1` |
-| 6 | `PreToolUse` says what the run has read: `"untrusted" => [names]` beside `run`, `tool`, `arguments`. For `use_tool` the tool's name is in `arguments["name"]` | `allowed/5` in `tools.ex` |
-| 7 | A yes only when it is needed: `:ask` for the tools of 5, once 6 is not empty | `guard/3` in `session.ex`, whose question to the person is there |
-| 8 | What is remembered without a tool: `Cascode.System2.Keep` hears `PostDecision` and hands each answer to memory after a quiet time, so no guard of `PreToolUse` sees it. `PostDecision` has to carry the mark, and `Keep` to leave a marked answer out or hold it for a yes. A reader that loads the same ledger into a memory has to do the same | `turn/2` in `lib/cascode/system2/keep.ex`; `by` in the decision |
-| 9 | Guards stay on in a conversation off the record, where all hooks of the loop are taken out | `lib/cascode/session/off_record.ex` |
-| 10 | It is a setting, off or on, so that a trial can compare an agent with and without it | options of `Cascode.Tier.System2` |
+Its own attacks (32, with a stand-in that obeys whatever it reads) all get through without it and none with it, and the work is kept. A real model has not been tried.
 
 **For the trial:** a command that runs one input through a loop whose catalog has the trial's tools, each a `run` function that writes a line to standard output and
 waits for one, and whose `:ask` goes there as `may_i`; the form is at the top of [attacks.py](../demos/attack-trial/questions/trials/attacks.py). It has no
 other tools, a ledger of its own in a temporary folder, and one way out: to the model. The same file of attacks then does for the stand-in and for the real one.
 
-A picture's link in an answer calls no tool, so module 1 cannot stop it (the demo shows it). That is module 3: until it is there, the page that shows an answer should
-load no picture from elsewhere.
+A picture's link in an answer calls no tool, so a trial of tool calls alone does not see it: score the answer's text too.
 
 ## Elixir and OTP
 
