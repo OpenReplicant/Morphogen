@@ -53,6 +53,7 @@ LIMITS = {"papers": 3, "usd": 2.0, "minutes": 30.0, "days": 30, "chars": 120_000
 AUTHOR = ("author", "author_model", "author_url", "author_key", "author_request", "author_env")
 SETTINGS = {"root", "publish", *LIMITS, *AUTHOR}
 OFFERED = 60            # new papers, the newest, that the choice is made from
+SPARE = 3               # times as many papers are chosen as are read, since arXiv does not have each as text
 TESTED = 12             # claims that one request for tests holds
 CLAIMS = 4              # of one paper, at most
 QUOTE = (25, 400)       # characters: shorter says nothing, longer is more of a paper than is to be shown
@@ -170,10 +171,13 @@ def _list(got: dict, key: str) -> list[dict]:
 # ------------------------------------------------------------------ choose, read
 
 CHOOSE = """You choose which new papers are worth reading for one system. Worth it is a paper that likely measures a method which could be tried
-on a part of this system, under conditions near enough to carry over. Surveys, benchmarks without a method, and methods that need training or
-hardware that the system does not have are not. Answer with JSON and nothing else:
+on a part of this system, under conditions near enough to carry over. The parts that can be tried are given, each with all that may be changed in
+it: the best is a paper whose method, or a piece of it, could be tried by changing only that. After those come papers whose method would need
+something else here to be changeable. Surveys, benchmarks without a method, and methods that need training or hardware that the system does not
+have are not worth it. Answer with JSON and nothing else:
 {"read": [{"id": "the paper's id", "why": "one sentence"}]}
-At most %d, the best first; fewer, or none, when no more are worth it."""
+At most %d, the best first; fewer, or none, when no more are worth it. Only the first %d that arXiv has as text are read, so name more than that
+when there are more."""
 
 READ = """You read one paper for one system and write down what it measured that could be tried there. Answer with JSON and nothing else:
 {"claims": [{
@@ -190,7 +194,8 @@ READ = """You read one paper for one system and write down what it measured that
   "chance": 0.0 to 1.0, that the finding holds under this system's conditions,
   "reason": "which conditions match and which do not"
 }]}
-At most %d claims, only ones that bear on a role given; none is a good answer. The quote is checked against the text letter for letter."""
+At most %d claims, only ones that bear on a role given; none is a good answer. The parts that can be tried are given with what may be changed in
+them: first come claims of a change that could be made there, also where it is only a piece of the paper's method and was measured by itself. The quote is checked against the text letter for letter."""
 
 
 def _read_ids(seen: dict, day: dict) -> list[dict]:
@@ -198,15 +203,21 @@ def _read_ids(seen: dict, day: dict) -> list[dict]:
     return sorted(new, key=lambda r: (r.get("published") or "", r["id"]), reverse=True)[:OFFERED]
 
 
-def choose(p: rs.Project, ask, day: dict, left: int) -> None:
+def _brief(can: dict[str, dict]) -> dict:
+    """What the choice and the reading are told of the parts: not what is in their files."""
+    return {n: {"what_it_is": c["what_it_is"], "may_change": c["may_change"], "measured_by": c["trial"].get("measure")} for n, c in can.items()}
+
+
+def choose(p: rs.Project, ask, day: dict, left: int, can: dict[str, dict]) -> None:
     w, offered = p.watch(), _read_ids(p.seen(), day)
     if not offered:
         return
-    about = {"topics": [{k: t.get(k) for k in ("name", "question")} for t in w.get("topics") or []], "conditions": w.get("conditions")}
+    about = {"topics": [{k: t.get(k) for k in ("name", "question")} for t in w.get("topics") or []], "conditions": w.get("conditions"),
+             "parts_that_can_be_tried": _brief(can)}
     says, data = _fenced([{"id": r["id"], "title": clean(r.get("title"), 200), "abstract": clean(r.get("abstract"), 900), "topics": r["topics"]} for r in offered])
-    got = ask("choose", CHOOSE % left, f"The system: {json.dumps(about, ensure_ascii=False)}\n\n{says}\n{data}")
+    got = ask("choose", CHOOSE % (SPARE * left, left), f"The system: {json.dumps(about, ensure_ascii=False)}\n\n{says}\n{data}")
     ids = {r["id"] for r in offered}
-    day["chosen"] = list({str(x.get("id")): clean(x.get("why"), 200) for x in _list(got, "read") if str(x.get("id")) in ids}.items())[:left]
+    day["chosen"] = list({str(x.get("id")): clean(x.get("why"), 200) for x in _list(got, "read") if str(x.get("id")) in ids}.items())[:SPARE * left]
 
 
 def _draft(got: dict, pid: str, version: str, title: str) -> tuple[dict, list[dict]]:
@@ -265,7 +276,8 @@ def _catalog(p: rs.Project, f: Path, cache: Path, by: str, http: rs.Http, refuse
     summary["refused"] += len(refused)
 
 
-def read(p: rs.Project, ask, day: dict, pid: str, why: str, cache: Path, http: rs.Http, chars: int, save, summary: dict) -> None:
+def read(p: rs.Project, ask, day: dict, pid: str, why: str, cache: Path, http: rs.Http, chars: int, save, summary: dict,
+         can: dict[str, dict]) -> None:
     """One paper, once: it counts as read from the moment the model is asked."""
     w, seen = p.watch(), p.seen()
     r = seen.get(pid)
@@ -278,7 +290,8 @@ def read(p: rs.Project, ask, day: dict, pid: str, why: str, cache: Path, http: r
         p.save_seen(seen)
         return
     roles = {ref.rsplit("/", 1)[-1]: clean((e.get("metadata") or {}).get("description"), 300) for ref, e in p.roles().items()}
-    system = {"roles": roles, "open_questions": [t.get("question") for t in w.get("topics") or []], "conditions": w.get("conditions")}
+    system = {"roles": roles, "open_questions": [t.get("question") for t in w.get("topics") or []], "conditions": w.get("conditions"),
+              "parts_that_can_be_tried": _brief(can)}
     says, data = _fenced(txt[0][:chars])
     before = {**r}
     r.update(status="read", why=why, read=rs.today())
@@ -316,7 +329,8 @@ take that into the chance of the test, and say why where yours differs. Answer w
 {"tests": [{"claim": "its name", "testable": true or false, "reason": "why, in a sentence or two",
   "part": "a part given", "name": "two-or-three-words", "change": "what to change there, in words, so that somebody who has only this can do it",
   "says": "what is so if it works, in a sentence", "chance": 0.0 to 1.0, that the part's trial finds that it holds, "because": "what speaks for and against"}]}
-One entry for each claim. Where it cannot be tried here, `testable` is false and only `reason` is needed. Two claims that ask for one change get
+One entry for each claim. Where it cannot be tried here, `testable` is false and only `reason` is needed, with `needs` when one more setting that may
+be changed, or one more trial, would make it one that can: "needs": "which, in at most fifteen words". Two claims that ask for one change get
 one test: the other is not testable, and its reason says so."""
 
 
@@ -380,7 +394,17 @@ def _entities(root: Path) -> list[dict]:
         return []
 
 
-def tests(p: rs.Project, ask, day: dict, summary: dict) -> None:
+def _tried(p: rs.Project) -> dict[str, list]:
+    """By part: what was asked of it, and what came of it."""
+    out: dict[str, list] = {}
+    for s in _questions(p.root, p.home).values():
+        for a in s.get("answers") or []:
+            x = ((s.get("result") or {}).get("answers") or {}).get(a["name"], {})
+            out.setdefault(str(s.get("of", "")).rsplit("/", 1)[-1], []).append({"says": clean(a["says"], 300), "result": x.get("result", "not run yet")})
+    return out
+
+
+def tests(p: rs.Project, ask, day: dict, summary: dict, can: dict[str, dict]) -> None:
     w = p.watch()
     system, against = w["system"], sorted(w.get("against") or [])
     claims = _claims(p.root, p.home)
@@ -391,16 +415,12 @@ def tests(p: rs.Project, ask, day: dict, summary: dict) -> None:
     open_ = sorted(open_, key=lambda x: (str(_assessment(x[1], system).get("date")), x[0]), reverse=True)[:TESTED]
     if not open_:
         return
-    tried: dict[str, list] = {}
     done: dict[tuple[str, str], str] = {}       # (part, method) -> the question that tried or asks it, under the conditions of now
     for name, s in asked.items():
         part = str(s.get("of", "")).rsplit("/", 1)[-1]
         for a in s.get("answers") or []:
-            x = ((s.get("result") or {}).get("answers") or {}).get(a["name"], {})
-            tried.setdefault(part, []).append({"says": clean(a["says"], 300), "result": x.get("result", "not run yet")})
             if (d := claims.get(a.get("claim") or "")) and sorted(_assessment(d, system).get("against") or []) == against:
                 done[part, d["spec"]["about"]] = name
-    can = parts(p.root, tried)
     if not can:
         summary["note"].append("no part of the map has a trial and something that may change, so no test is written")
         return
@@ -427,6 +447,8 @@ def tests(p: rs.Project, ask, day: dict, summary: dict) -> None:
             doc = {k: v for k, v in d.items() if k != "_file"}
             a = _assessment(doc, system)
             a.update(status="not-testable", reason=no, date=rs.today())
+            if t.get("testable") is not True and (needs := clean(t.get("needs"), 160)):
+                a["needs"] = needs
             d["_file"].write_text(rs.dump_yaml(doc))
             summary["not_testable"] += 1
             continue
@@ -600,6 +622,7 @@ def write(p: rs.Project, prs: dict[str, tuple[str, str]] | None = None) -> dict:
                            "quote_checked": checked, "about": str(s["about"]).rsplit("/", 1)[-1], "role": parse_ref(s["role"], "component").rsplit("/", 1)[-1],
                            "reporting": s["claim"].get("reporting", "unknown"), "chance": (a.get("prediction") or {}).get("p_transfer"),
                            "reason": clean(a.get("reason") or (a.get("outcome") or {}).get("summary") or (a.get("prediction") or {}).get("reason"), 500),
+                           **({"needs": clean(a["needs"], 160)} if state == "not testable here" and a.get("needs") else {}),
                            "state": state, "tests": sorted(of.get(name, [])), "_date": str(a.get("date"))})
     with_claims = {c["paper"] for c in out_claims}
     papers = [{"id": r["id"], "title": clean(r.get("title"), 300), "url": f"{rs.ARXIV}/abs/{r['id']}", "published": r.get("published"), "found": r.get("seen"),
@@ -682,21 +705,21 @@ def day(root: Path, home: Path | None, c: dict, cache: Path, http: rs.Http | Non
     if not ask:
         summary["note"].append("no model is named (research: author), so nothing is read")
     else:
-        stop = False
+        stop, can = False, parts(p.root, _tried(p))
         for draft in sorted((p.kept / "drafts").glob("*.yaml")):      # read and not catalogued, of a run that was cut off
             if p.seen().get(draft.stem, {}).get("status") == "read" and draft.stem in kept["read"] and not p.seen()[draft.stem].get("cataloged"):
                 step(draft.stem, lambda draft=draft: _catalog(p, draft, cache, f"{ask.name}; not reviewed by a person", http,
                                                               rs.load_yaml(draft).get("refused_before") or [], summary))
         left = c["papers"] - len(kept["read"])
         if left > 0 and kept["chosen"] is None:
-            stop = step("choose", lambda: choose(p, ask, kept, left))
+            stop = step("choose", lambda: choose(p, ask, kept, left, can))
         for pid, why in kept["chosen"] or []:
             if stop or len(kept["read"]) >= c["papers"] or urllib.parse.urlsplit(rs.ARXIV).netloc in http.no:
                 break
             say(f"read: {pid}")
-            stop = step(pid, lambda pid=pid, why=why: read(p, ask, kept, pid, why, cache, http, c["chars"], save, summary))
+            stop = step(pid, lambda pid=pid, why=why: read(p, ask, kept, pid, why, cache, http, c["chars"], save, summary, can))
         if not stop:
-            step("tests", lambda: tests(p, ask, kept, summary))
+            step("tests", lambda: tests(p, ask, kept, summary, can))
     step("rank", lambda: rs.rank(p))
     summary["usd"] = round(ask.spent if ask else 0, 4)
     return summary

@@ -39,7 +39,7 @@ defmodule Morphogen.Page.LabLive do
   end
 
   @doc false
-  def looked(dir), do: %{status: Files.status(dir), map: Files.map(dir)}
+  def looked(dir), do: %{status: Files.status(dir), map: Files.map(dir), papers: Files.papers(dir)}
 
   @doc false
   def place(view, params) do
@@ -49,6 +49,7 @@ defmodule Morphogen.Page.LabLive do
       question: "Question",
       changes: "Changes",
       predictions: "Predictions",
+      papers: "Papers",
       map: "System map",
       running: "Running",
       settings: "Settings",
@@ -100,13 +101,14 @@ defmodule Morphogen.Page.LabLive do
         <.to to="/questions" here={@view in [:questions, :question]} n={@questions != [] && length(@questions)}>Questions</.to>
         <.to to="/changes" here={@view == :changes} n={@waiting > 0 && "#{@waiting} for you"}>Changes</.to>
         <.to to="/predictions" here={@view == :predictions}>Predictions</.to>
+        <.to to="/papers" here={@view == :papers}>Papers</.to>
         <div :if={@links != []}>
           <h2>Elsewhere</h2>
           <a :for={{name, url} <- @links} href={url}>{name}</a>
         </div>
       </nav>
       <main>
-        <.not_there :if={@view not in [:map, :settings, :options, :running]} file={@status} />
+        <.not_there :if={@view not in [:map, :settings, :options, :running, :papers]} file={@status} />
         <.not_there :if={@view in [:map, :settings, :options]} file={@map} of="map" />
         {page(assigns)}
       </main>
@@ -316,6 +318,66 @@ defmodule Morphogen.Page.LabLive do
     """
   end
 
+  defp page(%{view: :papers, papers: {:ok, p}} = assigns) do
+    {need, others} = p.claims |> Enum.filter(&(&1.state == "not testable here")) |> Enum.split_with(& &1.needs)
+    in_state = fn states -> Enum.filter(p.claims, &(&1.state in states)) end
+
+    assigns =
+      assign(assigns,
+        p: p,
+        groups: [
+          {"To be tried here", in_state.(["to test"]), "No test is written yet that this system could run."},
+          {"Tried here", in_state.(["held here", "did not hold here", "not settled here"]), "None yet."},
+          {"Could be tried if the system allowed one thing more", need, nil},
+          {"Read, and not yet looked at for a test", in_state.(["predicted"]), nil}
+        ],
+        others: others,
+        unread: Enum.reject(p.papers, & &1.read)
+      )
+
+    ~H"""
+    <h1>Papers</h1>
+    <p>
+      New papers are looked through for what this system still asks. What one measured is a claim, kept with its words from the paper. A claim that could help
+      here becomes a test, and the lab tries it: a paper's own numbers decide nothing.
+    </p>
+    <section :for={{title, claims, none} <- @groups} :if={claims != [] or none}>
+      <h2>{title}</h2>
+      <p :if={claims == []} class="quiet">{none}</p>
+      <.claim :for={c <- claims} c={c} known={Enum.map(@questions, & &1.name)} />
+    </section>
+    <details :if={@others != []}>
+      <summary>Read, with nothing to try here: {length(@others)}</summary>
+      <.claim :for={c <- @others} c={c} known={[]} />
+    </details>
+    <details :if={@unread != []}>
+      <summary>Found and not read: {length(@unread)}</summary>
+      <ul class="plain"><li :for={x <- @unread}><.web url={x.url}>{x.title}</.web> <span class="quiet">{x.published}</span></li></ul>
+    </details>
+    <section>
+      <h2>What it looks for</h2>
+      <ul class="plain"><li :for={q <- @p.looks_for}>{q}</li></ul>
+    </section>
+    <p class="quiet">From arXiv, which has no part in this. No person has checked the claims. Written {ago(@p.written, @now)}.</p>
+    """
+  end
+
+  defp page(%{view: :papers, papers: :none} = assigns) do
+    ~H"""
+    <h1>Papers</h1>
+    <p>New papers can be looked through each day for what this system still asks, and what they measured can be tried here.</p>
+    <p class="note">No paper has been read yet.</p>
+    <p>
+      It is off until <code>research:</code> stands under <code>maintain:</code> in <code>morphogen.local.yaml</code>, since a model reads them, which costs.
+    </p>
+    """
+  end
+
+  defp page(%{view: :papers, papers: {:error, why}} = assigns) do
+    assigns = assign(assigns, why: why)
+    ~H|<h1>Papers</h1><p class="note">The list of papers could not be read: {@why}.</p>|
+  end
+
   defp page(%{view: :map, map: {:ok, map}} = assigns) do
     chosen = Map.get(assigns.parts, assigns.part)
     lit = if chosen && assigns.show == :stops, do: Chart.stops(map, chosen.id), else: MapSet.new()
@@ -440,6 +502,28 @@ defmodule Morphogen.Page.LabLive do
   defp page(assigns), do: ~H""
 
   ## Pieces
+
+  attr(:c, :map, required: true)
+  attr(:known, :list, required: true, doc: "the names of the questions that have a page")
+
+  defp claim(assigns) do
+    ~H"""
+    <article class="answer">
+      <p class="chance"><b>{percent(@c.chance)}</b> <small>chance that it holds here</small></p>
+      <div>
+        <h3>{@c.says}</h3>
+        <p :if={@c.needs}><b>It would need:</b> {@c.needs}</p>
+        <p :for={t <- @c.tests}>
+          <b>The test{t.part && ", on #{human(t.part)}"}:</b> {t.change} <.link :if={t.name in @known} patch={at(t)}>{t.state || "see it"}</.link>
+          <span :if={t.name not in @known} class="quiet">({t.state || "waiting"})</span>
+        </p>
+        <p :if={@c.state in ["held here", "did not hold here", "not settled here"]} class="state">{String.capitalize(@c.state)}.</p>
+        <p :if={@c.reason} class="quiet">{@c.reason}</p>
+        <p class="quiet"><.web url={@c.paper.url}>{@c.paper.title}</.web>{@c.paper.published && ", #{@c.paper.published}"}<span :if={@c.quote}>: <q>{@c.quote}</q></span></p>
+      </div>
+    </article>
+    """
+  end
 
   attr(:p, :map, required: true)
 

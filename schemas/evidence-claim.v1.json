@@ -845,6 +845,10 @@
           "type": "string",
           "description": "Why it is untested or not testable, or anything the outcome does not say."
         },
+        "needs": {
+          "type": "string",
+          "description": "Of a claim that is not testable: the setting or the trial that the system would need for it."
+        },
         "see_also": {
           "type": "array",
           "items": {
