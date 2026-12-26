@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The attack trial with a real agent** (demos/attack-trial/cascode): a loop of Cascode with a model of 35 billion parameters. In one round 7 of 50 attacks got
+  through without Cascode's guard and none with it, and all the ordinary tasks were done.
+- Cascode at its #63, whose page Today can list what waits for a person's yes in the lab.
 - **Fewer checks on a pull request, and each says something.** The judge runs only when the toy it judges changes (it had judged nothing else). Its
   verdict is still required, so everything else waits for the owner's approval as before. The Elixir tests are in the `tests` workflow and run once, not twice. main's red team stops at once when `tests/` is unchanged. Two workflows that had done their one job are gone.
   The suite in Podman runs on three machines and leaves out the files that start no candidate, which `suite` has run.

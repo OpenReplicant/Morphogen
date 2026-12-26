@@ -122,7 +122,7 @@ through **by hand**, before `maintain` existed. Sources:
 - Pull requests are for GitHub only, and it has been tried on Linux only.
 - The judge's own limits are in [docs/judge.md](docs/judge.md#limits).
 - What is unsafe in a system is told by the map and by files of scanners that you run ([docs/security.md](docs/security.md)). The attack trial has been run on
-  a stand-in without a model only. What is still open against attackers from outside is in [docs/hardening.md](docs/hardening.md).
+  a stand-in without a model, and one round with a real one ([the numbers](demos/attack-trial/cascode/README.md)). What is still open against attackers from outside is in [docs/hardening.md](docs/hardening.md).
 
 ## More
 
