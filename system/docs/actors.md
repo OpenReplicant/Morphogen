@@ -66,7 +66,22 @@ job that the worker knows. Each machine has a Morphogen of its own.
 | Nomad | the agent that runs the work "must be run as root"; without, only in part | last, and its licence (BUSL-1.1) is not an open one |
 | Docker | its daemon has root unless it is set up without | the driver for Podman speaks its API, so one without root should do; not tried. Not Swarm |
 
-A scheduler's server is one more thing to break into: whoever has it can start work on every machine it has. With the queue there is no such place.
+A scheduler's server is one more thing to break into: whoever has it can start work on every machine it has. Whoever has the queue can read the jobs that wait and
+add false ones, but only of the kinds that a worker takes. So what is private does not go through a queue on somebody else's machine, unless it is encrypted.
+
+**Who decides where work goes is a choice of the system, not of Morphogen**, as systems differ: one assistant at home, a team of agents, the machines of a firm, or agents
+of several owners. In each, a machine's own Morphogen keeps the last word on what runs there.
+
+| Strategy | Who decides | Fits | When it fails | Today |
+| --- | --- | --- | --- | --- |
+| Alone | the one Morphogen | one machine | nothing else is touched | built |
+| Pull | each worker takes the next job that it has room for | a few machines that come and go | without the queue nothing is handed over; local work goes on | next, with a second machine |
+| Hub | one Morphogen picks the worker, which may refuse | when the choice matters: which card, which cost, who may see it | nothing new is handed out until the hub is back | not built |
+| Existing cluster | its scheduler | somebody who runs k3s already | as that cluster does | not built |
+| Between owners | each owner; an agent asks another by a protocol such as A2A, and may be told no | agents of different people or firms | one owner's is only one that does not answer | not built |
+
+What they share is small, and is all that a strategy has to agree on: a job has a kind, its input, who may see it and a time by which it is to be done; a worker says which
+kinds it takes; a job is taken for a time, and is free again when that has passed.
 
 ## A share of the GPU
 
