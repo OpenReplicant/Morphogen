@@ -447,6 +447,27 @@ class Maintaining(Base):
         self.assertIn("(1 line more, 1 less, in 1 file)", self.prs()[0]["body"])
         self.assertNotIn("practice", self.there(f"questions/{NAME}.yaml"))
 
+    def test_what_an_author_had_when_it_was_cut_off_is_its_answer(self):
+        self.script("bin/podman", ENGINE)
+        free = {**self.BOX, "author_way": "coding-harness"}
+        s, parts = {"name": NAME, "question": "a", "asked": {}}, {"reader": ["words.md"]}
+
+        def ask(does, **more):
+            self.script("bin/claude", f"#!/bin/sh\ncat > /dev/null\necho short > words.md\n{does}\necho 'over budget' >&2\nexit 1\n")
+            m = self.maintain(**(free | more), author="claude", dir=str(self.t / f"o{len(list(self.t.glob('o[0-9]*')))}"))
+            m.dir.mkdir()
+            m._sync()
+            return (*m._ask(qs.Questions(m.tree), s, parts, m, False, None), (m.dir / "authors.log").read_text())
+        got, _, _, log = ask(f"echo '{says()}' > offer.json")
+        self.assertIn("+short", got[0]["patch"])
+        self.assertNotIn("offer.json", got[0]["patch"])
+        self.assertIn("(It was cut off, and this is what it had: the author: exit 1: over budget)", got[0]["because"])
+        self.assertIn(f"offers {got[0]['name']}", log)
+        for does, more in (("", {}), ("echo no > offer.json", {}), (f"echo '{says()}' > offer.json", {"author_way": "constrained-harness"})):
+            got, why, _, log = ask(does, **more)
+            self.assertEqual(got, [])
+            self.assertIn(f"nothing: {why}", log)
+
     def test_claude_is_given_the_workbench_or_file_tools(self):
         self.script("bin/podman", ENGINE)
         self.script("bin/claude", f"#!/bin/sh\necho \"$@\" > {self.seen}/args\ncat > /dev/null\necho short > words.md\necho '{says()}'\n")
