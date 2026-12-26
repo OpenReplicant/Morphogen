@@ -15,7 +15,6 @@
     morphogen request FILE          # one document: what to judge, and the operator's local settings
     morphogen pr --base B --head H --sandbox docker --out FILE   # a pull request, as the GitHub judge runs it
     morphogen tune TARGET [--optimizer NAME] [--steps N] [--trials N]
-    morphogen improve TARGET [--optimizer NAME] | --events FILE [--rules FILE] [--router CMD] [--dry-run]
     morphogen optimizers
     morphogen evidence [--verify] [--limit N] [--by judge]
     morphogen site init [ROOT] [--repo OWNER/NAME] [--system system:default/NAME]   # a starter research site config
@@ -179,34 +178,6 @@ def cmd_tune(a) -> int:
     return 0 if r.get("verdict") == "pass" else 1
 
 
-def cmd_improve(a) -> int:
-    from . import improve as im
-    root = _root()
-    cfg, ev = load_config(root), Evidence.for_project(root)
-    proposals = Path(a.proposals) if a.proposals else None
-    if a.events:
-        if a.target:
-            print("morphogen: give a target or --events, not both", file=sys.stderr)
-            return 2
-        r = im.from_events(root, cfg, Path(a.events), ev, rules=Path(a.rules) if a.rules else None,
-                           router=a.router, base=a.base, trials=a.trials, rounds=a.rounds,
-                           min_confidence=a.min_confidence, min_severity=a.min_severity, dry_run=a.dry_run,
-                           proposals=proposals, diagnoses_out=Path(a.diagnoses) if a.diagnoses else None,
-                           worker_command=a.worker, archive=a.archive, seed=a.seed)
-        _print(r)
-        return 0
-    if not a.target:
-        print("morphogen: improve needs a target (cell:NAME) or --events FILE", file=sys.stderr)
-        return 2
-    if a.dry_run:
-        _print(im.plan(root, cfg, a.target, a.base, a.optimizer))
-        return 0
-    r = im.improve(root, cfg, a.target, ev, base=a.base, optimizer=a.optimizer, trials=a.trials, rounds=a.rounds,
-                   proposals=proposals, worker_command=a.worker, archive=a.archive, seed=a.seed)
-    _print(r)
-    return 0 if r.get("verdict") == "pass" else 1
-
-
 def cmd_init(a) -> int:
     from . import start
     print(start.init(_root(), a.change, a.run, a.cases, a.part))
@@ -215,7 +186,7 @@ def cmd_init(a) -> int:
 
 def cmd_ask(a) -> int:
     from . import start
-    print(start.ask(_root(), a.question, a.because, a.kind))
+    print(start.ask(_root(), a.question, a.because, a.kind, a.of, a.explore))
     return 0
 
 
@@ -310,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
     ak.add_argument("question")
     ak.add_argument("--because", metavar="TEXT", help="what you saw")
     ak.add_argument("--kind", choices=["fix", "explain", "improve"], default="improve", help="what is broken goes first (default: improve)")
+    ak.add_argument("--of", metavar="PART", help="the part of the map it is about")
+    ak.add_argument("--explore", nargs="*", metavar="OPTION", help="build whole alternatives for that part side by side, one from each of these options "
+                    "of the map, or as the authors see fit; and compare them")
     ak.set_defaults(fn=cmd_ask)
 
     qu = sub.add_parser("questions", add_help=False, help="the questions, one step at a time: next, show, propose, register, run, answer, scores, check")
@@ -401,33 +375,6 @@ def main(argv: list[str] | None = None) -> int:
     tu.add_argument("--rounds", type=int, default=2, help="probe rounds per proposal")
     tu.add_argument("--base", default="main")
     tu.set_defaults(fn=cmd_tune)
-
-    im = sub.add_parser("improve", help="the improve loop on a cell: only the optimizers the cell approves "
-                        "(`optimizers:`, from the base), probes on its `search` set, one verdict on the best, a "
-                        "proposal file; or, with --events, for each signature a router maps to a cell")
-    im.add_argument("target", nargs="?", help="cell:NAME")
-    im.add_argument("--optimizer", help="one of the cell's approved optimizers (default: the only one, or the "
-                    "selector over them)")
-    im.add_argument("--worker", help="the worker approach's command (edits files in its working directory; the task "
-                    "on stdin and in $MORPHOGEN_TASK); default: claude -p --model sonnet with file tools only")
-    im.add_argument("--archive", action="store_true", help="the worker approach: start each attempt from an earlier "
-                    "version (the better, and the less tried, the likelier), spend all of --trials, and send the best "
-                    "to the judge; default: every attempt from the base, stopping at the first gain")
-    im.add_argument("--seed", type=int, default=None, help="with --archive: the seed of the choice of versions "
-                    "(default: drawn, and written in the proposal)")
-    im.add_argument("--events", help="an event.v1 JSON Lines file a component writes (the live trigger)")
-    im.add_argument("--rules", help="with --events: the rules router (YAML: rules: [{match, cell, approach}])")
-    im.add_argument("--router", help="with --events: a command that reads events on stdin and writes "
-                    "diagnosis.v1 lines; gets what the rules leave unrouted")
-    im.add_argument("--min-confidence", type=float, default=0.5)
-    im.add_argument("--min-severity", choices=["info", "warn", "error"], default="warn")
-    im.add_argument("--diagnoses", help="with --events: write the router's diagnoses here (JSON Lines)")
-    im.add_argument("--proposals", help="where proposal files go (default: beside the evidence log)")
-    im.add_argument("--dry-run", action="store_true", help="decide what would run, run nothing")
-    im.add_argument("--trials", type=int, default=20)
-    im.add_argument("--rounds", type=int, default=2)
-    im.add_argument("--base", default="main")
-    im.set_defaults(fn=cmd_improve)
 
     ma = sub.add_parser("maintain", help="carry the system's questions on, one at a time, from a missed target to a pull request; "
                         "settings: `maintain:` in morphogen.local.yaml")

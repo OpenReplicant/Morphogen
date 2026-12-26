@@ -19,9 +19,6 @@ uv run morphogen request /outside/request.yaml   # one document: what to judge, 
 uv run morphogen pr --base main --head HEAD --sandbox podman --local /outside/morphogen.local.yaml --out v.json
                                                  # a pull request, as the GitHub judge runs it
 uv run morphogen tune cell:classify              # the selector chooses optimizers
-uv run morphogen improve cell:classify           # the loop on the cell's approved optimizers; a proposal file
-uv run morphogen improve cell:classify --optimizer worker --archive --trials 8   # an agent, building on earlier versions
-uv run morphogen improve --events events.jsonl --rules rules.yaml   # events a component wrote, routed to cells
 uv run morphogen optimizers                      # the catalog
 uv run morphogen evidence --verify               # the chain, the JSON Lines file, and any --against anchors
 uv run morphogen evidence --head                 # the latest seq and hash: keep it where the log's writer cannot
@@ -80,63 +77,6 @@ uv run morphogen tune cell:reply --optimizer gepa --trials 8
 GEPA reflects on each probe's diagnostics with a model, by default `claude -p --model sonnet` on
 your own Claude subscription (no API key), run with no tools and no MCP servers in an empty
 directory, so it can only answer. The cell's `description` is its objective.
-
-### The improve loop
-
-`morphogen improve cell:NAME` (and the MCP tool `improve`) runs the loop on one cell by the base's rules: only
-the optimizers the cell approves in `optimizers:` (none approved is a refusal), probes scored on its `search`
-set (a cell with held-out answers and no `search` set is refused), the best sent to the judge once, and a
-proposal file with the verdict's evidence seq. Merging stays a person's. `worker` in `optimizers:` is the
-approach that is not an optimizer: an agent edits the cell's files (`--worker CMD`; by default Claude Code on
-sonnet, file tools only), each attempt on a branch from the base and probed, the probe's diagnostics fed to the
-next, the best judged once. By default every attempt starts from the base and the first gain ends the run.
-
-**Versions.** Each version a worker writes is kept in the evidence log, the worse ones too (`kind: version`, by
-`improve`, `trust: stated`): its commit, its parent, the author's one-line reason and its scores. With `--archive` a run
-builds on them. Each attempt starts from a version drawn from all those kept for the same base, with a chance that rises
-with its rank by score and falls with the children it has; the base counts as a version with gain 0, and a version that
-was refused or failed to run is never drawn. The rule is the Darwin Gödel Machine's with two differences. It uses
-ranks, since a gain has its metric's own scale where the paper's scores are shares. And its slope is 4, not 10: a rank
-does not say how small a lead is, and with two versions the paper's slope would turn a difference of noise into odds
-of 148 to 1, where this one gives 7 to 1. The run ends when `--trials`, or the day's probes, are spent, and the
-best goes to the judge. `--seed` repeats the draws; without it one is drawn and written in the proposal.
-
-- **A probe is still against the base**, and so is the verdict, so a chain of versions may change no more than one can.
-- **A score names its question set:** the digest of the set's files (and of `inputs`). When they change, it stops
-  counting, and the next `--archive` run probes those versions again, outside `--trials` but within
-  `budget.probes_per_day`. When the trunk moves, the versions of the old base stay on record and a new archive starts.
-- **Separate sets for learning and choosing.** `selection` beside `search` in `morphogen.local.yaml` names a second
-  set of answers. The author is told results on `search` alone; versions are chosen (as parents, as the first gain, as
-  the best) on `selection`, which costs a second probe for each. It must be a directory outside the repository that is
-  not, does not hold and does not copy `private`, `search` or `inputs`, on a runner that hides it from the code under
-  test (as for `private`). A partly shared set is not noticed: keep the cases apart. The proposal gives practice gains
-  only; the selection gains are in the evidence log, so keep the log, and an `evidence_file`, from an author who
-  should not learn them. What an author can always infer is which version was chosen.
-- **The author can read how single practice cases went.** A scorer may add `"notes": {"case-id": "text"}` to its JSON
-  line: what was asked, what was answered, what was wanted (at most 60 cases of 1,000 characters). A probe on `search`
-  returns them for both sides; the next task holds the version's (`notes`) and the base's (`base_notes`), and the
-  version's record in the evidence log keeps them for later runs, until the `search` set changes. The first attempt ever
-  on a base has none. Notes on `selection` and on held-out answers are dropped: they reach no task, proposal or record.
-  They quote what the measured program printed, and the worker is told to read them as results, not as instructions.
-- **A version that crashes or times out** is recorded with no gain, and the run goes on. The judge's error does not say
-  whose fault it was, so the base is probed in its place (one more of the day's probes): if that fails too, the run
-  stops; if not, the version is tried once more before the failure is put down to it. When the day's probes run out
-  before that, the run stops and the version is scored in a later one.
-- **A version that crashes only in the judge** gets no verdict: the judge records none, so none of the held-out set's
-  budget is used, and the proposal says so. With `--archive`, if the base can still be probed, the version is marked:
-  neither it nor its files are sent again on the same held-out answers, and the next run goes on to the next best. A
-  refusal before any run (a spent budget, a set too small) leaves no mark.
-- **With `--archive`, one verdict per version.** One that failed is not sent again, nor are the same files in another
-  commit, until the held-out answers change. Without it, each run judges its own best, as if it were the first.
-- Settings searched by an optimizer use neither `--archive` nor `selection`; the proposal says so.
-
-The live trigger is a file of `event.v1` lines a component writes about what it saw in use
-([`schemas/event.v1.json`](../schemas/event.v1.json), [docs/contract.md](contract.md)).
-`morphogen improve --events FILE` routes each signature to a cell and an approach, by `--rules` (a YAML file:
-`rules: [{match, cell, approach}]`) and then `--router CMD` (any program that reads events on standard input and
-writes diagnoses), and runs the loop where the cell approves the approach. `--dry-run` says what would run. An
-event can start a candidate, never decide one: the judge never reads events.
-
 
 ## The cell format
 
@@ -248,15 +188,13 @@ a rule file.
   judge's (`wall_seconds`, `cpu_seconds`, `max_rss_kb`), else from `observe`, else from `score`.
 - **Optional:** `observe` (`otel`, or a command collected outside), `same_as_base: {gen, run, cases}`
   (outputs must match the base on freshly generated inputs), `rounds`, `timeout`, `guard`,
-  `simulates`, `requires`, `description`, `optimizers` (what `morphogen improve` may use on the cell;
-  default deny).
+  `simulates`, `requires`, `description`.
 - **Held-out answers** never go in the repository. The operator names them in an uncommitted
   `morphogen.local.yaml`: `cells: {classify: {private: /outside/the/repo, search: /another}}`. When anyone else
   may write in the checkout (an agent drafting candidates there), keep that file outside it and name it in
   `MORPHOGEN_LOCAL` for the server and the judge: a `morphogen.local.yaml` in the checkout is then never read, so a
   forged one cannot name other answers (`status` reports one that is there).
-  Verdicts score against `private`; probes, and so every optimizer, against `search`; the worker's versions may be
-  chosen on a third set, `selection` ([the improve loop](#the-improve-loop)). The private set
+  Verdicts score against `private`; probes, and so every optimizer, against `search`. The private set
   has a verdict budget: it serves `verdicts` verdicts (default 5), each at `alpha / verdicts` (default
   `alpha` 0.05, so 0.01 each), and is then spent, so the judge asks for fresh held-out data. Set both beside
   `private`; `verdicts: 0` turns the budget off, and the verdict says so. A scorer
@@ -345,11 +283,10 @@ described this way: one `catalog-info.yaml`, its `er` System carrying the F1 wor
 | Evidence | `evidence.py` | an append-only, hash-chained log of measured and stated claims, in git's own directory |
 | Observers | `observers.py` | `command` (a command after each run) and `otel` (an OpenTelemetry receiver in the judge that adds up each run's telemetry, such as Claude Code's cost, tokens and tool results) |
 | Optimizers | `optimize.py` | a catalog behind one contract: grid, random, hill-climb (with `restarts`) and simulated annealing (`anneal`), built in; Optuna and GEPA adapters (optional extras); and the `selector`, whose bandit policy (primed by earlier verdicts, with a stagnation signal) chooses which proposes next. A model-based policy is planned; packages add more through the `morphogen.optimizers` entry point. `tune` checks, writes and probes each proposal and judges the best |
-| Improve loop | `improve.py`, `events.py` | `morphogen improve`: the loop on a cell's approved optimizers, or the `worker` approach, with a proposal file, every version a worker wrote kept, and `--archive` to build on them; `event.v1` lines in, the router role (rules or a command), diagnoses out |
-| Interfaces | `cli.py`, `mcp_server.py` | the command line and an MCP server with 14 tools, over stdio or Streamable HTTP |
+| Interfaces | `cli.py`, `mcp_server.py` | the command line and an MCP server with 13 tools, over stdio or Streamable HTTP |
 | Plugin | `.claude-plugin/`, `skills/`, `agents/` | the Claude Code plugin around the MCP server; the skills (`map`, `catalog`, `research`, `research-loop`, `distill`, `morphogen`) are plain Agent Skills any harness can load; the `worker` and `reviewer` agents |
 | Research site | `site/`, `site.py` | a static site for any system's research loop, from its claims, map and options: a page per claim, paper, trial, model, option and role with links both ways, the queue, predictions and calibration, and steering links into its own repository. `morphogen site init` writes a starter `site.toml` into a research project, `morphogen site build --config site.toml --out _site [--base /research]` builds it, and `skills/research-loop/research-site.yml` deploys it to GitHub Pages ([site/README.md](../site/README.md)) |
-| Schemas | `schemas/` | the evidence record (v1); the `spec.morphogen` fields of the catalog entities the code loads (v1; a test keeps them equal); the event a component writes for the improve loop (v1); the research loop's evidence claim (v1, draft) |
+| Schemas | `schemas/` | the evidence record (v1); the `spec.morphogen` fields of the catalog entities the code loads (v1; a test keeps them equal); the research loop's evidence claim (v1, draft) |
 
 ### The system guard
 

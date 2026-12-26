@@ -468,6 +468,90 @@ class Maintaining(Base):
             self.assertEqual(got, [])
             self.assertIn(f"nothing: {why}", log)
 
+    # each of two authors brings a way of its own; neither goes on before the other has begun
+    BUILDS = """#!/bin/sh
+t=$(cat); i=$(printf %s "$t" | sed -n 's/.*"you_are": \\([0-9]\\).*/\\1/p'); printf %s "$t" > "$SEEN/task$i"; echo x >> "$SEEN/asked"
+touch "$SEEN/at$i"; n=0; while [ ! -e "$SEEN/at$((3 - i))" ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+mkdir -p way/deep built; echo $((GAINS * i)) > way/deep/new.txt; echo x > built/a.o; printf 'a\\000b' > way/a.o; ln -s /etc/passwd way/link; echo '*.log' > way/.gitignore; echo x > way/a.log
+echo '{"part": "reader", "name": "mine", "says": "it is mine", "p": 0.5, "because": "of this"}'
+"""
+
+    def explores(self, *options, gains=2):
+        self.script("bin/podman", ENGINE)
+        self.script("author", self.BUILDS.replace("GAINS", str(gains)))
+        candidate = {"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "tree", "description": "It branches."},
+                     "spec": {"type": "library", "lifecycle": "candidate", "owner": "x", "morphogen": {"fills": "component:default/reader"}}}
+        self.put({"catalog-info.yaml": self.entity("words.md", "way/**") + "---\n" + yaml.safe_dump(candidate) + "---\n"
+                  + yaml.safe_dump(candidate).replace("tree", "graph"),
+                  "t.sh": 'echo "$1" >> "$SEEN/trials"; n=10; [ "$1" = now ] || n=$(cat "$MORPHOGEN_WITH/way/deep/new.txt")\n' + TRIAL.split("\n", 2)[2]})
+        for f in self.work.glob("*.json"):
+            f.unlink()
+        name = qs.ask_person(qs.Questions(self.root), "Which way?", of="reader", explore=list(options))
+        self.commit()
+        return name, {**self.BOX, "author_way": "coding-harness"}
+
+    def test_a_question_that_explores_builds_whole_ways_side_by_side(self):
+        name, free = self.explores("tree", "graph")
+        self.assertIn("a change held", self.step(**free))
+        self.assertTrue((self.seen / "at1").exists() and (self.seen / "at2").exists())
+        task = (self.seen / "task1").read_text()
+        self.assertIn("build one whole alternative", task)
+        self.assertNotIn(maintain.ONLY_EDITS.strip(), task)
+        self.assertEqual(json.loads(task[task.index("The task:") + 9:])["explore"]["start_from"], {"name": "tree", "description": "It branches."})
+        self.assertEqual(json.loads(task[task.index("The task:") + 9:])["explore"]["the_others_start_from"], ["graph"])
+        b = f"maintain/{name}"
+        self.assertIn(self.there("way/deep/new.txt", b), ("2", "4"))
+        self.assertEqual({p for p in self.changed(b) if not p.startswith("questions/")}, {"way/deep/new.txt"})     # nothing built, no link, nothing that git reads
+        self.assertEqual({a["name"] for a in self.spec(name, b)["answers"]}, {"mine", "mine-2"})
+        self.assertEqual(self.there("way/deep/new.txt", b), "2")          # the better of the two
+        self.merge()
+        self.assertEqual((self.root / "way/deep/new.txt").read_text(), "2\n")
+
+    def test_where_none_held_nothing_leaves_the_clone(self):
+        name, free = self.explores(gains=10)
+        self.assertIn("explored: none of them is surely better", self.step(**free))
+        self.assertEqual(self.prs(), [])
+        self.assertNotIn("maintain", self.git(self.t / "origin", "branch", "--list"))
+        self.assertIn("nothing is asked", self.step(**free))
+        self.assertEqual(len(self.lines("asked")), 2)
+        told = {e["name"]: e for e in json.loads((self.t / "own/status.json").read_text())["questions"]}[name]
+        self.assertIn("result", told)
+        qs.ask_person(qs.Questions(self.root), "And now?", of="reader", explore=[])       # the next ones are told what was tried
+        self.commit()
+        n = self.lines("trials").count("now")
+        self.step(**free)
+        task = (self.seen / "task1").read_text()
+        self.assertEqual({x["question"] for x in json.loads(task[task.index("The task:") + 9:])["tried_before"]}, {name})
+        self.assertGreater(self.lines("trials").count("now"), n)
+
+    def test_exploring_needs_an_author_that_can_and_options_that_are_there(self):
+        name, free = self.explores("tree", "nowhere")
+        self.assertIn("not an option of component:default/reader in the map: nowhere", self.step(**free))
+        self.later = 90000
+        self.assertIn("takes an author in the way", self.step(**self.BOX))
+        self.assertEqual(self.lines("asked"), [])
+        for of, why in ((None, "for which part"), ("nobody", "not a part")):
+            with self.assertRaisesRegex(qs.QuestionError, why):
+                qs.ask_person(qs.Questions(self.root), "Another?", of=of, explore=[])
+        with self.assertRaisesRegex(maintain.MaintainError, "builders"):
+            self.maintain(builders=0)
+
+    def test_a_trial_that_worked_is_not_tried_again_for_the_same_system(self):
+        self.author("", said="nothing")
+        self.step()
+        self.assertEqual(self.lines("trials"), ["now"])
+        self.later = 7300
+        self.step()
+        self.assertEqual(self.lines("trials"), ["now"])
+        self.put({"other.md": "changed\n"})
+        self.commit()
+        self.later = 7300 * 3
+        self.step()
+        self.assertEqual(self.lines("trials"), ["now"] * 2)
+        self.later = 7300 * 30
+        self.step()
+        self.assertEqual(self.lines("trials"), ["now"] * 3)
+
     def test_claude_is_given_the_workbench_or_file_tools(self):
         self.script("bin/podman", ENGINE)
         self.script("bin/claude", f"#!/bin/sh\necho \"$@\" > {self.seen}/args\ncat > /dev/null\necho short > words.md\necho '{says()}'\n")

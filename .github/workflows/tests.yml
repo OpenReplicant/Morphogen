@@ -54,7 +54,7 @@ jobs:
       - name: This part of the suite, candidates in Podman
         env: {MORPHOGEN_TEST_SANDBOX: podman, PART: "${{ matrix.part }}"}
         run: |
-          loops="test_improve test_optimize test_judge"
+          loops="test_optimize test_judge"
           files=
           for f in $(grep -lE 'from tests|SANDBOX' tests/test_*.py); do
             n=$(basename "$f" .py)

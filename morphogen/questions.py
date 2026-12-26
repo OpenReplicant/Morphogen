@@ -81,7 +81,7 @@ def schema_errors(doc: dict) -> list[str]:
 
 
 def fingerprint(spec: dict) -> str:
-    fixed = {k: spec.get(k) for k in FIXED}
+    fixed = {k: spec.get(k) for k in FIXED} | {k: spec[k] for k in ("explore",) if k in spec}      # one that is older has the print it had
     return hashlib.sha256(json.dumps(fixed, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -185,8 +185,9 @@ def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
     return name
 
 
-def ask_person(q: Questions, text: str, because: str | None = None, kind: str = "improve", at: str | None = None) -> str | None:
-    """A question that a person asks, in their words, named after them. None when it was asked before."""
+def ask_person(q: Questions, text: str, because: str | None = None, kind: str = "improve", at: str | None = None, of: str | None = None,
+               explore: list[str] | None = None) -> str | None:
+    """A question that a person asks, in their words, named after them. None when it was asked before. `explore` (the schema says what it is) needs `of`."""
     text = " ".join(text.split())
     name = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     if len(name) > 50:
@@ -195,8 +196,13 @@ def ask_person(q: Questions, text: str, because: str | None = None, kind: str = 
         raise QuestionError("a question has words")
     if q.path(name).exists():
         return None
+    part = _part(q, of)[1] if of else ""
+    if of and not part:
+        raise QuestionError(f"{of!r} is not a part that the map lets change")
+    if explore is not None and not part:
+        raise QuestionError("to explore, say for which part")
     q.write({"apiVersion": "morphogen.dev/v1alpha1", "kind": "Question", "metadata": {"name": name},
-             "spec": {"question": text, "kind": kind, "asked": {"at": at or now(), "because": because or "a person asked"}}})
+             "spec": {"question": text, "kind": kind, **({"of": _ref(part)} if part else {}), **({"explore": explore} if explore is not None else {}), "asked": {"at": at or now(), "because": because or "a person asked"}}})
     return name
 
 
@@ -278,11 +284,14 @@ def show(q: Questions, name: str) -> dict:
     return {"name": name, "state": state(s), "runs": [str(f.relative_to(q.root)) for f in q.runs(name)], **s}
 
 
-def _patched(q: Questions, project: Project, part: str, patch: str, reverse: bool = False) -> list[str]:
+def _patched(q: Questions, project: Project, part: str, patch: str, reverse: bool = False, new: bool = False) -> list[str]:
     """The files a patch changes (or `reverse`, taken out again), when it does so within what the map lets change in `part`, its ranges and
-    choices too, changes none of what it `keep`s, and brings no finding of `morphogen security`. It may only edit files that are there. It is read as bytes, as git will: a carriage return in it is
+    choices too, changes none of what it `keep`s, and brings no finding of `morphogen security`. It may only edit files that are there, unless `new`: then it may
+    bring plain text files too, but none that git reads by its name. It is read as bytes, as git will: a carriage return in it is
     no new line."""
-    if re.search(r"^(new file|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
+    if re.search(r"^(new file(?! mode 100(644|755)$)|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
+        raise QuestionError("a change only edits the text of files that are there" + (", or brings new ones" if new else ""))
+    if not new and re.search(r"^new file", patch, re.M):
         raise QuestionError("a change only edits the text of files that are there")
     data, back = patch.encode(), ["-R"] if reverse else []
     r = subprocess.run(["git", "apply", *back, "--numstat", "-z", "-"], input=data, capture_output=True, cwd=q.root)
@@ -291,8 +300,14 @@ def _patched(q: Questions, project: Project, part: str, patch: str, reverse: boo
         raise QuestionError(f"not a patch: {r.stderr.decode(errors='replace').strip()[-300:]}")
     with tempfile.TemporaryDirectory() as tmp:      # a patch is tried on copies, away from any repository
         trees = [Path(tmp) / x for x in ("base", "with")]
+        for t in trees:
+            t.mkdir()
         for rel in files:
             f = (q.root / rel).resolve()
+            if new and not reverse and not os.path.lexists(q.root / rel):
+                if not f.is_relative_to(q.root.resolve()) or any(x.lower().startswith(".git") for x in Path(rel).parts):
+                    raise QuestionError(f"{rel}: not a place for a new file")
+                continue
             if not f.is_relative_to(q.root.resolve()) or not f.is_file() or (q.root / rel).is_symlink():
                 raise QuestionError(f"{rel}: no such file here")
             for t in trees:
@@ -302,9 +317,10 @@ def _patched(q: Questions, project: Project, part: str, patch: str, reverse: boo
                            env={"PATH": os.environ.get("PATH", ""), "GIT_CEILING_DIRECTORIES": tmp})
         if r.returncode:
             raise QuestionError(f"the patch does not apply: {r.stderr.decode(errors='replace').strip()[-300:]}")
-        if gone := [rel for rel in files if not (trees[1] / rel).is_file()]:
+        if gone := [rel for rel in files if not (trees[1] / rel).is_file() and not (new and reverse)]:
             raise QuestionError(f"{', '.join(gone)}: a change only edits files, and deletes none")
-        if wrong := project.check_changes([part], files, *trees) or _beyond(project, part, files, *trees):
+        files_there = [rel for rel in files if (trees[1] / rel).is_file()]        # what a change brought is gone when it is taken back
+        if wrong := [f"{x}: outside what the cell may change" for x in files if not project.allows([part], x)] or project.check_changes([part], files_there, *trees) or _beyond(project, part, files_there, *trees):
             raise QuestionError("; ".join(wrong))
         if not reverse and (new := security.brought(q.root, trees[1])):       # what is taken back was there before
             raise QuestionError("; ".join(new))
@@ -373,7 +389,7 @@ def propose(q: Questions, name: str, offer: dict) -> list[str]:
         if not isinstance(patch, str):
             raise QuestionError(f"{a['name']}: no patch")
         try:
-            _patched(q, project, part, patch)
+            _patched(q, project, part, patch, new="explore" in s)
         except QuestionError as e:
             raise QuestionError(f"{a['name']}: {e}") from None
         rel = f"questions/changes/{name}/{a['name']}.patch"
