@@ -31,6 +31,7 @@ import os
 import re
 import subprocess
 import tempfile
+import traceback
 from pathlib import Path
 
 import yaml
@@ -148,7 +149,7 @@ def _summary(doc: dict) -> str:
     v, why = doc["verdict"], "; ".join(doc.get("reasons") or [])
     head = {"pass": "pass", "fail": "fail", "not-judged": "pass (not judged)", "stop": "stop"}[v]
     what = doc.get("target") or ("change" if doc.get("kind") == "change" else "")
-    line = f"{head}{' ' + what if what else ''}{': ' + why if why else ''}"
+    line = " ".join(f"{head}{' ' + what if what else ''}{': ' + why if why else ''}".split())     # one line, whatever a run printed
     return line if len(line) <= 138 else line[:137] + "…"
 
 
@@ -238,6 +239,12 @@ def main(a) -> int:
         code = 0 if doc["verdict"] in ("pass", "not-judged") else 1
     except (JudgeError, DocumentError, ProjectError, KeyError, LookupError, RuntimeError) as e:
         doc = {"morphogen": VERSION, "verdict": "stop", "judged": False, "reasons": [f"the judge could not judge: {e}"]}
+        doc["summary"] = _summary(doc)
+        code = 2
+    except Exception as e:      # noqa: BLE001 - a fault of the judge's own: said without its text, which may quote what nobody is to see
+        at = [f"{Path(f.filename).name}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__)]
+        doc = {"morphogen": VERSION, "verdict": "stop", "judged": False,
+               "reasons": [f"the judge broke: {type(e).__name__} at {' > '.join(at[-4:])}"]}
         doc["summary"] = _summary(doc)
         code = 2
     out.parent.mkdir(parents=True, exist_ok=True)

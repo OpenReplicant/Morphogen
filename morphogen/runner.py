@@ -94,19 +94,14 @@ class Result:
     metered: dict = field(default_factory=dict)   # the operator's meter's count of the run's model calls (serve.py)
 
 
-_ROOTS: dict[str, Path] = {}
-
-
 def tree_root(cwd: Path) -> Path:
     """The top of the git worktree holding `cwd` (the candidate's or the base's whole tree), or `cwd`
     itself outside git. Containers mount this tree, so a target can use code shared with the rest of
-    its repository; the scorer's private answers live outside it and stay hidden."""
-    key = str(Path(cwd).resolve())
-    if key not in _ROOTS:
-        from . import gitsafe
-        r = gitsafe.run(cwd, "rev-parse", "--show-toplevel")
-        _ROOTS[key] = Path(r.stdout.strip()).resolve() if r.returncode == 0 and r.stdout.strip() else Path(key)
-    return _ROOTS[key]
+    its repository; the scorer's private answers live outside it and stay hidden. Git is not asked: a folder with
+    HEAD, objects/ and refs/ in it is a repository to git, whose `config` can name any folder of this machine as
+    its tree. No commit can hold a `.git` (gitsafe.export refuses it), so the nearest one is the judge's own."""
+    at = Path(cwd).resolve()
+    return next((d for d in (at, *at.parents) if (d / ".git").exists()), at)
 
 
 def run(cmd: str, cwd: Path, cfg: dict, *, stdin: str | None = None, env: dict | None = None,

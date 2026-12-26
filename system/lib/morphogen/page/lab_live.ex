@@ -96,7 +96,7 @@ defmodule Morphogen.Page.LabLive do
         <.to to="/settings" here={@view == :settings}>Settings</.to>
         <.to to="/options" here={@view == :options}>Options</.to>
         <h2>Lab</h2>
-        <.to to="/" here={@view == :bench} n={@running > 0 && "#{@running} running"}>Bench</.to>
+        <.to to="/" here={@view == :bench} n={@running > 0 && "#{@running} in trial"}>Bench</.to>
         <.to to="/questions" here={@view in [:questions, :question]} n={@questions != [] && length(@questions)}>Questions</.to>
         <.to to="/changes" here={@view == :changes} n={@waiting > 0 && "#{@waiting} for you"}>Changes</.to>
         <.to to="/predictions" here={@view == :predictions}>Predictions</.to>
@@ -132,8 +132,14 @@ defmodule Morphogen.Page.LabLive do
 
   defp not_there(%{file: :none} = assigns) do
     ~H"""
+    <h1>Morphogen's lab</h1>
+    <p>The lab shows what a system is made of, what is asked about it, and which answers held when they were tried.</p>
     <p class="note">maintain has written no {@of} here yet.</p>
-    <p>It is written by a step of <code>morphogen maintain</code>, into the folder that <code>dir:</code> of <code>page:</code> has to name.</p>
+    <h2>How to start</h2>
+    <p>
+      A step of <code>morphogen maintain</code> writes it. Point <code>dir:</code> of <code>page:</code> at the folder it writes into, and this page
+      fills in by itself.
+    </p>
     <.how_to_ask :if={@of == "status"} />
     """
   end
@@ -174,6 +180,7 @@ defmodule Morphogen.Page.LabLive do
       <dl>
         <div :for={{n, says} <- figures(@now_on)}><dt>{n}</dt><dd>{says}</dd></div>
       </dl>
+      <p :if={best(@now_on) && measure(@now_on)}>The gain is measured in: {measure(@now_on)}.</p>
       <.steps q={@now_on} />
     </section>
     <section :if={!@now_on} class="bench free">
@@ -215,7 +222,7 @@ defmodule Morphogen.Page.LabLive do
           <h3><.link patch={at(q)}>{q.question}</.link></h3>
           <p class="quiet">{state(q)}{of_part(q, @parts)}</p>
         </div>
-        <.span :if={best(q)} gain={best(q).gain} short />
+        <.span :if={best(q)} gain={best(q).gain} measure={measure(q)} short />
         <p class="quiet when">{ago(q.asked_at, @now)}</p>
       </article>
     </section>
@@ -280,7 +287,7 @@ defmodule Morphogen.Page.LabLive do
       <p class="state">{state(q)}</p>
       <h2><.link patch={at(q)}>{(best(q) && best(q).name) || q.name}</.link></h2>
       <p>{for a <- q.answers, best(q) && a.name == best(q).name, do: a.says}</p>
-      <.span :if={best(q)} gain={to_go_by(q)} />
+      <.span :if={best(q)} gain={to_go_by(q)} measure={measure(q)} />
       <p class="quiet">{q.question}{of_part(q, @parts)} <.waits q={q} /></p>
     </article>
     """
@@ -340,7 +347,7 @@ defmodule Morphogen.Page.LabLive do
       </div>
     </div>
     <p class="quiet">{lens(@show, @chosen)}</p>
-    <div class="mapped">
+    <div class={["mapped", room(@drawn)]}>
       <CascodeWeb.Map.map
         id="map"
         data={@drawn}
@@ -353,7 +360,7 @@ defmodule Morphogen.Page.LabLive do
       <section :if={!@chosen} class="part" id="part">
         <h2>Its parts</h2>
         <p class="quiet">Choose one, here or on the map, to see its settings and what could take its place.</p>
-        <div :for={{name, all} <- [{"With settings or options", Enum.filter(listed(@m), &may/1)}, {"Others", Enum.reject(listed(@m), &may/1)}]} :if={all != []}>
+        <div :for={{name, all} <- groups(@m, @show)} :if={all != []}>
           <h3>{name}</h3>
           <p class="chips">
             <.link :for={p <- all} patch={map_at(p.id, @show, @laid)}>{title(p, nil)}</.link>
@@ -386,23 +393,17 @@ defmodule Morphogen.Page.LabLive do
   end
 
   defp page(%{view: :options, map: {:ok, map}} = assigns) do
-    # the parts that something could be put in place of, and the roles; anything else only when it has options or ranges
-    parts = Enum.filter(map.parts, &(&1.kind in ["Component", "AIResource"] or &1.options != [] or &1.may_change != []))
-    all = parts ++ Enum.map(map.roles, &Map.merge(&1, %{may_change: [], role: true, title: nil}))
-
-    assigns =
-      assign(assigns,
-        shown: Enum.filter(all, &(&1.options != [] or &1.may_change != [])),
-        none: Enum.filter(all, &(&1.options == []))
-      )
+    # parts and roles that something could be put in place of; what may only be set is on Settings
+    all = map.parts ++ Enum.map(map.roles, &Map.merge(&1, %{may_change: [], role: true, title: nil}))
+    assigns = assign(assigns, shown: Enum.filter(all, &(&1.options != [])))
 
     ~H"""
     <h1>Options</h1>
     <p>
-      What could fill each part and role, how far its settings may go, and where each option stands. <code>morphogen options find PART</code> looks
-      for more.
+      What could fill a part or role, and where each option stands. <code>morphogen options find PART</code> looks for more.
     </p>
-    <p :if={@shown == []} class="note">The map has no option and no range yet.</p>
+    <p>Only what has options is listed here. What may be changed in the other parts is on <.link patch="/settings">Settings</.link>.</p>
+    <p :if={@shown == []} class="note">The map has no option yet.</p>
     <section :for={p <- @shown} class="part">
       <h2>
         <.link :if={!p[:role]} patch={map_at(p.id, :parts)}>{title(p, @parts[p.parent])}</.link>
@@ -410,8 +411,7 @@ defmodule Morphogen.Page.LabLive do
       </h2>
       <p :if={p.about}>Now: {p.about}</p>
       <.settings :if={p.may_change != []} p={p} />
-      <p :if={p.options == []} class="quiet">No options yet.</p>
-      <div :if={p.options != []} class="scroll">
+      <div class="scroll">
         <table>
           <thead><tr><th>Option</th><th>Stands</th><th>Licence, version</th><th>Evidence</th></tr></thead>
           <tbody>
@@ -431,12 +431,6 @@ defmodule Morphogen.Page.LabLive do
           </tbody>
         </table>
       </div>
-    </section>
-    <section :if={@none != []}>
-      <h2>Without options</h2>
-      <p class="chips">
-        <.link :for={p <- @none} patch={if(p[:role], do: "/options", else: map_at(p.id, :parts))}>{title(p, nil)}</.link>
-      </p>
     </section>
     """
   end
@@ -601,6 +595,7 @@ defmodule Morphogen.Page.LabLive do
 
   attr(:gain, :any, required: true)
   attr(:short, :boolean, default: false)
+  attr(:measure, :string, default: nil, doc: "what was measured, where the page does not say it beside")
 
   # a gain with how far it may be off, against no gain at all
   defp span(assigns) do
@@ -610,12 +605,13 @@ defmodule Morphogen.Page.LabLive do
     assigns = assign(assigns, from: x.(g.from), to: x.(g.to), is: x.(g.is))
 
     ~H"""
-    <figure class={["span", @from > 120 && "better", @to < 120 && "worse"]}>
+    <figure class={["span", @from > 120 && "better", @to < 120 && "worse"]} title={@short && @measure && "Measured: #{@measure}"}>
       <svg viewBox="0 0 240 24" width="240" height="24" aria-hidden="true">
         <path d="M0 12 H240" class="base" /><path d="M120 2 V22" class="zero" /><path d={"M#{@from} 12 H#{@to}"} class="off" /><circle cx={@is} cy="12" r="5" />
       </svg>
       <figcaption>
         gain {said(@gain.is)}<span :if={!@short}> (95 % interval {said(@gain.from)} to {said(@gain.to)}; the upright line is no gain)</span>
+        <span :if={!@short && @measure}><br />Measured: {@measure}.</span>
       </figcaption>
     </figure>
     """
@@ -706,6 +702,23 @@ defmodule Morphogen.Page.LabLive do
   # the parts that are drawn, and so listed
   defp listed(m), do: m |> Drawing.parts() |> Enum.sort_by(&title(&1, nil))
 
+  # the side list's groups; of what is unsafe, the words say what the colours of the drawing do
+  defp groups(m, :unsafe) do
+    {said, others} = Enum.split_with(listed(m), &(&1.unsafe != []))
+    {unsafe, unknown} = Enum.split_with(said, &(unsafe(&1).mark == "warn"))
+    [{"Unsafe", unsafe}, {"Not known", unknown}, {"Others", others}]
+  end
+
+  defp groups(m, _) do
+    {may, others} = Enum.split_with(listed(m), &may/1)
+    [{"With settings or options", may}, {"Others", others}]
+  end
+
+  # how much width a drawing in order needs: the page has two columns only where the map keeps it (lab.css)
+  defp room(%{width: w}) when w > 1100, do: "full"
+  defp room(%{width: w}) when w > 740, do: "broad"
+  defp room(_), do: nil
+
   # where it can be made another: its settings, and what could take its place
   defp may(p) do
     said =
@@ -754,6 +767,8 @@ defmodule Morphogen.Page.LabLive do
 
   defp of_part(%{of: nil}, _), do: ""
   defp of_part(%{of: of}, parts), do: " · " <> title(parts[of] || %{name: of |> String.split("/") |> List.last()}, nil)
+
+  defp measure(q), do: q.trial && q.trial.measure
 
   # what a trial that runs is known by
   defp figures(q) do

@@ -54,13 +54,13 @@ candidate. Never edit the installed plugin's directory.
 
 ## Current direction (2026-12-19; Substrate S-312, S-322)
 Two parts in one repository.
-- `morphogen/` (Python): the judge, live and frozen. It runs in GitHub Actions as the required `morphogen-judge` check
+- `morphogen/` (Python): the judge, live and frozen. It runs in GitHub Actions (`judge.yml`)
   and as the installed Claude Code plugin; it changes only for a bug, or through the escalation gate (BRIEF.md, "How the
   judge changes"; S-245). Its overhaul into a judge cell and a CI runner for any forge is Substrate's build step 9, not done.
 - `system/` (Elixir, `system/README.md`): what watches and supervises Cascode loops and runs in Substrate's compose or
   on the host. Cascode, with its pages (`cascode_web`), is its one dependency, pinned by commit in `system/mix.exs`;
   Substrate pins this repository.
-  Its checks: `cd system && mix deps.get && mix test` (offline; the `system` workflow runs them).
+  Its checks: `cd system && mix deps.get && mix test` (offline; the `tests` workflow runs them).
 Where the build stands: Substrate's `docs/replan-handoff.md`. Steps 6 to 8 (supervision, watching, the first job) are
 merged here; the judge cell, the routing cell, the mapper, builder and repair agents, and the research loop's return
 as Morphogen's agent for finding candidates are later steps. Until then `skills/research-loop`, `site/`, the optimizers
@@ -72,12 +72,11 @@ only through a measurement it does not control. `morphogen maintain` has changes
 nothing.
 
 ## State
-- Judge 0.11.0. The tests, the suite in Podman and main's red team run on every pull request (`.github/workflows/tests.yml`);
-  A/A on the timing sample and the per-case sample: 0 of 12 passes. The dogfood judge (`.github/workflows/morphogen.yml`,
-  pinned by commit) judges the cell `topwords` (catalog-info.yaml, dogfood/) and refuses a pull request that touches the
-  judge's own paths: a person merges those, by the ruleset's bypass, on the `tests` checks. Its `judge / judge` check
-  fails on every pull request until `MORPHOGEN_CASES_TOKEN` is renewed (only the owner can). The judge/verdict checks
-  are red by design otherwise; go by the `tests` checks.
+- Judge 0.11.0. The suite, the suite in Podman, the Elixir tests and main's red team run on every pull request
+  (`.github/workflows/tests.yml`), and a person merges on them. A/A on the timing sample and the per-case sample: 0 of
+  12 passes. The dogfood judge (`.github/workflows/morphogen.yml`, pinned by commit) judges the cell `topwords`
+  (catalog-info.yaml, dogfood/) and runs only when a pull request changes it. Its
+  `morphogen/verdict` is required, so every other pull request waits for the owner's bypass: that is the owner's approval.
 - Never read the held-out answers in OpenReplicant/morphogen-judge: anything done with them runs inside Actions.
 - Model calls: through this session's Claude Code (the user's subscription), never an API key. Headless runs and
   subagents use sonnet (`claude -p --model sonnet`). GEPA's reflection does this through `optimize.ClaudeCLI`.

@@ -15,6 +15,9 @@
 #            failure  judged and refused: worse, or it broke the rules of what it claims
 #            pending  not the judge's to decide: it changes what judges, or a file no cell may change. A person decides
 #            error    the judge itself is broken (its token, its image, its set-up); this says nothing about the change
+#
+# Anybody can open a pull request, and this runs beside secrets. What a pull request brings is data here: names, text and
+# git objects, never a command (docs/judge.md, "Pull requests from strangers"). What runs of it, runs in the container.
 name: morphogen-judge
 on:
   workflow_call:
@@ -23,6 +26,11 @@ on:
         description: The Morphogen commit to judge with. Must equal the commit in the caller's `uses:` line.
         required: true
         type: string
+      base-branch:
+        description: "Only pull requests into this branch are judged; empty means the repository's default branch. A status belongs to a commit, so a verdict on the same commit against another branch, by that branch's rules, would count here too."
+        required: false
+        type: string
+        default: ""
       cases-repo:
         description: owner/name of the repository holding the operator's private material (MORPHOGEN_CASES_TOKEN must read it). Empty means none; one that cannot be read stops the judge.
         required: false
@@ -62,7 +70,8 @@ on:
         required: false
         type: number
         default: 360
-    # Callers pass these with `secrets: inherit` (on the morphogen-judge environment or the repository).
+    # Callers pass these by name, also those that are kept in the environment morphogen-judge. `secrets: inherit` would hand
+    # over every secret of the caller's, and works only within one organization.
     secrets:
       MORPHOGEN_CASES_TOKEN:
         description: Reads cases-repo. Needed unless cases-repo is this repository.
@@ -91,7 +100,7 @@ env:
 
 jobs:
   judge:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == (inputs.base-branch || github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout-minutes }}
     environment: morphogen-judge
@@ -154,7 +163,7 @@ jobs:
           # The workflow's own token only ever reaches this repository; another one needs the case token.
           if [ -z "$CASES_TOKEN" ]; then
             if [ "$CASES_REPO" != "$GITHUB_REPOSITORY" ]; then
-              problem "MORPHOGEN_CASES_TOKEN is not set, or the caller does not pass it (secrets: inherit)"
+              problem "MORPHOGEN_CASES_TOKEN is not set, or the caller does not pass it (secrets:)"
             fi
             CASES_TOKEN="$REPO_TOKEN"
           fi
@@ -185,11 +194,15 @@ jobs:
           for g in $PROTECTED; do set -- "$@" --protect "$g"; done
           set +f
           cd repo
+          # What a run prints can be in the judge's messages, and the runner takes commands from any line of a log.
+          resume=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$resume"
           # -P: nothing from the working directory shadows the judge's modules.
           "$RUNNER_TEMP/mg/bin/python" -P -m morphogen pr "$@"
           code=$?
           "$RUNNER_TEMP/mg/bin/python" -P -m morphogen evidence --limit 100000 > "$RUNNER_TEMP/out/evidence.json" || true
           "$RUNNER_TEMP/mg/bin/python" -P -m morphogen evidence --verify > "$RUNNER_TEMP/out/evidence-verify.json" || true
+          echo "::$resume::"
           echo "verdict=$(jq -r .verdict "$RUNNER_TEMP/out/verdict.json")" >> "$GITHUB_OUTPUT"
           echo "exit $code"
           [ "$code" -le 1 ]   # 0 pass, 1 fail: both are verdicts; 2 is a stop
@@ -207,7 +220,7 @@ jobs:
   post:
     # Sign and post whatever the judge said; when the judge itself failed, a `stop`, never a pass, and never silence.
     needs: judge
-    if: always() && github.event_name == 'pull_request_target'
+    if: always() && github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == (inputs.base-branch || github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     environment: morphogen-judge
     permissions:
@@ -234,7 +247,7 @@ jobs:
             cp "$f" verdict.json
             v=$(jq -r .verdict verdict.json); h=$(jq -r '.head // empty' verdict.json)
             case "$v" in pass|fail|not-judged|stop) ;; *) echo "::error::unknown verdict $v"; exit 1;; esac
-            if [ -n "$h" ] && [ "$h" != "$HEAD_SHA" ]; then echo "::error::the verdict is for $h, not $HEAD_SHA"; exit 1; fi
+            if [ "$v" != stop ] && [ "$h" != "$HEAD_SHA" ]; then echo "::error::the verdict is for '$h', not $HEAD_SHA"; exit 1; fi
           fi
           cp art/evidence.json evidence.json 2>/dev/null || echo '[]' > evidence.json
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
@@ -280,18 +293,20 @@ jobs:
             *) state=error;;
           esac
           says=$(jq -r --arg st "$state" 'if $st == "pending" then "a person decides, not the judge: " + (.reasons // [] | join("; "))
-            else .summary // .verdict end' verdict.json)
+            else .summary // .verdict end | gsub("\\s+"; " ")' verdict.json)
           body=$(jq -n --arg st "$state" --arg d "$says" --arg u "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             '{state:$st, context:"morphogen/verdict", description:$d[0:138], target_url:$u}')
           curl -fsS -o /dev/null -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             -d "$body" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA"
           echo "posted morphogen/verdict=$state ($v)"
+          # File names and values from the change are shown as they are, never as Markdown: no link, picture or heading.
           {
-            printf '## Morphogen: %s\n\n' "$says"
+            printf '## Morphogen: %s\n\n' "$state"
+            jq -rn --arg s "$says" '"`\($s | gsub("`"; "\u0027"))`\n"'
             if [ -n "$PROBLEM" ]; then printf -- '- **the private cases were not read**: %s\n' "$PROBLEM"; fi
             jq -r '"- base `\(.base // "?")`, head `\(.head // "?")`, judged `\(.candidate // "?")`\(if .merged then " (head merged onto base)" else "" end)",
                    "- gate: \(.gate.decision // "none")",
-                   (.reasons // [] | .[] | "- \(.)")' verdict.json
+                   (.reasons // [] | .[] | "- `\(gsub("\\s+"; " ") | gsub("`"; "\u0027"))`")' verdict.json
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Post a stop if posting the verdict failed
         if: failure()
