@@ -241,6 +241,10 @@ class Day(unittest.TestCase):
         self.assertNotIn("<img", f.read_text())
         self.assertIn('"may_change": ["words.md"]', self.asked("setup"))
         self.assertIn("Win", self.asked("again").split("--- DATA-", 1)[1])      # what arXiv gave is data
+        # what still finds nothing after that is left out
+        with mock.patch.object(hopper, "look", lambda terms, *_: [{"term": x, "found": 0 if x == "prompt" else 9, "newest": []} for x in terms]):
+            (self.seen / "said.json").write_text(json.dumps({"setup": {"topics": [topic]}, "again": {"topics": [topic]}}))
+            self.assertEqual(yaml.safe_load(hopper.setup(self.root, c, Web(), said.append).read_text())["topics"][0]["terms"], [["prompt length", "cost"]])
         # goals that a person wrote are not a model's to change
         self.goals("goals: [{name: mine, says: x, weight: 2}]\n")
         self.assertEqual(yaml.safe_load(hopper.setup(self.root, c, Web(), said.append).read_text())["goals"], [{"name": "mine", "says": "x", "weight": 2.0}])

@@ -819,7 +819,7 @@ def look(terms: list, categories: list, http: rs.Http, days: int = 60, titles: i
 def _proposal(got: dict, given: dict[str, dict], roles: set[str], can: dict) -> dict:
     """The fields named here of what a model proposed, cut to length; goals that a person wrote stay theirs."""
     new = [{"name": rs.slug(clean(g.get("name"), 60), 40), "says": clean(g.get("says"), 300), "weight": g["weight"], "because": clean(g.get("because"), 300)}
-           for g in _list(got, "goals") if type(g.get("weight")) in (int, float) and 0 <= g["weight"] <= 5 and clean(g.get("says")) and clean(g.get("name"))]
+           for g in (_list(got, "goals") if got.get("goals") else []) if type(g.get("weight")) in (int, float) and 0 <= g["weight"] <= 5 and clean(g.get("says")) and clean(g.get("name"))]
     topics = []
     for t in _list(got, "topics")[:TOPICS]:
         terms = []
@@ -858,6 +858,9 @@ def setup(root: Path, c: dict, http: rs.Http | None = None, say=print) -> Path:
             t["tried"] = look(t["terms"], t["categories"], http)
             say(f"{t['name']}: " + ", ".join(f"{' + '.join(x['term']) if isinstance(x['term'], list) else x['term']} ({'?' if x['found'] is None else x['found']})" for x in t["tried"]))
         if turn:
+            for t in got["topics"]:         # what still finds nothing goes, unless that is all there is
+                t["tried"] = [x for x in t["tried"] if x["found"] != 0] or t["tried"]
+                t["terms"] = [x["term"] for x in t["tried"]]
             break
         says, data = _fenced(got)       # it holds titles
         better = _proposal(ask("setup", AGAIN + SETUP % TOPICS, f"{first}\n\n{says}\n{data}"), known, set(roles), can)
