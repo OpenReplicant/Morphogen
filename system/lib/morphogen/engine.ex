@@ -1,6 +1,6 @@
 defmodule Morphogen.Engine do
   @moduledoc """
-  The container engine, over its HTTP API on a Unix socket: the few calls `Morphogen.Cell.Container` needs.
+  The container engine, over its HTTP API on a Unix socket: the few calls `Morphogen.Driver.Container` needs.
 
       config :morphogen, engine: "/run/user/1000/podman/podman.sock"
 

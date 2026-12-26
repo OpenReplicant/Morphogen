@@ -27,12 +27,11 @@ defmodule Morphogen.Maintain do
   The program runs under `priv/step.sh`, which ends it and its children when this process or the whole BEAM goes, even when killed.
   """
   use GenServer
-  alias Morphogen.{Cell, LiveMap, Observe, Placement}
+  alias Morphogen.{Cell, Command, LiveMap, Observe, Placement}
   require Logger
 
   @name "maintain"
   @defaults [root: nil, every_min: 30, limit_min: 360, env: [], command: ["morphogen", "maintain"]]
-  @always ["PATH", "HOME", "LANG", "TZ", "TMPDIR", "MORPHOGEN_LOCAL"]
   # step.sh needs two seconds at most; a supervisor waits five
   @grace 4_000
 
@@ -53,7 +52,7 @@ defmodule Morphogen.Maintain do
       not (is_number(o.limit_min) and o.limit_min > 0) -> {:error, {:bad_limit_min, o.limit_min}}
       not (is_list(o.env) and Enum.all?(o.env, &is_binary/1)) -> {:error, {:bad_env, o.env}}
       not match?([_ | _], o.command) -> {:error, {:bad_command, o.command}}
-      find(hd(o.command)) == false -> {:error, {:no_such_program, hd(o.command)}}
+      Command.find(hd(o.command)) == false -> {:error, {:no_such_program, hd(o.command)}}
       true -> :ok
     end
   end
@@ -82,7 +81,7 @@ defmodule Morphogen.Maintain do
     s = label(%{s | began: now(), says: nil, over: false}, "running")
 
     try do
-      port = open(s.o)
+      port = Command.open(s.o.command, cd: s.o.root, keep: ["MORPHOGEN_LOCAL" | s.o.env])
       Process.send_after(self(), {:limit, port}, ms(s.o.limit_min))
       {:noreply, %{s | port: port}}
     rescue
@@ -103,14 +102,14 @@ defmodule Morphogen.Maintain do
   def handle_info({:EXIT, port, why}, %{port: port} = s), do: {:noreply, done(s, "failed", inspect(why))}
 
   def handle_info({:limit, port}, %{port: port} = s) do
-    finish(port)
+    Command.finish(port)
     Process.send_after(self(), {:gone, port}, @grace)
     {:noreply, %{s | over: true}}
   end
 
   # its output is still held open by something that got away
   def handle_info({:gone, port}, %{port: port} = s) do
-    close(port)
+    Command.close(port)
     {:noreply, over(s)}
   end
 
@@ -120,51 +119,13 @@ defmodule Morphogen.Maintain do
   def terminate(_reason, %{port: nil}), do: :ok
 
   def terminate(_reason, %{port: port}) do
-    finish(port)
+    Command.finish(port)
 
     receive do
       {^port, {:exit_status, _}} -> :ok
     after
       @grace -> :ok
     end
-  end
-
-  defp open(o) do
-    keep = @always ++ o.env
-    cleared = for {name, _} <- System.get_env(), name not in keep, do: {String.to_charlist(name), false}
-
-    Port.open({:spawn_executable, find("sh")}, [
-      :binary,
-      :exit_status,
-      :stderr_to_stdout,
-      {:line, 4_096},
-      args: [Application.app_dir(:morphogen, "priv/step.sh") | o.command],
-      cd: o.root,
-      env: [{~c"PATH", path()} | cleared]
-    ])
-  end
-
-  defp find(program), do: :os.find_executable(String.to_charlist(program), path())
-
-  # a release puts its own folders first, and its own `morphogen`, which starts this system, is not the one meant
-  defp path do
-    own = System.get_env("RELEASE_ROOT")
-    folders = String.split(System.get_env("PATH", ""), ":")
-    folders |> Enum.reject(&(own && String.starts_with?(&1, own <> "/"))) |> Enum.join(":") |> String.to_charlist()
-  end
-
-  # a line on its input, or the end of it, tells step.sh to end what it runs
-  defp finish(port) do
-    Port.command(port, "\n")
-  rescue
-    # it has just ended by itself
-    ArgumentError -> :ok
-  end
-
-  defp close(port) do
-    Port.close(port)
-  rescue
-    ArgumentError -> :ok
   end
 
   defp over(s), do: done(s, "ended", "it took more than #{s.o.limit_min} min")

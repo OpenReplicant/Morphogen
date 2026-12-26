@@ -1,18 +1,18 @@
-defmodule Morphogen.ContainerTest do
+defmodule Morphogen.ServiceTest do
   use ExUnit.Case, async: false
   import Morphogen.TestHelpers
   alias Morphogen.{LiveMap, Placement, TestEngine}
-  alias Morphogen.Cell.Container
+  alias Morphogen.Cell.Service
 
   @image %{"Image" => "tiny", "Env" => ["KEY=not-to-be-shown"], "HostConfig" => %{"Memory" => 1_000_000}}
 
   defp cell(engine, name, more) do
     spec = %{intent: "a server", kpis: %{}, url: engine.url <> name, every_ms: 10, fail_after: 3}
-    on_exit(fn -> Placement.stop({:container, name}) end)
-    Container.start(name, Map.merge(spec, more))
+    on_exit(fn -> Placement.stop({:service, name}) end)
+    Service.start(name, Map.merge(spec, more))
   end
 
-  defp is(name, status), do: eventually(fn -> (s = Container.status(name)).status == status && s end)
+  defp is(name, status), do: eventually(fn -> (s = Service.status(name)).status == status && s end)
 
   test "it makes its container, with limits, and is up once it is well" do
     e = TestEngine.start()
@@ -34,17 +34,45 @@ defmodule Morphogen.ContainerTest do
     {:ok, _} = cell(e, "b", %{existing: true})
     is("b", :starting)
     Process.sleep(50)
-    assert Container.status("b").status == :starting
+    assert Service.status("b").status == :starting
     TestEngine.set(e, "b", well: true)
     is("b", :up)
   end
 
   test "a description needs an image and a memory limit, and is either one's own or somebody else's" do
     e = TestEngine.start()
-    assert {:error, :say_create_or_existing} = cell(e, "a", %{})
-    assert {:error, :say_create_or_existing} = cell(e, "a", %{create: @image, existing: true})
+    assert {:error, :say_create_or_existing_or_program} = cell(e, "a", %{})
+    assert {:error, :say_create_or_existing_or_program} = cell(e, "a", %{create: @image, existing: true})
     assert {:error, :no_memory_limit} = cell(e, "a", %{create: %{"Image" => "tiny"}})
     assert {:error, :no_image} = cell(e, "a", %{create: %{}})
+  end
+
+  test "what is not trusted keeps its wall, and what is may do without" do
+    e = TestEngine.start()
+
+    for {more, hole} <- [
+          {%{"Privileged" => true}, "Privileged"},
+          {%{"CapAdd" => ["NET_BIND_SERVICE", "SYS_ADMIN"]}, "CapAdd"},
+          {%{"CapAdd" => ["CAP_NET_RAW"]}, "CapAdd"},
+          {%{"CapDrop" => []}, "CapDrop"},
+          {%{"SecurityOpt" => []}, "SecurityOpt"},
+          {%{"SecurityOpt" => ["no-new-privileges", "seccomp=unconfined"]}, "SecurityOpt"},
+          {%{"NetworkMode" => "host"}, "NetworkMode"},
+          {%{"PidMode" => "host"}, "PidMode"},
+          {%{"Binds" => ["/run/user/1000/podman/podman.sock:/engine.sock"]}, "Binds"},
+          {%{"Binds" => ["/:/host:ro"]}, "Binds"},
+          {%{"Mounts" => [%{"Type" => "bind", "Source" => "/run/../", "Target" => "/host"}]}, "Binds"}
+        ] do
+      create = Map.update!(@image, "HostConfig", &Map.merge(&1, more))
+      assert {:error, {:not_for_untrusted, [^hole]}} = cell(e, "a", %{create: create})
+    end
+
+    usual = put_in(@image, ["HostConfig", "CapAdd"], ["NET_BIND_SERVICE"])
+    {:ok, _} = cell(e, "b", %{create: usual})
+    is("b", :up)
+    host = Map.merge(@image["HostConfig"], %{"NetworkMode" => "host", "Binds" => ["/srv/models:/models:ro"]})
+    {:ok, _} = cell(e, "a", %{create: %{@image | "HostConfig" => host}, trust: :trusted})
+    is("a", :up)
   end
 
   test "one that ends is started again, later each time" do
@@ -58,7 +86,7 @@ defmodule Morphogen.ContainerTest do
     eventually(fn -> TestEngine.asked(e, "a") == [:create, :start, :start] end, 3_000)
     is("a", :up)
 
-    label = %{"kind" => "container.failed", "container" => "a", "was" => "up"}
+    label = %{"kind" => "service.failed", "service" => "a", "was" => "up"}
     assert Enum.any?(Morphogen.Observe.recent(), &(Map.take(&1, Map.keys(label)) == label))
   end
 
@@ -76,9 +104,9 @@ defmodule Morphogen.ContainerTest do
   test "somebody else's container is never touched" do
     e = TestEngine.start(%{"a" => %{running: true}, "b" => %{labels: %{"morphogen.cell" => "another"}}})
     for name <- ["a", "b"], do: {:ok, _} = cell(e, name, %{create: @image})
-    for name <- ["a", "b"], do: eventually(fn -> Container.status(name).error end)
-    assert Container.status("a").error =~ "something else made it"
-    for name <- ["a", "b"], do: Placement.stop({:container, name})
+    for name <- ["a", "b"], do: eventually(fn -> Service.status(name).error end)
+    assert Service.status("a").error =~ "something else made it"
+    for name <- ["a", "b"], do: Placement.stop({:service, name})
     assert TestEngine.asked(e, "a") == []
     assert TestEngine.asked(e, "b") == []
     assert TestEngine.get(e, "a").running
@@ -88,11 +116,11 @@ defmodule Morphogen.ContainerTest do
     e = TestEngine.start(%{"a" => %{}})
     {:ok, _} = cell(e, "a", %{existing: true})
     is("a", :up)
-    Placement.stop({:container, "a"})
+    Placement.stop({:service, "a"})
     assert TestEngine.asked(e, "a") == [:start]
     assert TestEngine.get(e, "a").running
     {:ok, _} = cell(e, "none", %{existing: true})
-    eventually(fn -> Container.status("none").error == "there is no container none" end)
+    eventually(fn -> Service.status("none").error == "there is no container none" end)
     assert TestEngine.get(e, "none") == nil
   end
 
@@ -100,7 +128,7 @@ defmodule Morphogen.ContainerTest do
     e = TestEngine.start()
     {:ok, _} = cell(e, "a", %{create: @image})
     is("a", :up)
-    Placement.stop({:container, "a"})
+    Placement.stop({:service, "a"})
     assert TestEngine.asked(e, "a") == [:create, :start, :stop]
   end
 
@@ -109,16 +137,16 @@ defmodule Morphogen.ContainerTest do
     {:ok, old} = cell(e, "a", %{create: @image})
     is("a", :up)
     Process.exit(old, :kill)
-    eventually(fn -> (p = Placement.whereis({:container, "a"})) && p != old end)
+    eventually(fn -> (p = Placement.whereis({:service, "a"})) && p != old end)
     is("a", :up)
     assert TestEngine.asked(e, "a") == [:create, :start]
 
-    Placement.stop({:container, "a"})
+    Placement.stop({:service, "a"})
     {:ok, _} = cell(e, "a", %{create: @image})
     is("a", :up)
     assert TestEngine.asked(e, "a") == [:create, :start, :stop, :start]
 
-    Placement.stop({:container, "a"})
+    Placement.stop({:service, "a"})
     {:ok, _} = cell(e, "a", %{create: Map.put(@image, "Image", "newer")})
     is("a", :up)
     assert TestEngine.asked(e, "a") == [:create, :start]
@@ -130,10 +158,10 @@ defmodule Morphogen.ContainerTest do
     {:ok, _} = cell(e, "a", %{create: @image})
     is("a", :up)
     TestEngine.down(e, true)
-    eventually(fn -> Container.status("a").error == "500: down" end)
-    assert Container.status("a").status == :up
+    eventually(fn -> Service.status("a").error == "500: down" end)
+    assert Service.status("a").status == :up
     TestEngine.down(e, false)
-    eventually(fn -> Container.status("a").error == nil end)
+    eventually(fn -> Service.status("a").error == nil end)
     assert TestEngine.asked(e, "a") == [:create, :start]
   end
 
@@ -142,7 +170,7 @@ defmodule Morphogen.ContainerTest do
     {:ok, pid} = cell(e, "a", %{create: fn -> @image end})
     is("a", :up)
 
-    assert %{"kind" => "container", "status" => "up", "intent" => "a server"} =
+    assert %{"kind" => "service", "runs_as" => "container", "status" => "up", "intent" => "a server"} =
              Enum.find(LiveMap.read(), &(&1["name"] == "a"))
 
     refute inspect(:sys.get_status(pid), limit: :infinity, printable_limit: :infinity) =~ "not-to-be-shown"

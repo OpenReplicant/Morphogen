@@ -9,7 +9,7 @@ defmodule Morphogen.PodmanTest do
   use ExUnit.Case, async: false
   import Morphogen.TestHelpers
   alias Morphogen.{Door, Engine, Lease, Placement}
-  alias Morphogen.Cell.Container
+  alias Morphogen.Cell.Service
 
   @moduletag :podman
   @image "docker.io/library/caddy:2.11.9-alpine"
@@ -34,14 +34,14 @@ defmodule Morphogen.PodmanTest do
       }
 
       spec = %{intent: name, kpis: %{}, create: create, url: "http://127.0.0.1:#{port}", needs: {"gpu", size}}
-      {:ok, _} = Container.start(name, Map.merge(spec, %{idle_s: 1, every_ms: 200, stop_s: 1}))
+      {:ok, _} = Service.start(name, Map.merge(spec, %{idle_s: 1, every_ms: 200, stop_s: 1}))
     end
 
     start_supervised!({Door, port: 8170})
 
     on_exit(fn ->
       for name <- ["morphogen-test-a", "morphogen-test-b"] do
-        Placement.stop({:container, name})
+        Placement.stop({:service, name})
         Engine.stop(name, 0)
         Engine.remove(name)
       end
@@ -90,7 +90,7 @@ defmodule Morphogen.PodmanTest do
 
     assert say("morphogen-test-a") == {200, "I am morphogen-test-a"}
     {_, 0} = System.cmd("podman", ["kill", "morphogen-test-a"], stderr_to_stdout: true)
-    eventually(fn -> Container.status("morphogen-test-a").error == "it ended, exit code 137" end, 5_000)
+    eventually(fn -> Service.status("morphogen-test-a").error == "it ended, exit code 137" end, 5_000)
     assert say("morphogen-test-a") == {200, "I am morphogen-test-a"}
     eventually(fn -> running() == [] end, 10_000)
   end
@@ -99,10 +99,10 @@ defmodule Morphogen.PodmanTest do
     create = %{"Image" => @image, "Cmd" => ["caddy", "no-such-command"], "HostConfig" => %{"Memory" => 100_000_000}}
     create = put_in(create["HostConfig"]["CapAdd"], ["NET_BIND_SERVICE"])
     spec = %{intent: "fails", kpis: %{}, create: create, url: "http://127.0.0.1:8173", needs: {"gpu", 1}, every_ms: 200}
-    {:ok, _} = Container.start("morphogen-test-c", spec)
+    {:ok, _} = Service.start("morphogen-test-c", spec)
 
     on_exit(fn ->
-      Placement.stop({:container, "morphogen-test-c"})
+      Placement.stop({:service, "morphogen-test-c"})
       Engine.remove("morphogen-test-c")
     end)
 

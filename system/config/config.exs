@@ -22,7 +22,7 @@ config :morphogen,
   # what to start (Morphogen.Application): resources and containers, loop cells, conversations, proxies, and child
   # specs of anything else
   resources: [],
-  containers: [],
+  services: [],
   cells: [],
   sessions: [],
   proxies: [],
