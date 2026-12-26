@@ -158,6 +158,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Questions | each question: why it was asked, what was proposed and with what chance, the trial, what came out the first and second time, and whether it helped in use |
 | Changes | what each change that held, or was offered, gained in its trials |
 | Predictions | how good the chances given beforehand were |
+| Papers | what was read, what each claim would be worth to the system's goals, what is to be tried and what came of it |
 | Map | the parts of the system and what uses what, in order, as a web or in rings. Each box says how many settings and options it has; choose one to see them, with its goals and questions, and what stops with it. Drawn by `CascodeWeb.Map`, with G6 |
 | Running | what runs in this process now and what it watches: cells, programs, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
@@ -182,7 +183,7 @@ config :morphogen,
   page: [port: 4322, bind: {0, 0, 0, 0}, dir: "/state/maintain", password: fn -> System.fetch_env!("PAGE_PASSWORD") end]
 ```
 
-It reads two files in that folder. `status.json`, which `maintain` replaces as a whole after each step and whenever it pushes. So the lab
+It reads three files in that folder. `status.json`, which `maintain` replaces as a whole after each step and whenever it pushes. So the lab
 needs no git, Python or YAML where it runs, and is as old as the last step. Its form: `{"version": 1, "written": TIME, "said": "the last
 step's words", "questions": [...], "scores": {...}}`. A question has `name` and, as in its file, `question`, `asked`, `of`, `answers`,
 `trial`, `registered`, `result` and `live`; and `again_of` (the second try of that one), `started` (its trial elsewhere), `pr`, `merged`,
@@ -218,6 +219,9 @@ It is rewritten only when something besides `written` changed. The form:
 - `security` is what `morphogen security` finds by the Rule of Two ([docs/security.md](../docs/security.md)); flaws that scanners found are not in it.
 - At most 500 parts, 2000 links, 500 options (100 for a part) and 100 entries of `may_change` for a part; long words are cut.
 - When the map cannot be read, the file is `{"version": 1, "written": TIME, "error": WHY}`, and `maintain` goes on.
+
+The third is `research/research/hopper.json`, with `research:` on: the papers, claims and tests ([docs/research-loop.md](../docs/research-loop.md)), which the
+page Papers shows, what is worth most, is likeliest and takes least first.
 
 ## Where it came from, and its tests
 

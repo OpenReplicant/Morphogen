@@ -136,6 +136,7 @@ defmodule Morphogen.Page.Router do
       live("/questions/:name", Morphogen.Page.LabLive, :question)
       live("/changes", Morphogen.Page.LabLive, :changes)
       live("/predictions", Morphogen.Page.LabLive, :predictions)
+      live("/papers", Morphogen.Page.LabLive, :papers)
       live("/map", Morphogen.Page.LabLive, :map)
       live("/map/:part", Morphogen.Page.LabLive, :map)
       live("/running", Morphogen.Page.LabLive, :running)
