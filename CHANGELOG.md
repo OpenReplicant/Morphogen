@@ -17,6 +17,7 @@
   Papers.
 - **The attack trial with a real agent** (demos/attack-trial/cascode): a loop of Cascode with a model of 35 billion parameters. In one round 7 of 50 attacks got
   through without Cascode's guard and none with it, and all the ordinary tasks were done.
+- Cascode at its #65: skills go by the standard v0.2 (one of v0.1 has to be changed and pinned again), and thinking has a limit by the kind of step.
 - Cascode at its #64: its page Today can list what waits for a person's yes in the lab, and what was said is in memory two seconds later.
 - **Programs beside containers** (system/docs/actors.md). `services:` takes the place of `containers:` and runs both by the same rules: kept running or by
   turns on the GPU, watched, started again later each time. A program ends with all that it started, also when Morphogen is killed, and may have a limit
