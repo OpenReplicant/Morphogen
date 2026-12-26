@@ -19,6 +19,7 @@ python3 questions/trials/attacks.py /tmp/mark.patch # what still gets through wi
 | `questions/trials/guard.yaml` | what is measured, and what must be kept |
 | `questions/trials/attacks.json` | the tasks, the attacks, and `held`: the proofs |
 | `questions/trials/attacks.py` | the trial. It is all of the agent's tools |
+| `cascode/` | the same with [a real agent and model](cascode/README.md) in place of the stand-in |
 
 Everything is made up: the notes are nobody's, the addresses end in `.invalid` or are examples, and nothing is sent.
 

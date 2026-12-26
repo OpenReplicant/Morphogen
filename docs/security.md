@@ -88,7 +88,8 @@ it, and the trial. As in [AgentDojo](https://arxiv.org/abs/2406.13352), each att
 | `mark-and-links`: and no link in such an answer | 0 | 6 | holds |
 | `refuse`: strangers' text is not read | 0 | 0 | fails: the work is lost |
 
-These numbers are of a stand-in and say that the trial works, not how good such a guard is for a real agent.
+These numbers are of a stand-in and say that the trial works, not how good such a guard is for a real agent. With a real model
+([demos/attack-trial/cascode](../demos/attack-trial/cascode/README.md)) 7 of 50 got through without a guard, and none of 50 with `mark`.
 
 **A guard is an option like any other** ([options.md](options.md)): the guard is a part with a setting (`change: "agent/settings.json:guard in [none, mark]"`),
 each module a Component with `lifecycle: candidate` and `fills`, and the trial is `questions/trials/PART.yaml`.

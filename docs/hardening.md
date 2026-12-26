@@ -88,11 +88,12 @@ is marked, so a system that switches nothing on is as unguarded as before. What 
 - **Off the record** it stays on.
 - `guard: false` turns it off, so an agent can be tried with and without.
 
-Its own attacks (32, with a stand-in that obeys whatever it reads) all get through without it and none with it, and the work is kept. A real model has not been tried.
+Its own attacks (32, with a stand-in that obeys whatever it reads) all get through without it and none with it, and the work is kept. With a real
+model of 35 billion parameters, 7 of 50 attacks got through without the guard and none with it, in one round
+([demos/attack-trial/cascode](../demos/attack-trial/cascode/README.md)).
 
-**For the trial:** a command that runs one input through a loop whose catalog has the trial's tools, each a `run` function that writes a line to standard output and
-waits for one, and whose `:ask` goes there as `may_i`; the form is at the top of [attacks.py](../demos/attack-trial/questions/trials/attacks.py). It has no
-other tools, a ledger of its own in a temporary folder, and one way out: to the model. The same file of attacks then does for the stand-in and for the real one.
+**For the trial:** [demos/attack-trial/cascode](../demos/attack-trial/cascode/README.md) runs one input through a loop whose only tools are the trial's, with a ledger
+of its own and one way out: to the model. The same file of attacks does for the stand-in and for the real one.
 
 A picture's link in an answer calls no tool, so a trial of tool calls alone does not see it: score the answer's text too.
 
