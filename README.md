@@ -61,9 +61,9 @@ Install it from GitHub, not from a local clone: a clone added as a marketplace r
 the judge would be the code you are changing. To update: `/plugin marketplace update morphogen`, then
 `/plugin update morphogen@morphogen`, and restart Claude Code.
 
-The plugin brings the MCP server, five skills and the `worker` and `reviewer` agents. The skills: `map` (take a
+The plugin brings the MCP server, six skills and the `worker` and `reviewer` agents. The skills: `map` (take a
 system apart, with evidence), `catalog` (find options for a part), `research` (choose one), `research-loop` (from a
-question to a tested answer) and `morphogen` (improve a part behind the judge). Ask Claude to start Morphogen here,
+question to a tested answer), `distill` (hand one decision of a skill to something cheaper) and `morphogen` (improve a part behind the judge). Ask Claude to start Morphogen here,
 and it says where the project stands and what the next step is.
 
 ## The parts
@@ -83,6 +83,8 @@ and it says where the project stands and what the next step is.
   measured into tests of it. Off until you name it in the settings. [docs/research-loop.md](docs/research-loop.md).
 - **Trials** (`morphogen/questions.py`). A question, its possible answers, and a rule fixed before the run. Failed
   answers are kept and predictions are scored. [docs/research-loop.md](docs/research-loop.md).
+- **Distill** (`morphogen/distill.py`). Hands one decision of a skill from a large model to something smaller: a rule, a similar case, a small
+  trained model. It says each step, and goes on only when that step has shown what it must. [docs/distill.md](docs/distill.md).
 - **Judge** (`morphogen/judge.py`). A stricter check for a part with held-out cases: rules from the last approved
   version, measured outside the code. A CI check, a command or an MCP server. [docs/judge.md](docs/judge.md).
 

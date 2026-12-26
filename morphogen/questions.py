@@ -432,7 +432,7 @@ def try_trial(q: Questions, part: str, sandbox: Sandbox | None = None) -> dict:
                               "spec": {"question": "a", "kind": "improve", "asked": {"at": "a", "because": "a"}, "trial": trial}}):
         raise QuestionError(f"{f}: " + "; ".join(errs))
     with sandbox.open(q.root) if sandbox else nullcontext() as box:
-        got = _once(trial["now"], q.root, t.get("timeout_s", 600), "keeps" in t, box)
+        got = _once(trial["now"], q.root, t.get("timeout_s", 600), _keys(t), box)
     if "failed" in got:
         raise QuestionError(f"{cmd} now: {got['failed']}" + (f"\n{got['said']}" if got.get("said") else ""))
     return {**got, "measure": t["measure"], "better": t["better"]}
@@ -476,28 +476,43 @@ def _registered(q: Questions, name: str) -> dict:
     return s
 
 
-def _cases(out: str, keeps: bool = False) -> dict[str, dict[str, float]]:
-    """The last line that is JSON: {"cases": {"ID": number, ...}}, and "keeps" beside it, of the same cases, when the trial has that."""
+def _keys(t: dict) -> bool | tuple[str, ...]:
+    """Where a trial's commands print what is measured, and what is kept (`_cases`)."""
+    names = tuple({"cases": "cases", "keeps": "keeps", **t.get("reads", {})}[k] for k in ("cases", *(["keeps"] if "keeps" in t else [])))
+    return names if "reads" in t else "keeps" in t
+
+
+def _cases(out: str, keeps: bool | tuple[str, ...] = False) -> dict:
+    """The last line that is JSON: {"cases": {"ID": number, ...}}, and "keeps" beside it, of the same cases, when the trial has that. `keeps` may be the
+    names under which the two are printed instead; one number then stands for every case. What a case took (`ms`) and what it held (`memory_mb`) are
+    taken along when they are there, and decide nothing here."""
+    names = keeps if isinstance(keeps, tuple) else ("cases", "keeps")[:1 + keeps]
+
+    def number(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
     def numbers(c):
-        return isinstance(c, dict) and c and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-                                                 for v in c.values())
+        return isinstance(c, dict) and c and all(map(number, c.values()))
     for line in reversed(out.strip().splitlines()):
         try:
             d = json.loads(line)
         except (ValueError, RecursionError):
             continue
-        got = [d.get(k) for k in (("cases", "keeps") if keeps else ("cases",))] if isinstance(d, dict) else [None]
+        got = [d.get(k) for k in names] if isinstance(d, dict) else [None]
         try:
+            if isinstance(keeps, tuple) and (ids := next((c for c in got if numbers(c)), None)):
+                got = [dict.fromkeys(ids, c) if number(c) else c for c in got]
             if all(map(numbers, got)) and all(set(c) == set(got[0]) for c in got):
-                return {k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)}
+                return {**{k: {str(i): float(v) for i, v in c.items()} for k, c in zip(("cases", "keeps"), got)},
+                        **{k: float(d[k]) for k in ("ms", "memory_mb") if number(d.get(k))}}
         except OverflowError:       # a whole number that is too large for one with a point
             pass
         break
-    raise QuestionError('the last line of JSON is not {"cases": {"ID": number, ...}'
-                        + (', "keeps": the same}' if keeps else "}"))
+    raise QuestionError(f'the last line of JSON is not {{"{names[0]}": {{"ID": number, ...}}'
+                        + (f', "{names[1]}": the same}}' if len(names) > 1 else "}"))
 
 
-def _once(cmd: str, cwd: Path, timeout: int, keeps: bool = False, box: Box | None = None, change: str | None = None) -> dict:
+def _once(cmd: str, cwd: Path, timeout: int, keeps: bool | tuple[str, ...] = False, box: Box | None = None, change: str | None = None) -> dict:
     """What one command measured, or why it `failed`; `said` is then what it wrote of it, which may be private: `run` does not keep it. It runs in `box`,
     which is given the file `change` too, or else in `cwd`. When it is over its time, or this program is told to end, all that it started is ended too."""
     def told(*_):
@@ -552,7 +567,7 @@ def _stop(p: subprocess.Popen, box: Box, name: str) -> None:
     box.sandbox.end(name)       # it may have come only now
 
 
-def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool, box: Box | None, change: str | None) -> dict:
+def _measured(cmd: str, cwd: Path, timeout: int, keeps: bool | tuple[str, ...], box: Box | None, change: str | None) -> dict:
     name, args = box.command(cmd, timeout, change) if box else ("", ["sh", "-c", cmd])
     p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     with p.stdout, p.stderr:
@@ -627,7 +642,7 @@ def _rounds(t: dict, arms: dict, changes: dict, order: random.Random, kept: dict
         for arm in names:
             if arm in got:
                 continue
-            got[arm] = _once(arms[arm], root, t.get("timeout_s", 600), "keeps" in t, box, changes.get(arm))
+            got[arm] = _once(arms[arm], root, t.get("timeout_s", 600), _keys(t), box, changes.get(arm))
             said = got[arm].pop("said", "")
             keep()
             say(f"round {i + 1} {arm}: {got[arm].get('failed') or str(len(got[arm]['cases'])) + ' cases'}, "

@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OpenReplicant/Morphogen/schemas/distillation.v1.json",
+  "title": "Distillation (v1, draft)",
+  "description": "One decision of a skill, on its way from what answers it now to something cheaper (docs/distill.md). A file of its own, ROOT/distill/NAME.yaml, kept by morphogen/distill.py, whose `next` says what is still missing: so only a file's shape is checked here, and little is required. The judge never reads it.",
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "morphogen.dev/v1alpha1"
+    },
+    "kind": {
+      "const": "Distillation"
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "type": "object",
+          "description": "Step 1. The first four are those of a System 1 skill's system1/decisions.json.",
+          "additionalProperties": false,
+          "properties": {
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "description": "One question, answered for one case at a time."
+            },
+            "input": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "description": "What it is given: field names."
+            },
+            "allowedAnswers": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "minItems": 2,
+              "uniqueItems": true,
+              "description": "All that may be answered."
+            },
+            "right_when": {
+              "type": "string",
+              "minLength": 1,
+              "description": "How anyone could know afterwards that an answer was right. Without it there are no labels."
+            },
+            "skill": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The folder of the skill it is from; the four fields above then stay the same as there."
+            },
+            "wrong_costs": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What a wrong answer costs, and whom."
+            },
+            "at_most_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The longest that the answer to one case may take."
+            },
+            "aim": {
+              "enum": [
+                "better",
+                "cheaper"
+              ],
+              "description": "better (default): more right answers, within the time. cheaper: less time, and no more of the right answers lost than at_most_loss."
+            },
+            "at_most_loss": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "With `cheaper`: how much of the mean score may be lost."
+            }
+          }
+        },
+        "examples": {
+          "type": "object",
+          "description": "Step 2. Fixed when what answers now is first measured.",
+          "additionalProperties": false,
+          "properties": {
+            "practice": {
+              "type": "object",
+              "description": "One JSON object a line, or one list of them. Each has an id and what is right.",
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "In ROOT, or with ~ or / in front for one that is kept elsewhere."
+                }
+              }
+            },
+            "held_out": {
+              "type": "object",
+              "description": "One JSON object a line, or one list of them. Each has an id and what is right.",
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "In ROOT, or with ~ or / in front for one that is kept elsewhere."
+                }
+              }
+            },
+            "labels_from": {
+              "enum": [
+                "written",
+                "person",
+                "system2",
+                "public"
+              ],
+              "description": "Where what is right is from: written for this, a person's word on a real case, what the large model did, or a public set."
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The set, who gave the labels, and under which licence."
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The field that names a case (default: id)."
+            },
+            "answer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The field that holds what is right (default: output)."
+            },
+            "whole_task": {
+              "type": "boolean",
+              "description": "A case is a whole task, for which the decision is taken many times, and `answer` holds what the task needs. Then the allowed answers are not looked for in it."
+            }
+          }
+        },
+        "measure": {
+          "type": "object",
+          "description": "What a score means. It is from 0 to 1, and higher is better.",
+          "required": [
+            "what"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "what": {
+              "type": "string",
+              "minLength": 1
+            },
+            "keeps": {
+              "type": "object",
+              "description": "As a question's `keeps`: what must not get worse meanwhile, printed as \"keeps\". Not with the aim `cheaper`.",
+              "required": [
+                "measure",
+                "better",
+                "at_most_loss"
+              ]
+            },
+            "timeout_s": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "now": {
+          "type": "object",
+          "description": "Step 3. What answers today.",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "nothing",
+                "person",
+                "rule",
+                "nearest-case",
+                "specialist",
+                "tuned-specialist",
+                "decision-model",
+                "language-model"
+              ]
+            },
+            "run": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A command, run in ROOT. `{cases}` stands for the file with the cases, `{set}` for that file's name without its ending; it has one of them, and never names the held-out file."
+            },
+            "measured": {
+              "$ref": "#/$defs/Measured"
+            }
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "kind",
+              "run"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/Name"
+                  }
+                ],
+                "not": {
+                  "enum": [
+                    "now",
+                    "again"
+                  ]
+                }
+              },
+              "kind": {
+                "enum": [
+                  "rule",
+                  "nearest-case",
+                  "specialist",
+                  "tuned-specialist",
+                  "decision-model",
+                  "language-model"
+                ],
+                "description": "rule: plain conditions. nearest-case: the most similar example's answer. specialist: a small model already trained for this kind of question. tuned-specialist: the same, trained on with the practice examples or others that are not held out. decision-model: a general model that picks among answers. language-model: one that writes."
+              },
+              "run": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A command, run in ROOT. `{cases}` stands for the file with the cases, `{set}` for that file's name without its ending; it has one of them, and never names the held-out file."
+              },
+              "make": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The command that makes it, if it is made here. Whoever adds it runs it. It never names the held-out file."
+              },
+              "because": {
+                "type": "string",
+                "minLength": 1
+              },
+              "measured": {
+                "$ref": "#/$defs/Measured"
+              }
+            }
+          },
+          "description": "Step 4. Two kinds at least."
+        },
+        "trial": {
+          "type": "object",
+          "description": "Step 6. What is said before the trial, and then which question it is.",
+          "additionalProperties": false,
+          "properties": {
+            "p": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "The chance that the choice holds on the held-out cases."
+            },
+            "because": {
+              "type": "string",
+              "minLength": 1
+            },
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Who says so: a person, or a model by its name."
+            },
+            "cost_hours": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "rounds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "question": {
+              "$ref": "#/$defs/Name",
+              "description": "Written by the program: the question in ROOT/questions/."
+            },
+            "choice": {
+              "$ref": "#/$defs/Name",
+              "description": "Written by the program."
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "in_use": {
+          "type": "object",
+          "description": "Step 7. Only after it held.",
+          "additionalProperties": false,
+          "properties": {
+            "share": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "description": "The share of its answers that is checked again, chosen without looking at the score."
+            },
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Who checks them."
+            },
+            "again_after": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "After how many new examples the ladder is tried again."
+            }
+          }
+        },
+        "fixed": {
+          "type": "object",
+          "description": "Written by the program: from here on the decision and the examples stay as they are.",
+          "required": [
+            "at",
+            "sha256",
+            "practice",
+            "held_out"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "sha256": {
+              "$ref": "#/$defs/Sha"
+            },
+            "practice": {
+              "$ref": "#/$defs/Sha"
+            },
+            "held_out": {
+              "$ref": "#/$defs/Sha"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([-_.][a-z0-9]+)*$",
+      "maxLength": 50
+    },
+    "Sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Measured": {
+      "type": "object",
+      "description": "Written by the program, on the practice cases.",
+      "required": [
+        "at",
+        "of",
+        "score",
+        "cases",
+        "ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "of": {
+          "$ref": "#/$defs/Sha",
+          "description": "The command that was measured."
+        },
+        "score": {
+          "type": "number"
+        },
+        "cases": {
+          "type": "integer"
+        },
+        "ms": {
+          "type": "number",
+          "description": "For one case, as the command said."
+        },
+        "memory_mb": {
+          "type": "number"
+        },
+        "keeps": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

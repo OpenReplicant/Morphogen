@@ -5,6 +5,7 @@
     morphogen maintain                             # from a question to a pull request
     morphogen questions next|show|check|... ROOT   # the questions, one step at a time (morphogen/questions.py)
     morphogen research day ROOT                    # new papers, their claims, and tests of them here (morphogen/hopper.py)
+    morphogen distill next ROOT NAME               # one decision of a skill, handed to something cheaper step by step (morphogen/distill.py)
     morphogen options [PART]                       # what could fill each part, and its ranges; `options find PART` looks for more
     morphogen security [check|compare|ask]         # what is unsafe: the Rule of Two on the map, and what scanners found (docs/security.md)
     morphogen status
@@ -232,6 +233,11 @@ def cmd_research(a) -> int:
     return research.main(a.args or ["--help"])
 
 
+def cmd_distill(a) -> int:
+    from . import distill
+    return distill.main(a.args or ["--help"])
+
+
 def cmd_options(a) -> int:
     from . import options
     return options.main(a.args, _root())
@@ -312,6 +318,9 @@ def main(argv: list[str] | None = None) -> int:
     rs = sub.add_parser("research", add_help=False, help="papers: `day ROOT` watches arXiv, reads a few, checks their claims and writes tests; "
                         "and its single steps (morphogen/research.py)")
     rs.set_defaults(fn=cmd_research)
+
+    di = sub.add_parser("distill", add_help=False, help="hands one decision of a skill to something cheaper: `next` says the step, and what it needs")
+    di.set_defaults(fn=cmd_distill)
 
     opt = sub.add_parser("options", add_help=False, help="what could fill each part or role, and its ranges; `find PART` searches public catalogs "
                          "for more (docs/options.md)")
@@ -460,7 +469,7 @@ def main(argv: list[str] | None = None) -> int:
 
     argv = sys.argv[1:] if argv is None else argv
     # what comes after `questions` is its own, --help too, which argparse would take for this parser's
-    own = {"questions": cmd_questions, "research": cmd_research, "options": cmd_options, "security": cmd_security}.get(argv[0] if argv else "")
+    own = {"questions": cmd_questions, "research": cmd_research, "distill": cmd_distill, "options": cmd_options, "security": cmd_security}.get(argv[0] if argv else "")
     a = argparse.Namespace(fn=own, args=argv[1:]) if own else ap.parse_args(argv)
     try:
         return a.fn(a)
