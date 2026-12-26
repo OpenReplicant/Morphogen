@@ -159,6 +159,12 @@ class Day(unittest.TestCase):
         for bad in ("abstract that must not", "onerror", "<", "id_rsa"):
             self.assertNotIn(bad, json.dumps(d))
 
+    def test_a_claim_whose_test_ended_unsettled_is_not_waiting(self):
+        self.day()
+        with mock.patch.object(hopper, "_state", lambda *_: ("not settled", None, "2026-01-01T00:00:00Z")):
+            d = hopper.write(rs.Project(self.root))
+        self.assertEqual((d["tests"][0]["state"], d["claims"][0]["state"]), ("not settled", "not settled here"))
+
     def test_a_paper_is_read_once_and_a_day_has_its_limit(self):
         self.day()
         again = self.day()

@@ -661,6 +661,7 @@ def write(p: rs.Project, prs: dict[str, tuple[str, str]] | None = None) -> dict:
     for t in out_tests:
         for c in t["claims"]:
             of.setdefault(c, []).append(t["name"])
+    over = {t["name"] for t in out_tests if t["state"] == "not settled"}       # tried, whether or not the claim's file says so
     out_claims = []
     for name, d in claims.items():
         s, a = d["spec"], _assessment(d, system)
@@ -670,7 +671,7 @@ def write(p: rs.Project, prs: dict[str, tuple[str, str]] | None = None) -> dict:
             continue
         decision = ((a.get("outcome") or {}).get("verdict") or {}).get("decision")
         state = {"replicated": "held here", "did-not-transfer": "did not hold here", "not-testable": "not testable here"}.get(a.get("status")) or (
-            "not settled here" if decision == "not settled" else "to test" if name in of else "predicted")
+            "not settled here" if decision == "not settled" or name in of and over.issuperset(of[name]) else "to test" if name in of else "predicted")
         checked = src.get("quote_status") == "checked" and len(src.get("quote") or "") <= QUOTE[1]
         out_claims.append({"name": name, "paper": m.group(1), "statement": clean(s["claim"]["statement"]), "quote": " ".join(src["quote"].split()) if checked else "",
                            "quote_checked": checked, "about": str(s["about"]).rsplit("/", 1)[-1], "role": parse_ref(s["role"], "component").rsplit("/", 1)[-1],
