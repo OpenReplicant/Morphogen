@@ -2,7 +2,7 @@ defmodule Morphogen.DoorTest do
   use ExUnit.Case, async: false
   import Morphogen.TestHelpers
   alias Morphogen.{Door, Lease, Placement, TestEngine}
-  alias Morphogen.Cell.Container
+  alias Morphogen.Cell.Service
 
   setup do
     e = TestEngine.start(%{"a" => %{}, "b" => %{}})
@@ -10,14 +10,14 @@ defmodule Morphogen.DoorTest do
 
     for name <- ["a", "b"] do
       spec = %{intent: name, kpis: %{}, existing: true, url: e.url <> name, needs: {"gpu", 5}, every_ms: 10}
-      {:ok, _} = Container.start(name, spec)
+      {:ok, _} = Service.start(name, spec)
     end
 
     port = free_port()
     start_supervised!({Door, port: port})
 
     on_exit(fn ->
-      for name <- [{:container, "a"}, {:container, "b"}, {:resource, "gpu"}], do: Placement.stop(name)
+      for name <- [{:service, "a"}, {:service, "b"}, {:resource, "gpu"}], do: Placement.stop(name)
       :ets.delete_all_objects(:morphogen_lease_book)
     end)
 
@@ -36,19 +36,19 @@ defmodule Morphogen.DoorTest do
     end
   end
 
-  defp eventually_up(name), do: eventually(fn -> Container.status(name).status == :up end)
+  defp eventually_up(name), do: eventually(fn -> Service.status(name).status == :up end)
 
-  test "a request waits until the container is up, and is passed on as it is", e do
+  test "a request waits until the service is up, and is passed on as it is", e do
     TestEngine.set(e, "a", well: false)
     request = Task.async(fn -> post(e, "/use/a/echo?x=1&y=%2F", ~s({"q": 1})) end)
-    eventually(fn -> Container.status("a").status == :starting end)
+    eventually(fn -> Service.status("a").status == :starting end)
     assert Task.yield(request, 50) == nil
     TestEngine.set(e, "a", well: true)
     assert Task.await(request) == {201, ~s(POST x=1&y=%2F {"q": 1})}
-    assert Lease.status("gpu").containers |> hd() |> Map.get(:users) == 0
+    assert Lease.status("gpu").services |> hd() |> Map.get(:users) == 0
   end
 
-  test "an answer comes piece by piece, and holds the container until its end", e do
+  test "an answer comes piece by piece, and holds the service until its end", e do
     {:ok, ref} =
       :httpc.request(:post, {e.door <> "/use/a/hold/one", [], ~c"application/json", "{}"}, [],
         sync: false,
@@ -57,7 +57,7 @@ defmodule Morphogen.DoorTest do
 
     assert_receive {:http, {^ref, :stream_start, _}}, 2_000
     assert_receive {:http, {^ref, :stream, "first "}}, 1_000
-    assert [%{name: "a", users: 1}, _] = Lease.status("gpu").containers
+    assert [%{name: "a", users: 1}, _] = Lease.status("gpu").services
     assert {:error, :no_room} = Lease.run("b", fn _ -> :ok end, wait_s: 0.1)
     TestEngine.let_go(e, "one")
     assert_receive {:http, {^ref, :stream, "last"}}, 1_000
@@ -67,27 +67,27 @@ defmodule Morphogen.DoorTest do
 
   test "one long answer does not hold up another", e do
     long = Task.async(fn -> post(e, "/use/a/hold/one") end)
-    eventually(fn -> hd(Lease.status("gpu").containers).users == 1 end)
+    eventually(fn -> hd(Lease.status("gpu").services).users == 1 end)
     for _ <- 1..3, do: assert({201, _} = post(e, "/use/a/echo"))
     TestEngine.let_go(e, "one")
     assert Task.await(long) == {200, "first last"}
   end
 
-  test "an answer that breaks off does not look like a whole one, and gives the container back", e do
+  test "an answer that breaks off does not look like a whole one, and gives the service back", e do
     assert {:error, _} = :httpc.request(:post, {e.door <> "/use/a/breaks", [], ~c"application/json", "{}"}, [], [])
-    eventually(fn -> hd(Lease.status("gpu").containers).users == 0 end)
+    eventually(fn -> hd(Lease.status("gpu").services).users == 0 end)
     assert {201, _} = post(e, "/use/a/echo")
   end
 
-  test "a client that goes away gives the container back", e do
+  test "a client that goes away gives the service back", e do
     %URI{port: port} = URI.parse(e.door)
     {:ok, s} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false])
     :ok = :gen_tcp.send(s, "POST /use/a/hold/gone HTTP/1.1\r\nhost: x\r\ncontent-length: 0\r\n\r\n")
-    eventually(fn -> hd(Lease.status("gpu").containers).users == 1 end)
+    eventually(fn -> hd(Lease.status("gpu").services).users == 1 end)
     {:ok, _} = :gen_tcp.recv(s, 0, 2_000)
     :gen_tcp.close(s)
     TestEngine.let_go(e, "gone")
-    eventually(fn -> hd(Lease.status("gpu").containers).users == 0 end)
+    eventually(fn -> hd(Lease.status("gpu").services).users == 0 end)
   end
 
   test "a GET starts nothing, and is passed on to one that is up", e do

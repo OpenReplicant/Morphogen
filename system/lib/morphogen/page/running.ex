@@ -8,7 +8,7 @@ defmodule Morphogen.Page.Running do
   alias Morphogen.{LiveMap, Observe}
   alias Morphogen.Page.LabLive
 
-  @kinds ~w(cell child container resource proxy kpi)
+  @kinds ~w(cell child service resource proxy kpi)
 
   @doc "What runs now, by kind, and the latest changes."
   def read do
@@ -29,12 +29,12 @@ defmodule Morphogen.Page.Running do
 
   def show(assigns) do
     live = assigns.live
-    not_well = for kind <- ~w(child container proxy), p <- live[kind], p["status"] in ["down", "failed"], do: p
+    not_well = for kind <- ~w(child service proxy), p <- live[kind], p["status"] in ["down", "failed"], do: p
 
     assigns =
       assign(assigns,
         here: live["cell"] ++ live["child"],
-        ours: live["container"],
+        ours: live["service"],
         shared: live["resource"],
         far: live["proxy"],
         measures: live["kpi"],
@@ -54,7 +54,7 @@ defmodule Morphogen.Page.Running do
       <div><dt>{length(@breached)} of {length(@measures)}</dt><dd>measures beyond their limit</dd></div>
     </dl>
     <.parts title="Run here" about="Started again when it fails." parts={@here} />
-    <.parts title="Containers" about="Started, watched, and started again when they end." parts={@ours} />
+    <.parts title="Programs and containers" about="Started, watched, and started again when they end." parts={@ours} />
     <section :if={@shared != []}>
       <h2>Shared by turns</h2>
       <p class="quiet">What needs a share of these runs only while somebody uses it, and waits its turn.</p>
@@ -94,7 +94,7 @@ defmodule Morphogen.Page.Running do
       <h2>Lately</h2>
       <p :if={@lately == []} class="quiet">Nothing has changed since it started.</p>
       <ul class="plain">
-        <li :for={e <- @lately}><b>{name(e["cell"] || e["child"] || e["container"] || e["resource"] || e["proxy"] || e["pattern"])}</b>
+        <li :for={e <- @lately}><b>{name(e["cell"] || e["child"] || e["service"] || e["resource"] || e["proxy"] || e["pattern"])}</b>
           {happened(e)} <span class="quiet">{LabLive.ago(DateTime.from_unix!(e["at_ms"], :millisecond), @now)}</span></li>
       </ul>
     </section>

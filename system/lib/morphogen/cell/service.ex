@@ -1,47 +1,55 @@
-defmodule Morphogen.Cell.Container do
+defmodule Morphogen.Cell.Service do
   @moduledoc """
-  A container as a cell: started, watched, stopped and restarted through the container engine (`Morphogen.Engine`).
+  A program or a container as a cell: started, watched, stopped and started again.
 
-      Morphogen.Cell.Container.start("search", %{
+      Morphogen.Cell.Service.start("chat", %{
+        intent: "the chat model", kpis: %{}, trust: :trusted,
+        program: ["llama-server", "--port", "8080", "-m", "/models/chat.gguf"], memory: 8_000_000_000,
+        url: "http://127.0.0.1:8080"
+      })
+
+      Morphogen.Cell.Service.start("search", %{
         intent: "searches the web", kpis: %{},
-        container: "my-search",                          # its name at the engine; the cell's by default
         create: %{"Image" => "docker.io/searxng/searxng:2026.12.19", "HostConfig" => %{"Memory" => 1_000_000_000}},
         url: "http://127.0.0.1:8099", health: "/healthz"
       })
 
-  **Which container.** One of these two is said, and no other container is ever touched:
+  **How it runs** is a driver's (`Morphogen.Driver`): `program:` is a program of this machine (`Morphogen.Driver.Program`), `create:` or
+  `existing: true` a container (`Morphogen.Driver.Container`), and `driver:` names another module.
 
-  - `create:` is a description in the engine API's own words (or a function that returns one, when it holds a key).
-    The cell makes the container and labels it. One of that name without the label is somebody else's: the cell refuses. If the
-    description changed, the container is made anew. A memory limit is required; no capabilities, no new privileges and
-    at most 512 processes are the defaults. It goes when the cell is stopped, as it does with Morphogen.
-  - `existing: true` is one that something else made, such as compose. It is started and stopped, never made or
-    removed, and is left as it is when the cell is stopped.
+  **How far it is trusted.** `trust:` is `:untrusted` unless said otherwise. What is not trusted runs only behind a wall: in a container,
+  whose description may not take the wall down. A program has the rights of whoever runs Morphogen, so it needs `trust: :trusted`.
 
   **When it runs.** Always, unless it `needs:` a share of a resource, as in `needs: {"gpu", 5.4}`: then only while
   somebody uses it, as `Morphogen.Lease` says.
 
-  **When it is well.** `url:` is where it answers and `health:` the path (`/health`) that must give a 2xx. Without a `url:`,
-  the container's own health check decides, and without that, that it runs.
+  **When it is well.** `url:` is where it answers and `health:` the path (`/health`) that must give a 2xx. For what does not speak
+  HTTP, `health:` is a template and its endpoint (`Morphogen.Proxy.Template`), such as
+  `{Morphogen.Proxy.Templates.Tcp, %{host: "127.0.0.1", port: 6379}}`. Without either, a container's own health check decides, and
+  without that, that it runs.
 
-  **When it is not.** A container that must always run is started again when it ends, and stopped and started when it
+  **When it is not.** One that must always run is started again when it ends, and stopped and started when it
   was not well `fail_after` (6) times in a row: after 1 second, then 2, 4 and so on up to a minute, until it has been well
   for a minute. One that was started for somebody's use is not: whoever used it has lost their request, and the
   next request starts it.
 
-  The cell itself may die and come back: it looks at the container and carries on, and the container never notices.
+  **Asking it.** `call/3` passes a request on through the same template, and has it started first if it runs by turns.
+
+  The cell itself may die and come back: it looks at what it runs and carries on, and that never notices. With an orderly stop, what the
+  cell made stops too, and what something else made is left as it is.
 
   Others: `start_s:` (120) for how long it may take to be well, `stop_s:` (10) for how long it may take to stop before it is
   killed, `every_ms:` (5000) between looks.
   """
   use GenServer
-  alias Morphogen.{Cell, Engine, LiveMap, Observe, Placement}
+  alias Morphogen.{Cell, Driver, Lease, LiveMap, Observe, Placement}
+  alias Morphogen.Proxy.Templates
 
   @defaults %{
     url: nil,
     health: "/health",
+    trust: :untrusted,
     needs: nil,
-    existing: false,
     idle_s: 300,
     start_s: 120,
     stop_s: 10,
@@ -49,15 +57,15 @@ defmodule Morphogen.Cell.Container do
     fail_after: 6
   }
 
-  # the task that asks the engine something for a cell just now
-  @asking :morphogen_container_asking
+  # the task that asks the driver something for a cell just now
+  @asking :morphogen_service_asking
 
   @doc false
   # called once by the application, whose process outlives every restart within it
   def create_book, do: :ets.new(@asking, [:named_table, :public, :set])
 
   @doc "Starts the cell `name`; see the module for `spec`."
-  def start(name, spec), do: Placement.start({:container, name}, __MODULE__, {name, spec})
+  def start(name, spec), do: Placement.start({:service, name}, __MODULE__, {name, spec})
 
   @doc false
   def start_link(via, arg), do: GenServer.start_link(__MODULE__, arg, name: via)
@@ -69,7 +77,7 @@ defmodule Morphogen.Cell.Container do
   def restart(name), do: GenServer.call(via(name), :restart)
 
   @doc false
-  # `Morphogen.Lease` says whether it is to run; it answers with `Morphogen.Lease.tell/2` each time its status changes.
+  # `Morphogen.Lease` says whether it is to run; it answers with `Lease.tell/2` each time its status changes.
   # Each word has a number, greater than those before, and an answer has that of the last word heard, so that one sent
   # before the word came is not taken for an answer to it
   def want(name, want) when want in [:up, :off] do
@@ -78,25 +86,50 @@ defmodule Morphogen.Cell.Container do
     number
   end
 
+  @doc """
+  Passes `request` on through the template of its `health:`, HTTP for one with a `url:`, so in that template's words, such as
+  `%{method: :get, path: "/v1/models"}`. Of one that runs by turns it is a use (`Morphogen.Lease.run/3`, with its errors and its `wait_s:`).
+  `{:error, {status, why}}` when it is not up. `timeout_ms:` (30,000) is how long the answer may take.
+  """
+  def call(name, request, opts \\ []) do
+    ask = fn ->
+      {template, endpoint} = status(name).protocol
+      endpoint = Map.put(endpoint, :timeout_ms, Keyword.get(opts, :timeout_ms, 30_000))
+      with {:ok, conn} <- template.connect(endpoint), do: template.forward(conn, request)
+    end
+
+    case status(name) do
+      %{protocol: nil} -> {:error, :no_protocol}
+      %{needs: {_, _}} -> with {:ok, answer} <- Lease.run(name, fn _ -> ask.() end, opts), do: answer
+      %{status: :up} -> ask.()
+      %{status: status, error: why} -> {:error, {status, why}}
+    end
+  end
+
   defp number, do: System.unique_integer([:monotonic])
 
-  defp via(name), do: Placement.via({:container, name})
+  defp via(name), do: Placement.via({:service, name})
 
   @impl true
   def init({name, spec}) do
     with {:ok, spec} <- Cell.check_spec(spec),
-         {create, spec} = @defaults |> Map.merge(%{container: name}) |> Map.merge(spec) |> Map.pop(:create),
-         {:ok, create} <- description(create, spec.existing) do
+         spec = Map.merge(@defaults, spec),
+         {:ok, protocol} <- protocol(spec),
+         true <- spec.trust in [:untrusted, :trusted] || {:error, {:bad_trust, spec.trust}},
+         driver = spec[:driver] || if(spec[:program], do: Driver.Program, else: Driver.Container),
+         {:ok, spec, made} <- driver.check(name, spec) do
       # to stop what it made, when it is stopped itself
       Process.flag(:trap_exit, true)
 
       s = %{
         name: name,
         spec: spec,
-        create: create,
+        driver: driver,
+        protocol: protocol,
+        made: made,
         want: if(spec.needs, do: :off, else: :up),
         status: :unknown,
-        # it is `:starting`, and the engine has not been asked yet
+        # it is `:starting`, and the driver has not been asked yet
         start: false,
         error: nil,
         heard: number(),
@@ -114,21 +147,16 @@ defmodule Morphogen.Cell.Container do
     end
   end
 
-  @doc false
-  def description(nil, true), do: {:ok, nil}
-  def description(nil, _), do: {:error, :say_create_or_existing}
-  def description(_, true), do: {:error, :say_create_or_existing}
-  def description(create, false) when is_function(create, 0), do: description(create.(), false)
+  # how it is asked, for its health and by `call/3`
+  defp protocol(%{health: {template, endpoint}}) when is_atom(template) and is_map(endpoint),
+    do: {:ok, {template, endpoint}}
 
-  def description(create, false) do
-    host = Map.merge(%{"CapDrop" => ["ALL"], "SecurityOpt" => ["no-new-privileges"]}, create["HostConfig"] || %{})
+  defp protocol(%{url: nil}), do: {:ok, nil}
 
-    cond do
-      not is_binary(create["Image"]) -> {:error, :no_image}
-      not is_integer(host["Memory"]) -> {:error, :no_memory_limit}
-      true -> {:ok, Map.put(create, "HostConfig", Map.put_new(host, "PidsLimit", 512))}
-    end
-  end
+  defp protocol(%{url: url, health: "/" <> _ = path}) when is_binary(url),
+    do: {:ok, {Templates.HTTP, %{url: url, health_path: path}}}
+
+  defp protocol(spec), do: {:error, {:bad_health, spec.health}}
 
   @impl true
   def handle_call(:status, _from, s), do: {:reply, public(s), s}
@@ -144,7 +172,7 @@ defmodule Morphogen.Cell.Container do
         # it is so already: that needs an answer too
         s.status == want -> say(s)
         want == :off -> become(%{s | start: false}, :stopping)
-        # said at once, so that its share is taken before the engine hears of it
+        # said at once, so that its share is taken before the driver hears of it
         s.status == :off -> become(%{s | start: true}, :starting)
         true -> s
       end
@@ -152,7 +180,7 @@ defmodule Morphogen.Cell.Container do
     {:noreply, next(s, 0)}
   end
 
-  # one thing at a time is asked of the engine, in a task, so that the cell itself always answers
+  # one thing at a time is asked of the driver, in a task, so that the cell itself always answers
   @impl true
   def handle_info(:next, %{task: nil} = s) do
     due = s.status == :off and s.want == :up and now() >= s.not_before
@@ -183,7 +211,7 @@ defmodule Morphogen.Cell.Container do
   end
 
   def handle_info({:DOWN, ref, :process, _, reason}, %{task: {ref, _}} = s),
-    do: {:noreply, next(%{s | task: nil, error: "asking the engine failed: #{inspect(reason)}"}, s.spec.every_ms)}
+    do: {:noreply, next(%{s | task: nil, error: "asking the driver failed: #{inspect(reason)}"}, s.spec.every_ms)}
 
   def handle_info(_, s), do: {:noreply, s}
 
@@ -196,56 +224,34 @@ defmodule Morphogen.Cell.Container do
     end
   end
 
-  defp work(:look, %{spec: spec, status: status}) do
-    case Engine.look(spec.container) do
+  defp work(:look, s) do
+    case s.driver.look(s.name, s.spec) do
       {:ok, %{running: true} = seen} ->
-        {:ok, Map.put(seen, :well, well?(seen, spec))}
+        {:ok, %{seen | well: well?(seen, s.protocol)}}
 
       # a server that has not been asked anything yet has nobody's words in its log
-      {:ok, %{} = seen} when status == :starting ->
-        {:ok, %{seen | exit: "#{seen.exit}. #{Engine.last_words(spec.container)}"}}
+      {:ok, %{} = seen} when s.status == :starting ->
+        {:ok, %{seen | exit: "#{seen.exit}. #{s.driver.last_words(s.name, s.spec)}"}}
 
       other ->
         other
     end
   end
 
-  defp work(:stop, %{spec: spec}), do: Engine.stop(spec.container, spec.stop_s)
+  defp work(:stop, s), do: s.driver.stop(s.name, s.spec, s.spec.stop_s)
+  defp work(:start, s), do: s.driver.start(s.name, s.spec, s.made)
 
-  defp work(:start, %{spec: spec} = s) do
-    with {:ok, seen} <- Engine.look(spec.container),
-         :ok <- make(seen, s.name, spec.container, s.create),
-         do: Engine.start(spec.container)
-  end
+  defp well?(seen, nil), do: seen.well
 
-  defp make(:absent, _, container, nil), do: {:error, "there is no container #{container}"}
-  defp make(:absent, name, container, create), do: Engine.create(container, name, create)
-  defp make(_, _, _, nil), do: :ok
-
-  defp make(%{ours: name} = seen, name, container, create) do
-    if seen.made_from == Engine.digest(create) do
-      :ok
-    else
-      with :ok <- Engine.stop(container, 10),
-           :ok <- Engine.remove(container),
-           do: Engine.create(container, name, create)
-    end
-  end
-
-  defp make(_, _, container, _), do: {:error, "#{container} is not this cell's: something else made it"}
-
-  defp well?(%{health: health}, %{url: nil}), do: health in [nil, "healthy"]
-
-  defp well?(_, spec) do
-    alias Morphogen.Proxy.Templates.HTTP
-    with {:ok, conn} <- HTTP.connect(%{url: spec.url, health_path: spec.health}), do: HTTP.probe(conn) == :ok
-  end
+  defp well?(_, {template, endpoint}),
+    do:
+      with({:ok, conn} <- template.connect(Map.put_new(endpoint, :timeout_ms, 2_000)), do: template.probe(conn)) == :ok
 
   # what follows from the answer
 
-  # a container the cell would have to make, and somebody else's has its name: that is not seen as its own
-  defp after_(:look, {:ok, %{ours: ours}}, %{create: %{}, name: name, status: status} = s)
-       when ours != name and status in [:unknown, :off],
+  # one that the cell would have to make, and somebody else's has its name: that is not seen as its own
+  defp after_(:look, {:ok, %{mine: false}}, %{made: made, status: status} = s)
+       when made != nil and status in [:unknown, :off],
        do: become(s, :off)
 
   # it was asked for while this look was on its way
@@ -307,7 +313,7 @@ defmodule Morphogen.Cell.Container do
   defp too_slow(s), do: "it was not well after #{s.spec.start_s} s"
 
   defp failed(s, status, why) do
-    emit(s, "container.failed", %{"was" => Atom.to_string(s.status), "reason" => to_string(why)})
+    emit(s, "service.failed", %{"was" => Atom.to_string(s.status), "reason" => to_string(why)})
     s = %{s | error: why, fails: 0}
 
     s =
@@ -327,7 +333,7 @@ defmodule Morphogen.Cell.Container do
 
   defp become(s, status) do
     s = %{s | status: status, since: now()}
-    emit(s, "container.status", %{"status" => Atom.to_string(status)})
+    emit(s, "service.status", %{"status" => Atom.to_string(status)})
     say(s)
   end
 
@@ -344,42 +350,43 @@ defmodule Morphogen.Cell.Container do
   end
 
   defp say(s) do
-    if s.spec.needs, do: Morphogen.Lease.tell(self(), public(s))
+    if s.spec.needs, do: Lease.tell(self(), public(s))
 
-    LiveMap.describe("container", s.name, s.spec, %{
-      "container" => s.spec.container,
+    fields = %{
+      "trust" => Atom.to_string(s.spec.trust),
       "status" => Atom.to_string(s.status),
       "error" => s.error && to_string(s.error),
       "needs" => with({resource, size} <- s.spec.needs, do: %{resource => size})
-    })
+    }
 
+    LiveMap.describe("service", s.name, s.spec, Map.merge(s.driver.about(s.spec), fields))
     s
   end
 
   defp public(s),
     do:
       s.spec
-      |> Map.take([:container, :url, :needs, :idle_s])
-      |> Map.merge(Map.take(s, [:name, :status, :error, :heard]))
+      |> Map.take([:container, :url, :needs, :idle_s, :trust])
+      |> Map.merge(Map.take(s, [:name, :status, :error, :heard, :protocol]))
 
-  defp emit(s, kind, fields), do: Observe.emit(Map.merge(fields, %{"kind" => kind, "container" => s.name}))
+  defp emit(s, kind, fields), do: Observe.emit(Map.merge(fields, %{"kind" => kind, "service" => s.name}))
   defp now, do: System.monotonic_time(:millisecond)
 
   # with an orderly stop, what the cell made stops too; a crash leaves it running, for the cell that comes next
   @impl true
-  def terminate(reason, %{create: %{}, status: status} = s) when status in [:starting, :up, :stopping] do
+  def terminate(reason, %{made: made, status: status} = s) when made != nil and status in [:starting, :up, :stopping] do
     if reason == :shutdown or match?({:shutdown, _}, reason) do
       former(s.name, 1_000)
 
-      if Engine.stop(s.spec.container, 2) == :ok and s.spec.needs,
-        do: Morphogen.Lease.tell(self(), public(%{s | status: :off}))
+      if s.driver.stop(s.name, s.spec, 2) == :ok and s.spec.needs,
+        do: Lease.tell(self(), public(%{s | status: :off}))
     end
   end
 
   def terminate(_, _), do: :ok
 
-  # what a container is made from can hold a key
+  # what it is made from can hold a key
   @impl true
   def format_status(status),
-    do: Map.new(status, fn {k, v} -> {k, if(k == :state, do: Map.delete(v, :create), else: v)} end)
+    do: Map.new(status, fn {k, v} -> {k, if(k == :state, do: Map.delete(v, :made), else: v)} end)
 end

@@ -1,16 +1,16 @@
 defmodule Morphogen.Door do
   @moduledoc """
-  Containers that share a resource (`Morphogen.Lease`), over HTTP, for programs and people who are not on the BEAM.
+  Services that share a resource (`Morphogen.Lease`), over HTTP, for programs and people who are not on the BEAM.
 
       config :morphogen, door: [port: 4320]                    # on 127.0.0.1, or `bind:` an address tuple
       config :morphogen, door: [socket: "/run/morphogen/door.sock"]
 
-  For a program, the container's own address with this in front of it. A request waits until the container is up, and
+  For a program, the service's own address with this in front of it. A request waits until the service is up, and
   holds it until the answer has been passed on, piece by piece as it comes:
 
       POST /use/chat/v1/chat/completions
 
-  A GET is passed on to a container that is up and starts none, nor keeps one from being idle: a health check or a list of models is
+  A GET is passed on to a service that is up and starts none, nor keeps one from being idle: a health check or a list of models is
   no use of it.
 
   For a person or a script, with JSON (which may be `{}`):
@@ -29,7 +29,7 @@ defmodule Morphogen.Door do
   @behaviour Plug
   import Plug.Conn
   alias Morphogen.{Lease, Placement}
-  alias Morphogen.Cell.Container
+  alias Morphogen.Cell.Service
 
   @profile :morphogen_door
   @max_body 64 * 1024 * 1024
@@ -74,9 +74,9 @@ defmodule Morphogen.Door do
   defp route(conn, "POST", ["resources", name, "open"]), do: person(conn, name, &Lease.open/2)
 
   defp route(conn, method, ["use", name | _]) when is_map_key(@methods, method) do
-    case Placement.whereis({:container, name}) && Container.status(name) do
-      %{url: url} = container when is_binary(url) -> use_(conn, method, name, container)
-      _ -> error(conn, 404, "unknown", "there is no container #{name} with an address")
+    case Placement.whereis({:service, name}) && Service.status(name) do
+      %{url: url} = service when is_binary(url) -> use_(conn, method, name, service)
+      _ -> error(conn, 404, "unknown", "there is no service #{name} with an address")
     end
   end
 
@@ -200,7 +200,7 @@ defmodule Morphogen.Door do
          Enum.map_join(held, " and ", &"#{&1.by} (#{&1.size}, since #{&1.since})") <> " until they give it back"}
 
   defp say({:failed, why}), do: {"failed", "it could not start: #{why}"}
-  defp say({:unknown, name}), do: {"unknown", "there is no container #{name} that needs a resource"}
+  defp say({:unknown, name}), do: {"unknown", "there is no service #{name} that needs a resource"}
   defp say(:no_room), do: {"no_room", "others were using it all the while"}
   defp say(:too_slow), do: {"too_slow", "it is still starting"}
   defp say(:released), do: {"released", "it was released just now; ask again if it is still needed"}

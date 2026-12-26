@@ -2,9 +2,9 @@ defmodule Morphogen.LeaseTest do
   use ExUnit.Case, async: false
   import Morphogen.TestHelpers
   alias Morphogen.{Lease, Placement, TestEngine}
-  alias Morphogen.Cell.Container
+  alias Morphogen.Cell.Service
 
-  # a resource of 7.5 with containers of these sizes, which something else made
+  # a resource of 7.5 with services of these sizes, which something else made
   defp setup_(sizes, more \\ %{}, resource \\ %{}) do
     e = TestEngine.start(Map.new(sizes, fn {name, _} -> {name, %{}} end))
     TestEngine.sizes(e, sizes)
@@ -12,11 +12,11 @@ defmodule Morphogen.LeaseTest do
 
     for {name, size} <- sizes do
       spec = %{intent: name, kpis: %{}, existing: true, url: e.url <> name, needs: {"gpu", size}, every_ms: 10}
-      {:ok, _} = Container.start(name, Map.merge(spec, more))
+      {:ok, _} = Service.start(name, Map.merge(spec, more))
     end
 
     on_exit(fn ->
-      for {name, _} <- sizes, do: Placement.stop({:container, name})
+      for {name, _} <- sizes, do: Placement.stop({:service, name})
       Placement.stop({:resource, "gpu"})
       # what was left running is not there for the next test
       :ets.delete_all_objects(:morphogen_lease_book)
@@ -25,7 +25,7 @@ defmodule Morphogen.LeaseTest do
     e
   end
 
-  # uses the container in a process of its own until told `:done`, or the test ends
+  # uses the service in a process of its own until told `:done`, or the test ends
   defp use_(name, opts \\ []) do
     test = self()
 
@@ -39,7 +39,7 @@ defmodule Morphogen.LeaseTest do
   end
 
   defp asked(e, name), do: TestEngine.asked(e, name)
-  defp of(name), do: Enum.find(Lease.status("gpu").containers, &(&1.name == name))
+  defp of(name), do: Enum.find(Lease.status("gpu").services, &(&1.name == name))
   defp is(name, status), do: eventually(fn -> of(name).status == status end)
 
   test "it is started for whoever asks, who waits until it is well, and nothing runs before" do
@@ -53,7 +53,7 @@ defmodule Morphogen.LeaseTest do
     TestEngine.set(e, "a", well: true)
     assert_receive {:using, "a", url}, 1_000
     assert url == e.url <> "a"
-    # one more has room in the same container
+    # one more has room in the same service
     other = use_("a")
     assert_receive {:using, "a", _}, 1_000
     assert of("a").users == 2
@@ -222,12 +222,12 @@ defmodule Morphogen.LeaseTest do
     end
   end
 
-  test "its own restart, or that of a container's cell, interrupts nobody and gives no room away" do
+  test "its own restart, or that of a service's cell, interrupts nobody and gives no room away" do
     e = setup_(%{"a" => 5, "b" => 5})
     user = use_("a")
     assert_receive {:using, "a", _}, 1_000
 
-    for name <- [{:resource, "gpu"}, {:container, "a"}] do
+    for name <- [{:resource, "gpu"}, {:service, "a"}] do
       old = Placement.whereis(name)
       Process.exit(old, :kill)
       eventually(fn -> (p = Placement.whereis(name)) && p != old end)
@@ -246,10 +246,10 @@ defmodule Morphogen.LeaseTest do
     e = TestEngine.start(%{"a" => %{running: true}})
     {:ok, _} = Lease.start("gpu", %{intent: "memory", kpis: %{}, size: 7.5})
     spec = %{intent: "a", kpis: %{}, existing: true, url: e.url <> "a", needs: {"gpu", 5}, every_ms: 10, idle_s: 0.2}
-    {:ok, _} = Container.start("a", spec)
+    {:ok, _} = Service.start("a", spec)
 
     on_exit(fn ->
-      for n <- [{:container, "a"}, {:resource, "gpu"}], do: Placement.stop(n)
+      for n <- [{:service, "a"}, {:resource, "gpu"}], do: Placement.stop(n)
       :ets.delete_all_objects(:morphogen_lease_book)
     end)
 
@@ -259,7 +259,7 @@ defmodule Morphogen.LeaseTest do
     assert asked(e, "a") == [:stop]
   end
 
-  test "an unknown container, one that is too big and a resource without a size are errors" do
+  test "an unknown service, one that is too big and a resource without a size are errors" do
     setup_(%{"a" => 9})
     assert {:error, {:unknown, "x"}} = Lease.run("x", fn _ -> :ok end)
     assert {:error, {:failed, "it needs 9 of 7.5"}} = Lease.run("a", fn _ -> :ok end)
@@ -279,7 +279,7 @@ defmodule Morphogen.LeaseTest do
             0 -> Lease.release("gpu", grace_s: 0.01)
             1 -> Lease.mine("gpu", by: "p#{n}", size: 2) && Lease.open("gpu", by: "p#{n}")
             2 -> (pid = Placement.whereis({:resource, "gpu"})) && Process.exit(pid, :kill)
-            3 -> (pid = Placement.whereis({:container, "b"})) && Process.exit(pid, :kill)
+            3 -> (pid = Placement.whereis({:service, "b"})) && Process.exit(pid, :kill)
             k -> Lease.run(Enum.at(Map.keys(names), rem(k, 4)), fn _ -> Process.sleep(rem(k, 5)) end)
           end
         end

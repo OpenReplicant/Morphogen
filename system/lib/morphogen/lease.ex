@@ -3,17 +3,17 @@ defmodule Morphogen.Lease do
   Something there is only so much of, such as the memory of a GPU, and who may use it now.
 
       Morphogen.Lease.start("gpu", %{intent: "the memory of the graphics card", kpis: %{}, size: 7.5, unit: "GB"})
-      Morphogen.Cell.Container.start("chat", %{..., needs: {"gpu", 5.4}, url: "http://chat:8080", idle_s: 300})
+      Morphogen.Cell.Service.start("chat", %{..., needs: {"gpu", 5.4}, url: "http://chat:8080", idle_s: 300})
 
       Morphogen.Lease.run("chat", fn url -> ask(url) end)
 
-  The containers that need the resource (`Morphogen.Cell.Container`) are started when somebody asks for one:
+  The services that need the resource (`Morphogen.Cell.Service`) are started when somebody asks for one:
 
   - There is room: it is started, and whoever asks waits until it is well.
   - There is none: those that nobody is using are stopped, the one used longest ago first, until there is. If all are in
     use, the request waits its turn. Nothing in use is stopped for another request.
   - Requests that wait for room are served in the order they came, so none is passed over for ever.
-  - A request waits `wait_s:` (120) at most. If the container cannot start, all who wait for it are told why at once.
+  - A request waits `wait_s:` (120) at most. If the service cannot start, all who wait for it are told why at once.
   - One that nobody has used for its `idle_s` is stopped.
 
   A person comes first:
@@ -24,14 +24,14 @@ defmodule Morphogen.Lease do
     With `size:` only that much is taken, for a program that is not Morphogen's.
 
   The sizes are what the configuration says; nothing is measured. What a program takes without saying so is not known here, and
-  shows as a container that cannot start.
+  shows as a service that cannot start.
 
-  With `file:` what a person has taken is kept there, and holds after Morphogen starts again. Who is using a container is
+  With `file:` what a person has taken is kept there, and holds after Morphogen starts again. Who is using a service is
   kept in a table that outlives this process, and so is what has a share, so its restart interrupts nobody.
   """
   use GenServer
   alias Morphogen.{Cell, LiveMap, Observe, Placement}
-  alias Morphogen.Cell.Container
+  alias Morphogen.Cell.Service
 
   @book :morphogen_lease_book
   @restarted {:failed, "it was restarted just now; ask again"}
@@ -47,10 +47,10 @@ defmodule Morphogen.Lease do
   def start_link(via, arg), do: GenServer.start_link(__MODULE__, arg, name: via)
 
   @doc """
-  Asks for the container `name`, waits until it is well and calls `fun` with its URL. It is this caller's until `fun`
+  Asks for the service `name`, waits until it is well and calls `fun` with its URL. It is this caller's until `fun`
   returns, or the caller dies. Returns `{:ok, result}` or `{:error, reason}`:
 
-  - `{:unknown, name}`: no such container, or it needs no resource
+  - `{:unknown, name}`: no such service, or it needs no resource
   - `{:held, [%{by: name, since: time, size: size}]}`: a person has taken what it needs
   - `:no_room`: others were using the resource all the while; `:too_slow`: it was not well in time
   - `{:failed, why}`: it could not start; `:released`: a person had it released meanwhile
@@ -70,7 +70,7 @@ defmodule Morphogen.Lease do
   end
 
   defp needs(name) do
-    case Container.status(name) do
+    case Service.status(name) do
       %{needs: {resource, _}, url: url} -> {:ok, resource, url}
       _ -> {:error, {:unknown, name}}
     end
@@ -87,7 +87,7 @@ defmodule Morphogen.Lease do
     GenServer.cast(via(resource), {:give_back, ref})
   end
 
-  @doc "How the resource is: its size, what is free, who holds it, how many wait, and its containers."
+  @doc "How the resource is: its size, what is free, who holds it, how many wait, and its services."
   def status(resource), do: GenServer.call(via(resource), :status)
 
   @doc "Stops everything on the resource; `:ok` once it has all stopped, `{:error, :still_stopping}` after a minute."
@@ -113,7 +113,7 @@ defmodule Morphogen.Lease do
   end
 
   @doc false
-  # a container says how it is, first of all as it starts
+  # a service says how it is, first of all as it starts
   def tell(pid, %{needs: {resource, _}} = status), do: GenServer.cast(via(resource), {:tell, pid, status})
 
   defp via(name), do: Placement.via({:resource, name})
@@ -131,8 +131,8 @@ defmodule Morphogen.Lease do
     end
   end
 
-  # after a restart: the containers there are, and who was using them. One whose cell is just being restarted too can't be
-  # asked, so those that had a share are in the table. A container never waits for this process
+  # after a restart: the services there are, and who was using them. One whose cell is just being restarted too can't be
+  # asked, so those that had a share are in the table. A service never waits for this process
   @impl true
   def handle_continue(:look, s) do
     s =
@@ -141,10 +141,10 @@ defmodule Morphogen.Lease do
       end
 
     s =
-      for {:container, c} <- Placement.names(), reduce: s do
+      for {:service, c} <- Placement.names(), reduce: s do
         s ->
           try do
-            case {Placement.whereis({:container, c}), Container.status(c, 1_000)} do
+            case {Placement.whereis({:service, c}), Service.status(c, 1_000)} do
               {pid, %{needs: {name, _}} = status} when is_pid(pid) and name == s.name -> told(s, pid, status)
               _ -> s
             end
@@ -194,12 +194,12 @@ defmodule Morphogen.Lease do
   end
 
   def handle_call(:status, _from, s) do
-    containers =
+    services =
       for {name, m} <- Enum.sort(s.members),
           do: %{name: name, size: m.size, status: m.status, users: length(users(s, name)), error: m.error}
 
     status = %{size: s.spec.size, unit: s.spec.unit, free: free(s), held: s.held, waiting: length(s.queue)}
-    {:reply, Map.put(status, :containers, containers), s}
+    {:reply, Map.put(status, :services, services), s}
   end
 
   @impl true
@@ -228,7 +228,7 @@ defmodule Morphogen.Lease do
   def handle_info({:DOWN, monitor, :process, pid, _}, s) do
     s = refuse(s, &(&1.monitor == monitor), :gone)
     s = Enum.reduce(for({ref, %{monitor: ^monitor}} <- s.users, do: ref), s, &gone(&2, &1))
-    # a container's cell died, not the container: its share stays taken until the cell is back and says how it is
+    # a service's cell died, not the service: its share stays taken until the cell is back and says how it is
     members = Map.new(s.members, fn {n, m} -> {n, if(m.pid == pid, do: lost(m), else: m)} end)
     {:noreply, serve(%{s | members: members})}
   end
@@ -238,7 +238,7 @@ defmodule Morphogen.Lease do
   defp lost(%{status: :off} = m), do: %{m | pid: nil}
   defp lost(m), do: %{m | status: :unknown, pid: nil}
 
-  # what a container said before it heard the last word is no news
+  # what a service said before it heard the last word is no news
   defp told(s, pid, %{name: name, heard: heard} = status) do
     if heard < (s.members[name][:asked] || heard), do: s, else: news(s, pid, status)
   end
@@ -292,7 +292,7 @@ defmodule Morphogen.Lease do
   end
 
   defp off(s, name) do
-    asked = Container.want(name, :off)
+    asked = Service.want(name, :off)
     update_in(s.members[name], &%{&1 | status: :stopping, asked: asked})
   end
 
@@ -317,7 +317,7 @@ defmodule Morphogen.Lease do
 
       m.status == :off and m.size <= free(s) ->
         book_share(s, entry.member)
-        asked = Container.want(entry.member, :up)
+        asked = Service.want(entry.member, :up)
         {:cont, update_in(s.members[entry.member], &%{&1 | status: :starting, asked: asked})}
 
       # it has to stop first, by a person's word or to make room; or others have to
@@ -333,7 +333,7 @@ defmodule Morphogen.Lease do
   defp grant(s, %{ref: ref, member: member, pid: pid} = entry) do
     :ets.insert(@book, {{s.name, ref}, member, pid})
     GenServer.reply(entry.from, :ok)
-    emit(s, "resource.used", %{"container" => member, "waited_ms" => now() - entry.since})
+    emit(s, "resource.used", %{"service" => member, "waited_ms" => now() - entry.since})
     s = %{s | queue: Enum.reject(s.queue, &(&1.ref == ref))}
     put_in(s.users[ref], Map.take(entry, [:member, :pid, :monitor]))
   end
@@ -347,7 +347,7 @@ defmodule Morphogen.Lease do
       GenServer.reply(entry.from, {:error, why})
 
       emit(s, "resource.refused", %{
-        "container" => entry.member,
+        "service" => entry.member,
         "reason" => reason(why),
         "waited_ms" => now() - entry.since
       })
@@ -365,7 +365,7 @@ defmodule Morphogen.Lease do
     stop_for(s, most, running, grace)
   end
 
-  # stops as many of `names` as it takes for the containers to have at most `most`: idle ones first, the longest idle before
+  # stops as many of `names` as it takes for the services to have at most `most`: idle ones first, the longest idle before
   defp stop_for(s, most, names, grace) do
     names
     |> Enum.sort_by(&{users(s, &1) != [], s.members[&1].idle_since})

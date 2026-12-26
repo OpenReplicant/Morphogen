@@ -48,12 +48,14 @@ proxies: [{"graph-db", Morphogen.Proxy.Templates.Postgres,
 
 What belongs in one release, and in one node, is in [docs/one-release.md](../docs/one-release.md).
 
-## Containers, and the GPU by turns
+## Programs, containers, and the GPU by turns
 
-`containers:` are run as cells: started, watched, and started again when they end. Those that need a share of a
+`services:` are run as cells: started, watched, and started again when they end. One is a container, or a program of this machine if you say that it is trusted;
+its health is asked over HTTP, or as its protocol wants. Those that need a share of a
 `resources:` entry, such as the memory of a GPU, run only while somebody uses them, and wait or make room for each other. Programs ask over HTTP
-(`door:`), and a person can have the resource released, or take it until they say so. [docs/actors.md](docs/actors.md) has an example, what
-the container engine's socket gives away, and how this compares to other kinds of parts; `Morphogen.Cell.Container`, `Morphogen.Lease` and
+(`door:`), and a person can have the resource released, or take it until they say so. [docs/actors.md](docs/actors.md) has examples, which
+part runs where by how far it is trusted, what the container engine's socket gives away, and the way to more than one machine; `Morphogen.Cell.Service`,
+`Morphogen.Driver`, `Morphogen.Lease` and
 `Morphogen.Door` have the rules.
 
 ## Watching
@@ -157,7 +159,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Changes | what each change that held, or was offered, gained in its trials |
 | Predictions | how good the chances given beforehand were |
 | Map | the parts of the system and what uses what, in order, as a web or in rings. Each box says how many settings and options it has; choose one to see them, with its goals and questions, and what stops with it. Drawn by `CascodeWeb.Map`, with G6 |
-| Running | what runs in this process now and what it watches: cells, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
+| Running | what runs in this process now and what it watches: cells, programs, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
 | Options | for each part and role that has options: what could fill it, its ranges, where each option stands and the evidence with links ([docs/options.md](../docs/options.md)) |
 

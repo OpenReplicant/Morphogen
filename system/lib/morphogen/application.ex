@@ -6,6 +6,7 @@ defmodule Morphogen.Application do
       ├── Morphogen.Kpi.Writer (the work items)
       ├── Morphogen.Kpi (an evaluator for each KPI pattern)
       ├── Morphogen.Observe
+      ├── Morphogen.Driver.Program (the programs of this machine that it runs)
       ├── placement (Local: Registry, the cells' DynamicSupervisor, a restorer of booked cells)
       ├── Morphogen.Otlp.Receiver, Morphogen.Door and Morphogen.Page, where configured
       └── the parts given by `:children`, such as a web page, each kept apart (`Morphogen.Child`)
@@ -26,7 +27,7 @@ defmodule Morphogen.Application do
   are child specs of anything else that is to run with them. One that cannot start stops the application, with the
   reason.
 
-  `:containers` are `{name, spec}` (`Morphogen.Cell.Container`) and `:resources`, which some of them need, too
+  `:services` are programs and containers, `{name, spec}` (`Morphogen.Cell.Service`), and `:resources`, which some of them need, too
   (`Morphogen.Lease`); `:engine` is the container engine's socket (`Morphogen.Engine`) and `:door` where requests for
   them come in (`Morphogen.Door`).
 
@@ -42,10 +43,10 @@ defmodule Morphogen.Application do
     backend = Morphogen.Placement.backend()
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
     Morphogen.Lease.create_book()
-    Morphogen.Cell.Container.create_book()
+    Morphogen.Cell.Service.create_book()
 
     children =
-      [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe] ++
+      [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe, Morphogen.Driver.Program] ++
         Morphogen.Placement.child_specs() ++
         configured(:otlp, Morphogen.Otlp.Receiver) ++
         configured(:door, Morphogen.Door) ++
@@ -90,16 +91,16 @@ defmodule Morphogen.Application do
 
     resources = for {name, spec} <- env(:resources), do: {name, fn -> Morphogen.Lease.start(name, spec) end}
 
-    containers =
-      for {name, spec} <- env(:containers), do: {name, fn -> Morphogen.Cell.Container.start(name, spec) end}
+    services =
+      for {name, spec} <- env(:services), do: {name, fn -> Morphogen.Cell.Service.start(name, spec) end}
 
     maintain =
       if opts = Application.get_env(:morphogen, :maintain),
         do: [{"maintain", fn -> Morphogen.Maintain.start(opts) end}],
         else: []
 
-    # a container tells the resource it needs how it is, so the resource is there first
-    Enum.reduce_while(resources ++ containers ++ cells ++ sessions ++ proxies ++ maintain, :ok, fn {name, start}, :ok ->
+    # a service tells the resource it needs how it is, so the resource is there first
+    Enum.reduce_while(resources ++ services ++ cells ++ sessions ++ proxies ++ maintain, :ok, fn {name, start}, :ok ->
       case start.() do
         {:ok, _} -> {:cont, :ok}
         {:error, {:already_started, _}} -> {:cont, :ok}

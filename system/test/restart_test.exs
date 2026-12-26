@@ -9,6 +9,9 @@ defmodule Morphogen.RestartTest do
     Morphogen.Observe,
     Morphogen.Kpi,
     Morphogen.Kpi.Writer,
+    Morphogen.Driver.Program,
+    Morphogen.Driver.Program.Names,
+    Morphogen.Driver.Program.Held,
     Morphogen.Placement.Local,
     Morphogen.Registry,
     Morphogen.CellSupervisor
