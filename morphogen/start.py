@@ -318,9 +318,9 @@ def _next(root: Path, part: str) -> list[str]:
     return ([*("Missing:", *(f"  - {x}" for x in need)), ""] if need else []) + ["Next:"] + [f"  {i}. {x}" for i, x in enumerate(steps, 1)]
 
 
-def ask(root: Path, text: str, because: str | None, kind: str) -> str:
+def ask(root: Path, text: str, because: str | None, kind: str, of: str | None = None, explore: list[str] | None = None) -> str:
     q = qs.Questions(root)
-    name = qs.ask_person(q, text, because, kind)
+    name = qs.ask_person(q, text, because, kind, of=of, explore=explore)
     if not name:
         return "asked before; `morphogen questions next .` lists what is open"
     base = (local_config(root).get("maintain") or {}).get("base", "main")

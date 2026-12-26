@@ -47,7 +47,6 @@ class _Strict(BaseModel):
 class CellLocal(_Strict):
     private: str | None = None
     search: str | None = None
-    selection: str | None = None      # what the improve loop chooses versions on (improve.py); no verdict reads it
     inputs: str | None = None
     verdicts: int | None = None       # how many verdicts the private set serves (judge.heldout); 0: no budget
     alpha: float | None = None        # the chance of a false pass across all of them

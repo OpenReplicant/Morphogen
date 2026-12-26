@@ -3,11 +3,8 @@
 morphogen.local.yaml."""
 
 import json
-import os
 import shutil
-import sys
 import tempfile
-import unittest.mock
 from pathlib import Path
 
 import yaml
@@ -16,7 +13,7 @@ from morphogen.documents import load_config
 from morphogen.evidence import Evidence
 from tests.catalog import FILE, dump
 from tests.fixture import SANDBOX, git, judge_mod
-from tests.fixture_scored import (CLASSIFY, CLASSIFY_BENCH, CLASSIFY_SCORE, CLASSIFY_SCORE_NOTES, CLASSIFY_TEST,
+from tests.fixture_scored import (CLASSIFY, CLASSIFY_BENCH, CLASSIFY_SCORE, CLASSIFY_TEST,
                                   CONTRACT_TEST, GOLD, INPUTS)
 
 CELLS_CONTRACT = CONTRACT_TEST.replace("targets/classify", "classify")
@@ -51,8 +48,7 @@ class CellsProject:
 
     target = "cell:classify"
 
-    def __init__(self, code: bool = False, search: bool = False, selection: int | None = None):
-        """`selection`: a second set for the improve loop to choose on, whose right threshold is this one."""
+    def __init__(self, code: bool = False, search: bool = False):
         self.tmp, self.code = Path(tempfile.mkdtemp()), code
         self.repo = self.tmp / "proj"
         self.repo.mkdir()
@@ -78,10 +74,6 @@ class CellsProject:
         local = {"cells": {"classify": {"private": str(self.private_dir)}}}
         if search:
             local["cells"]["classify"]["search"] = str(self.private_dir)
-        self.selection_dir = Path(tempfile.mkdtemp(prefix="morphogen-selection-"))
-        if selection is not None:
-            (self.selection_dir / "gold.json").write_text(json.dumps(["high" if x >= selection else "low" for x in INPUTS]))
-            local["cells"]["classify"]["selection"] = str(self.selection_dir)
         if SANDBOX == "none":
             local["unhidden_answers"] = True   # no container here: runs can read the answers (judge._check_runner)
         self.write("morphogen.local.yaml", yaml.safe_dump(local))   # never committed
@@ -126,78 +118,10 @@ class CellsProject:
         self.write("morphogen.local.yaml", yaml.safe_dump(local))
         self.cfg = load_config(self.repo)
 
-    def approve(self, optimizers):
-        """Commit `optimizers:` on the classify cell to main (the base the loop reads)."""
-        doc = cells_doc(self.code)
-        doc["cells"]["classify"]["optimizers"] = optimizers
-        self.write(FILE, dump(doc))
-        git(self.repo, "add", FILE)
-        git(self.repo, "commit", "-q", "-m", "approve optimizers")
-        self.cfg = load_config(self.repo)
-
     def close(self):
-        shutil.rmtree(self.selection_dir, ignore_errors=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
         shutil.rmtree(self.private_dir, ignore_errors=True)
 
 
 def commit_of(repo, ref="main") -> str:
     return judge_mod.resolve(repo, ref)
-
-
-# An agent for the improve loop's worker approach: it keeps the task it was given in $STEPS_DIR/tasks.jsonl and sets
-# THRESHOLD to the next number of $STEPS_DIR/steps.json. $STEPS_DIR/also.py, when there, runs too (what a cheat adds).
-STEP_WORKER = '''import json, os, re
-d = os.environ["STEPS_DIR"]
-task = json.load(open(os.environ["MORPHOGEN_TASK"]))
-open(d + "/tasks.jsonl", "a").write(json.dumps(task) + "\\n")
-steps = json.load(open(d + "/steps.json"))
-t = steps.pop(0)
-json.dump(steps, open(d + "/steps.json", "w"))
-p = "classify/classify.py"
-s = open(p).read()
-open(p, "w").write(re.sub(r"THRESHOLD = \\d+", f"THRESHOLD = {t}", s))
-if os.path.exists(d + "/also.py"):
-    exec(open(d + "/also.py").read())
-print(f"set it to {t}")
-'''
-
-
-class StepWorker:
-    """For a TestCase: the improve loop on the classifier, with the agent above."""
-
-    def project(self, **kw):
-        self.p = CellsProject(search=True, **kw)
-        self.addCleanup(self.p.close)
-        self.p.approve(["worker"])
-        self.d = Path(tempfile.mkdtemp(prefix="morphogen-steps-"))
-        self.addCleanup(shutil.rmtree, self.d, True)
-        (self.d / "worker.py").write_text(STEP_WORKER)
-        return self.p
-
-    def noting(self, **kw):
-        """A project whose scorer writes notes, each naming its question set: PRACTICE, CHOICE or HELDOUT."""
-        p = self.project(**kw)
-        practice = self.d / "practice"
-        shutil.copytree(p.private_dir, practice)
-        for d, mark in ((practice, "PRACTICE"), (p.selection_dir, "CHOICE"), (p.private_dir, "HELDOUT")):
-            (d / "mark.txt").write_text(mark)
-        # practice asks something else than the held-out answers do
-        gold = json.loads((practice / "gold.json").read_text())
-        (practice / "gold.json").write_text(json.dumps(gold[:-1] + ["low"]))
-        p.set_local(search=str(practice))
-        p.write("classify/score.py", CLASSIFY_SCORE_NOTES)
-        git(p.repo, "commit", "-qam", "a scorer with notes")
-        return p
-
-    def run_steps(self, steps, also="", archive=True, **kw):
-        from morphogen import improve
-        (self.d / "steps.json").write_text(json.dumps(steps))
-        (self.d / "also.py").write_text(also)
-        with unittest.mock.patch.dict(os.environ, {"STEPS_DIR": str(self.d)}):
-            return improve.improve(self.p.repo, self.p.cfg, "cell:classify", self.p.evidence, trials=len(steps), rounds=1,
-                                   proposals=self.d / "out", archive=archive,
-                                   worker_command=f"{sys.executable} {self.d / 'worker.py'}", **kw)
-
-    def tasks(self):
-        return [json.loads(x) for x in (self.d / "tasks.jsonl").read_text().splitlines()]

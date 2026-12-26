@@ -23,6 +23,12 @@
         "question": {"type": "string", "minLength": 1},
         "kind": {"enum": ["fix", "explain", "improve"], "description": "fix: something is broken. explain: something is not understood. improve: something could be better. They are tried in this order."},
         "of": {"type": "string", "description": "The part of the map it is about, as kind:namespace/name."},
+        "explore": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/Name"},
+          "description": "Whole alternatives are built for the part in `of`, side by side, and compared; new files are allowed within what the part may change. Each name is an option in the map that one author starts from; with none, each finds its own way."
+        },
         "asked": {
           "type": "object",
           "required": ["at", "because"],

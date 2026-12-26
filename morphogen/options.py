@@ -156,6 +156,14 @@ def listing(root: str | Path, questions: dict[str, dict] | None = None) -> dict[
     return out
 
 
+def starts(root: str | Path, part: str, names: list[str]) -> list[dict]:
+    """The options of a part that these names say, in that order, each with all of its description: where one who builds it starts."""
+    there = {str(e["metadata"]["name"]): e["metadata"] for e, fills in _map(Path(root))[1] if part in fills}
+    if gone := [n for n in names if n not in there]:
+        raise ValueError(f"not an option of {part} in the map: {', '.join(gone)}")
+    return [{"name": n, "description": " ".join(str(there[n].get("description") or "").split())} for n in names]
+
+
 def of_map(root: str | Path, questions: dict[str, dict] | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
     """For map.json: the options by part, not more than SHOWN in all, and the roles, which are not parts of the system, each with its own."""
     root = Path(root)

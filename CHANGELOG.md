@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A question can explore.** `maintain` was made for small, careful changes to a system in use. Where the question is which of several ways to go,
+  `morphogen ask "..." --of PART --explore OPTION ...` has a whole alternative built from each option of the map, `builders` at once (2), with new files allowed
+  within what the part may change. All are compared in one trial, and nothing leaves the clone until one held twice; then there is one pull request, for that one.
+- **What an author had when it was cut off is its answer.** One that ran out of time or money used to lose all that it had made. It now writes `offer.json` as
+  soon as it has something better, and `authors.log` in maintain's folder says what came of each try.
+- A trial that worked is not tried again before each author, for a day, while the system and the image are the same.
+- **Taken out: `morphogen improve`**, with its MCP tool, its events (`event.v1`), `optimizers:` on a cell and `selection` in `morphogen.local.yaml`. `maintain` does what it did, from a
+  question to a pull request, and its `escalate`, trials and lab came after it. The judge, `tune` and its optimizers stay as they were.
 - **The hopper looks for what can be tried, and weighs it.** `morphogen research setup` proposes goals, questions and search words from the map, tries the
   words on arXiv and puts them right once, for a person to strike from; `research terms` tells what each word finds and what came of it. `goals:` with
   weights in `research/watch.yaml` say what a claim would be worth, and tests go by worth times chance over hours. A term may be a list of phrases that
@@ -9,6 +17,7 @@
   Papers.
 - **The attack trial with a real agent** (demos/attack-trial/cascode): a loop of Cascode with a model of 35 billion parameters. In one round 7 of 50 attacks got
   through without Cascode's guard and none with it, and all the ordinary tasks were done.
+- Cascode at its #65: skills go by the standard v0.2 (one of v0.1 has to be changed and pinned again), and thinking has a limit by the kind of step.
 - Cascode at its #64: its page Today can list what waits for a person's yes in the lab, and what was said is in memory two seconds later.
 - **Programs beside containers** (system/docs/actors.md). `services:` takes the place of `containers:` and runs both by the same rules: kept running or by
   turns on the GPU, watched, started again later each time. A program ends with all that it started, also when Morphogen is killed, and may have a limit
