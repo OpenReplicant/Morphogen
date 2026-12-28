@@ -1,4 +1,4 @@
-"""The command line of Claude Code, for all that start it: constrained.py, hopper.py, optimize.py, improve.py and maintain.py.
+"""The command line of Claude Code, for all that start it: constrained.py, hopper.py, optimize.py and maintain.py.
 
 Every start is one printed run (`-p`) with the model and the tools named, no MCP server of the operator's and no saved session.
 What differs is the caller's to say. tests/test_claude.py has each caller's command line in full."""

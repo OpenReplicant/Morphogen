@@ -2,7 +2,7 @@
 next one, and refuses what comes before its time. What needs judgement (which decision, which cases, what to try) is for whoever is led: an agent with the
 `distill` skill, or a person. No step here calls a model.
 
-    morphogen distill new     ROOT NAME [--skill DIR]   # ROOT/distill/NAME.yaml, with the decision from the skill's system1/decisions.json
+    morphogen distill new     ROOT NAME [--skill DIR]   # ROOT/distill/NAME.yaml, with the decision from the skill's cascade/decisions.json
     morphogen distill next    ROOT NAME [--new N]       # the step it is at, what is missing, and the command that comes then
     morphogen distill measure ROOT NAME WHICH           # `now`, or a candidate, on the practice cases
     morphogen distill trial   ROOT NAME                 # the best candidate, as a question on the held-out cases, fixed
@@ -344,7 +344,7 @@ def _until(d: Distillation, step: int) -> None:
 # ------------------------------------------------------------------ new, measure, trial, check
 
 def _skill(folder: Path, name: str) -> dict:
-    f = folder / "system1" / "decisions.json"
+    f = folder / "cascade" / "decisions.json"
     if not f.is_file():
         raise DistillError(f"{f}: no such file")
     said = json.loads(f.read_text())

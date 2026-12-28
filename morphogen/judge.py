@@ -46,7 +46,6 @@ import secrets
 import shlex
 import shutil
 import statistics
-import subprocess
 import sys
 import tempfile
 import time

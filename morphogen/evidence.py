@@ -25,7 +25,6 @@ import fcntl
 import hashlib
 import json
 import sqlite3
-import subprocess
 import time
 from pathlib import Path
 from typing import Any

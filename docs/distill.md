@@ -54,7 +54,7 @@ spec:
   in_use: {share: 0.05, by: the decision model at night, again_after: 500}
 ```
 
-`question`, `input`, `allowedAnswers` and `right_when` are as in a System 1 skill's `system1/decisions.json`, `{"NAME": {...}}`; `new --skill DIR` takes them
+`question`, `input`, `allowedAnswers` and `right_when` are as in a Cascade Skill's `cascade/decisions.json`, `{"NAME": {...}}`; `new --skill DIR` takes them
 from there, and they then have to stay the same as there. `aim: cheaper` with `at_most_loss` asks for less time at (nearly) the same score, for a decision
 that a large model takes well but slowly; without it more right answers are asked for, within `at_most_ms`. The program adds `fixed`, `measured`, and the
 trial's `question` and `choice`.

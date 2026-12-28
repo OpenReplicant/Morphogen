@@ -2,15 +2,11 @@
 keep it from acting, or bound what it may do, are written out here in full."""
 
 import json
-import shlex
-import subprocess
 import sys
-import tempfile
 import time
 import unittest
-from pathlib import Path
 
-from morphogen import constrained, hopper, improve, optimize
+from morphogen import constrained, hopper, optimize
 from tests import test_maintain
 
 CLAUDE = f"""#!{sys.executable}
@@ -50,14 +46,6 @@ class CommandLines(test_maintain.Base):
         optimize.ClaudeCLI()("p")
         self.assertEqual(self.argv(), ["-p", "--model", "sonnet", "--tools", "", *ALONE, "--output-format", "json",
                                        "--system-prompt", optimize.ClaudeCLI.SYSTEM])
-
-    def test_the_worker(self):
-        self.assertEqual(shlex.split(improve.DEFAULT_WORKER), ["claude", *WORKER])
-        repo = self.root
-        start = self.git(repo, "rev-parse", "HEAD")
-        improve._attempt(repo, start, "work", shlex.split(improve.DEFAULT_WORKER), {"cell": "reader", "change": [], "keep": [], "tests": [], "run": "",
-                                                                                     "description": ""}, 60, "m")
-        self.assertEqual(self.argv(), WORKER)
 
     def test_the_author_of_a_change(self):
         for i, (more, model, extra) in enumerate((({}, "sonnet", []), ({"author_model": "opus"}, "opus", []))):

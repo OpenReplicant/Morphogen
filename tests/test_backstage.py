@@ -2,7 +2,6 @@
 settings and defaults on the System, options and roles, and the judge on a project whose catalog is split across
 files. Every catalog file the judge reads is a rule file: the integrity tests are here."""
 
-import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +13,7 @@ from morphogen import judge as judge_mod
 from morphogen.documents import DocumentError, load_config, rules_config
 from morphogen.project import Project, ProjectError
 from tests import catalog as catalog_mod
-from tests.fixture import CLASSIFY, CLASSIFY_BENCH, CLASSIFY_CELL, CONTRACT_TEST, ScoredProject, StructuredProject, git
+from tests.fixture import CLASSIFY, CLASSIFY_BENCH, StructuredProject, git
 
 HERE = Path(__file__).resolve().parent / "fixtures" / "backstage"
 BETTER = CLASSIFY.replace("THRESHOLD = 10", "THRESHOLD = 50")

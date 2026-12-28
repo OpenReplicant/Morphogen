@@ -15,7 +15,6 @@ the other's output without the other's code.
 |---|---|---|
 | map to Morphogen | Backstage entity files: `catalog-info.yaml` at the repository root and the files its `Location` entities name | [`schemas/morphogen-spec.v1.json`](../schemas/morphogen-spec.v1.json) for `spec.morphogen`; Backstage's own descriptor format for the rest |
 | Morphogen to map | evidence records: verdicts, probes, measurements | [`schemas/evidence-record.v1.json`](../schemas/evidence-record.v1.json) |
-| a running component to Morphogen | events: what a component's own monitor saw in use | `event.v1`: schemas/event.v1.json |
 
 ## Map to Morphogen: the catalog
 
@@ -70,8 +69,7 @@ facts observed about a cell: what was measured, what passed, what was refused an
   `gate` (who may merge a pass), `trust` (`measured`: the judge on the real system; `simulated`: on a
   model of it), `heldout` (the held-out set's digest and its verdict count), `at`, `seq`.
 - **Only the judge writes `measured` and `simulated`.** A mapper treats anything else in the log as a
-  claim, not a measurement. The improve loop writes one such kind, `version` (by `improve`): a version it tried,
-  with its parent in `refs.parent` and the seq of the judge's probe behind each score in `outcome.scores`.
+  claim, not a measurement.
 - **The chain.** Each record holds `seq`, `prev` (the previous record's `hash`; 64 zeros for the first)
   and `hash`: SHA-256 of the record's canonical JSON (keys sorted, separators `,` and `:`, UTF-8,
   without `hash`). A reader can check the whole chain with these rules alone.
@@ -90,31 +88,3 @@ no held-out cases, so sharing the file shares no answers. A mapper reads the fil
 end, every hash recomputed, is a chain again. The copy a mapper keeps shows it: `morphogen evidence --verify
 --against COPY.jsonl` names the first record the log no longer holds as the copy does. So a mapper should
 keep the lines it has read, not only what it derived from them.
-
-## A running component to Morphogen: events
-
-The improver's live Monitor. Any component in use (an agent harness, a service) appends one JSON object per line
-to an events file; the improver reads it as one optional trigger for its loop. A mapper may ingest the same
-file for knowledge (signature, diagnosis, fix, verdict), and offer what it learns back only as files.
-
-```json
-{"schema": "event.v1", "at": "2026-12-08T14:02:11Z", "source": "component:s1pair",
- "entity": "component:tau2-retail-skill", "cell": "tau2-retail-skill",
- "versions": {"harness": "09118fc", "skill": "5cf44756"}, "run": "runs/t2-pair-flash-precond-train74",
- "kind": "s2_invalid", "signature": "s2_invalid:unknown params requires__*",
- "detail": "unknown params ['requires__confirmed', 'requires__order_ok'] for exchange_delivered_order_items",
- "severity": "warn", "stop": false, "first_seen": true}
-```
-
-- Required: `schema`, `at`, `source`, `entity` (a Backstage reference, so a mapper joins it to the map),
-  `signature` (the normalised form events are grouped and matched by), `kind`, `severity`. Optional: `cell`,
-  `versions`, `run`, `detail`, `stop`, `first_seen`.
-- **Never in an event:** held-out cases or answers, reward, labels, scores. The judge never reads events; an
-  event can start a candidate, never decide one.
-- The component owns its events file and its own fast reactions (stop, retry); Morphogen only reads it.
-- Read by `morphogen improve --events FILE` (morphogen/events.py). A line that is not an `event.v1` record,
-  or that holds a key named like a score or held-out data at any depth (`reward`, `labels`, `gold`, `answers`,
-  `score`, ...), is reported and skipped.
-- **The router's output** is `diagnosis.v1`, one JSON object per line: `signature`, `cell`, `approach` (an
-  optimizer the cell approves, or `any`), `confidence` (0 to 1), `why`. A router given as a command reads the
-  first event of each signature (plus `count`) on standard input and writes these on standard output.

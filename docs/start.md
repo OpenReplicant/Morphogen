@@ -128,6 +128,19 @@ is given the part's files, so with `claude` they leave your machine; without `es
 - **The author's harness runs as you**, and only what it runs with the workbench's tool is in a container. With trials elsewhere (`trials:`), name a `sandbox` too for
   `author_way: coding-harness`.
 
+## Which of several ways?
+
+All of that is for small, careful changes to something in use. When the question is which of several ways to go, let it explore:
+
+```
+morphogen ask "Which way of searching finds the most?" --of search --explore by-words by-meaning
+```
+
+Each name is an option for that part in the map (docs/options.md). One author builds a whole alternative from each, `builders` of them at once (2), with new files allowed within what
+the part may change. Without names, each of `ideas` authors (2) finds a way of its own. All are compared in one trial, and the best is tried once more by itself. If it holds again you
+get one pull request, with what became of the others. If not you get none, and what was tried stays in maintain's clone. It takes `author_way: coding-harness`, and costs one author's
+time and money for each way: name few, the most promising first.
+
 ## The sandbox
 
 The author can only change the files that the map names, but what it writes there is run. `sandbox:` in `morphogen.local.yaml` says where:

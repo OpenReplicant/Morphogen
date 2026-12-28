@@ -2,7 +2,6 @@
 which answers calls that carry a key it knows and logs each (time, key, tokens), and a meter outside the
 repository that reads that log, as an operator's meter reads their gateway's own record."""
 
-import json
 import os
 import secrets
 import shutil

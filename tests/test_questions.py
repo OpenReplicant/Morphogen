@@ -249,6 +249,36 @@ class Proposing(Base):
         (self.q.root / "words.md").write_text("short\n")
         self.assertEqual(qs._patched(self.q, project, project.resolve("reader"), self.PATCH, reverse=True), ["words.md"])
 
+    def test_a_new_file_only_where_one_explores_and_nowhere_else(self):
+        (self.q.root / "catalog-info.yaml").write_text(yaml.safe_dump({
+            "apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "reader"},
+            "spec": {"type": "prompt", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": ["words.md", "way/**"]}}}))
+        project = qs.Project.load(self.q.root)
+
+        def patched(path, mode="100644", new=True, **kw):
+            text = f"diff --git a/{path} b/{path}\nnew file mode {mode}\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n"
+            return qs._patched(self.q, project, project.resolve("reader"), text, new=new, **kw)
+        self.assertEqual(patched("way/a/b.ex"), ["way/a/b.ex"])
+        self.assertFalse((self.q.root / "way").exists())
+        with self.assertRaisesRegex(qs.QuestionError, "only edits the text of files that are there"):
+            patched("way/b.ex", new=False)
+        (self.q.root / "out").symlink_to("/tmp")
+        for path, why in (("new.md", "outside"), ("questions/trials/reader.yaml", "outside|no such|exists"), ("morphogen.local.yaml", "outside"), ("way/.gitattributes", "not a place"),
+                          ("way/.git/hooks/pre-commit", "not a place|invalid path"), ("../way/x", "not a patch|not a place|invalid"), ("out/x", "not a place|outside")):
+            with self.assertRaisesRegex(qs.QuestionError, why):
+                patched(path)
+        for mode in ("120000", "160000"):
+            with self.assertRaisesRegex(qs.QuestionError, "or brings new ones"):
+                patched("way/link", mode)
+        (self.q.root / "way").mkdir()
+        (self.q.root / "way/a.ex").write_text("mine\n")
+        with self.assertRaisesRegex(qs.QuestionError, "does not apply"):        # it is there, and is not written over
+            patched("way/a.ex")
+        (self.q.root / "way/a.ex").write_text("x\n")
+        self.assertEqual(patched("way/a.ex", reverse=True), ["way/a.ex"])       # and it can be taken out again
+        with self.assertRaisesRegex(qs.QuestionError, "deletes none"):
+            qs._patched(self.q, project, project.resolve("reader"), "--- a/way/a.ex\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n", new=True)
+
     def test_what_held_is_asked_once_more_by_itself(self):
         qs.propose(self.q, self.name, self.offer())
         self.settle(self.name)

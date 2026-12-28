@@ -118,7 +118,7 @@ class Way(Base):
         self.assertEqual((self.at()["step"], len(self.at()["missing"])), (3, 2))
 
     def test_the_decision_of_a_skill(self):
-        f = self.root / "skills/desk/system1/decisions.json"
+        f = self.root / "skills/desk/cascade/decisions.json"
         f.parent.mkdir(parents=True)
         f.write_text(json.dumps({"refund": DECISION}))
         self.refused("no decision other; it has refund", distill.new, self.root, "other", "skills/desk")

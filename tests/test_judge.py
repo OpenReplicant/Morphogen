@@ -10,7 +10,6 @@ from pathlib import Path
 from morphogen import documents
 from morphogen import judge as judge_mod
 from morphogen.evidence import Evidence
-from tests.catalog import dump
 from tests.fixture import (CLASSIFY, COMPUTE, FAST, SETTINGS, TARGET, WRONG, GuardedProject, InputsProject,
                            SampleProject, ScoredProject, StructuredProject, git, parameter_project)
 

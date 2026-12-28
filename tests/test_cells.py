@@ -4,7 +4,6 @@ what the judged cell's scope names in `change`; everything else is the judge's."
 from pathlib import Path
 import unittest
 
-import yaml
 
 from morphogen import judge as judge_mod
 from morphogen import optimize as O
