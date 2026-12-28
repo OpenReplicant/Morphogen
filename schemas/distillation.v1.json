@@ -42,7 +42,7 @@
       "properties": {
         "decision": {
           "type": "object",
-          "description": "Step 1. The first four are those of a System 1 skill's system1/decisions.json.",
+          "description": "Step 1. The first four are those of a Cascade Skill's cascade/decisions.json.",
           "additionalProperties": false,
           "properties": {
             "question": {
