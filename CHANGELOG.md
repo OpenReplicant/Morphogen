@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- **A map that is the configuration** (`flows:`, system layer): a file says which blocks run (a graph's changes, a board with rules, a model) and how they are wired, and what runs follows it.
+- **A map that is the configuration** (`flows:`, system layer): a file says which blocks run (a graph's changes, a board with rules, a sense, a model) and how they are wired, and what runs follows it.
   The lab's new page Live map shows events going through, and with `edit: true` changes what the file gives options for: rules without a restart, a model by starting that block alone.
-  What cannot start leaves what ran, and the map says why.
+  What cannot start leaves what ran, and the map says why. A block that ends is started again by itself, later each time, and takes nothing else with it.
+  A sense tells one thing apart by the cheapest level that can and writes it back on the board; the page shows how often each level told it, and was right.
 - **A question can explore.** `maintain` was made for small, careful changes to a system in use. Where the question is which of several ways to go,
   `morphogen ask "..." --of PART --explore OPTION ...` has a whole alternative built from each option of the map, `builders` at once (2), with new files allowed
   within what the part may change. All are compared in one trial, and nothing leaves the clone until one held twice; then there is one pull request, for that one.

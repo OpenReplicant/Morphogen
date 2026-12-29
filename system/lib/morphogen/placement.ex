@@ -31,10 +31,12 @@ defmodule Morphogen.Placement do
 
   @doc """
   Starts `module` as the cell `name`. `module` must export `start_link(via_name, arg)`, as `Morphogen.Cell.Server`
-  and `Morphogen.Proxy` do. The cell is permanent: killed, it is restarted under the same name.
+  and `Morphogen.Proxy` do. The cell is permanent: killed, it is restarted under the same name. All cells share one
+  limit of restarts, past which all of them are started again; one that is started with `restart: :temporary` does not count there, and
+  whoever started it starts it again.
   """
-  def start(name, module, arg) do
-    spec = %{id: name, start: {module, :start_link, [via(name), arg]}, restart: :permanent}
+  def start(name, module, arg, opts \\ []) do
+    spec = %{id: name, start: {module, :start_link, [via(name), arg]}, restart: opts[:restart] || :permanent}
     backend().start_child(spec)
   end
 

@@ -25,6 +25,9 @@ defmodule Morphogen.Flow do
   again, and the reason is on the map. A file that is not right changes nothing.
 
   Blocks are cells under `Morphogen.Placement`, named `FLOW/BLOCK`; this process carries nothing of what goes between them, and when it fails they go on. The file is looked at each second.
+
+  **A block that ends** is started again by this process within a second, and when it ends again soon after, later each time, up to a minute. It never counts against the limit
+  of restarts that the other cells share, so a block that always fails takes nothing else with it. What was on its way to it waits.
   """
   use GenServer
   require Logger
@@ -32,6 +35,8 @@ defmodule Morphogen.Flow do
 
   @book :morphogen_flow_book
   @every 1_000
+  # the longest wait before a block that keeps ending is started again; one that ran this long begins anew
+  @longest 60_000
 
   @doc "Creates the table of what runs and what it did, called once as the application starts, so that no restart loses it."
   def create_book, do: :ets.new(@book, [:named_table, :public, :set])
@@ -46,8 +51,8 @@ defmodule Morphogen.Flow do
   def names, do: for({{:flow, name}, _} <- :ets.tab2list(@book), do: name) |> Enum.sort()
 
   @doc """
-  How a flow stands, without asking any process: its `"about"`, the `"error"` of its file, and its `"blocks"`, each with `"name"`, `"kind"`, `"about"`, `"to"`, `"options"`, the `"wanted"` settings and
-  those that are `"running"`, the `"status"` (`"up"` or `"down"`), an `"error"`, how many events it has `"seen"`, and of a model how many it `"answered"`, and the last answer's `"ms"`. `nil` when there is none.
+  How a flow stands, without asking any process: its `"about"`, the `"error"` of its file, and its `"blocks"`, each with `"name"`, `"kind"`, `"about"`, `"to"`, the `"types"` of events that a wire carries when not all, `"options"`, the `"wanted"` settings and
+  those that are `"running"`, the `"status"` (`"up"` or `"down"`), an `"error"`, how often it `"ended"` by itself, how many events it has `"seen"`, and of a model how many it `"answered"`, the last answer's `"ms"`, and of a sense how each of its `"levels"` did (`Cascode.Sense.record/1`). `nil` when there is none.
   """
   def read(flow) do
     with [{_, %{"blocks" => blocks} = known}] <- :ets.lookup(@book, {:flow, flow}) do
@@ -64,12 +69,15 @@ defmodule Morphogen.Flow do
       "name" => name,
       "kind" => block["kind"],
       "about" => block["about"],
-      "to" => block["to"] || [],
+      "to" => for({to, _} <- Block.to(block), do: to),
+      "types" => for({to, types} <- Block.to(block), types, into: %{}, do: {to, types}),
+      "levels" => kept({:levels, flow, name}),
       "options" => block["options"] || %{},
       "wanted" => block["settings"],
       "running" => running(flow, name)["settings"],
       "status" => if(Placement.whereis(Block.id(flow, name)), do: "up", else: "down"),
       "error" => kept({:error, flow, name}),
+      "ended" => kept({:ended, flow, name}) || 0,
       "seen" => kept({:seen, flow, name}) || 0,
       "answered" => kept({:answered, flow, name}) || 0,
       "ms" => kept({:ms, flow, name})
@@ -99,7 +107,7 @@ defmodule Morphogen.Flow do
     if kept({:flow, name}) == nil,
       do: keep({:flow, name}, %{"name" => name, "about" => nil, "error" => nil, "blocks" => []})
 
-    {:ok, %{name: name, file: file, text: nil, boards: %{}}, {:continue, :look}}
+    {:ok, %{name: name, file: file, text: nil, boards: %{}, ended: %{}}, {:continue, :look}}
   end
 
   @impl true
@@ -149,7 +157,50 @@ defmodule Morphogen.Flow do
       {:ok, text} -> taken(s, text)
       {:error, why} -> wrong(s, why)
     end
+    |> revive()
     |> watch()
+  end
+
+  # `ended`: of each block that ended, how often in a row and when it was last started again
+  defp revive(s) do
+    now = System.monotonic_time(:millisecond)
+
+    ended =
+      for {{:runs, flow, name}, block} <- :ets.tab2list(@book), flow == s.name, reduce: %{} do
+        all ->
+          up? = Placement.whereis(Block.id(flow, name)) != nil
+
+          case {up?, s.ended[name]} do
+            {true, nil} -> all
+            {true, {_, at}} when now - at > @longest -> all
+            {true, was} -> Map.put(all, name, was)
+            {false, was} -> Map.put(all, name, revived(flow, block, was, now))
+          end
+      end
+
+    %{s | ended: ended}
+  end
+
+  defp revived(flow, %{"name" => name} = block, was, now) do
+    {times, last} = was || {0, nil}
+
+    if last && now - last < min(@longest, @every * 2 ** min(times, 10)) do
+      was
+    else
+      count({:ended, flow, name})
+
+      case start(flow, block) do
+        :ok ->
+          wanted = Enum.find(kept({:flow, flow})["blocks"], &(&1["name"] == name))
+          if wanted && Block.same?(wanted, block), do: keep({:error, flow, name}, nil)
+          say(flow, name, "started")
+
+        {:error, why} ->
+          failed(flow, name, why)
+      end
+
+      {times + 1, now}
+    end
   end
 
   defp taken(s, text) do
@@ -182,7 +233,10 @@ defmodule Morphogen.Flow do
 
     for name <- gone do
       Placement.stop(Block.id(flow, name))
-      for key <- [:runs, :error, :seen, :answered, :ms, :cursor], do: :ets.delete(@book, {key, flow, name})
+
+      for key <- [:runs, :error, :ended, :seen, :answered, :ms, :levels, :cursor],
+          do: :ets.delete(@book, {key, flow, name})
+
       say(flow, name, "gone")
     end
 
@@ -225,12 +279,12 @@ defmodule Morphogen.Flow do
     Placement.stop(id)
     keep({:runs, flow, name}, block)
 
-    case Placement.start(id, Block, {flow, name}) do
+    case Placement.start(id, Block, {flow, name}, restart: :temporary) do
       {:ok, _} ->
         :ok
 
       {:error, why} ->
-        {:error, Block.why(why)}
+        {:error, why |> Block.why() |> Block.without_keys(block)}
     end
   end
 

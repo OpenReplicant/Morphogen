@@ -71,7 +71,26 @@ Change the file, or on the page Live map a setting that the file gives `options`
 what it had not answered it answers then. What cannot start leaves what ran, and the map shows both and why. Morphogen starts, wires and watches the blocks; the events go from one to
 the next without it (`Cascode.Session`, `Cascode.Board`, `Cascode.Source.Graph`).
 
-Not yet: adding or connecting blocks on the page, and blocks that are programs or containers. A board that is started again begins empty.
+**A sense** is a block that tells one thing apart: a board tells it of something, and it writes a label back there, with how sure it is, for another rule to want. Rules are tried first,
+then a model if it has one. A wire from a board may carry only some types of events, so each block hears what it is for:
+
+```json
+{"name": "context", "kind": "board", "to": [{"block": "mood", "types": ["message.new"]}, {"block": "advice", "types": ["message.angry"]}],
+ "settings": {"rules": {
+   "new": {"where": [{"as": "message", "type": "Message"}], "give": {"type": "message.new", "data": {"text": "{message.text}"}}},
+   "angry": {"where": [{"as": "message", "type": "Message"}, {"as": "mood", "of": "message", "link": "mood", "when": {"field": "name", "eq": "angry"}}],
+             "give": {"type": "message.angry", "data": {"text": "{message.text}"}}}}}},
+{"name": "mood", "kind": "sense", "to": ["context"],
+ "settings": {"labels": {"angry": "complains, or threatens to leave", "calm": "anything else"}, "ledger": "/state/mood.jsonl",
+   "rules": [{"when": {"field": "data.text", "matches": "(?i)lawyer"}, "action": "angry", "confidence": 0.9}],
+   "gateway": "http://gateway:8080/v1", "key_env": "GATEWAY_KEY", "model": "local-llm/small", "local": ["local-llm"]}}
+```
+
+The page shows how often each level told it and how often it was right, as far as somebody said so (`Cascode.Sense.correct/3`).
+
+**A block that ends** is started again within a second, and when it keeps ending, later each time, up to a minute. It does not count against the restarts of the other cells.
+
+Not yet: correcting a sense, and adding or connecting blocks, on the page, and blocks that are programs or containers. A board that is started again begins empty.
 
 ## Watching
 

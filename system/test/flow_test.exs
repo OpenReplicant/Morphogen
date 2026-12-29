@@ -222,6 +222,88 @@ defmodule Morphogen.FlowTest do
     assert Enum.map(~w(orders context advice), &pid(ctx, &1)) == was
   end
 
+  test "blocks that end again and again are started again, later each time, and take nothing else with them", ctx do
+    started(ctx)
+    cells = Process.whereis(Morphogen.CellSupervisor)
+    flow = Placement.whereis({:flow, ctx.name})
+    names = ~w(orders context advice)
+
+    # six ends in some seconds, where the cells' supervisor takes three
+    for _ <- 1..2 do
+      was = Enum.map(names, &pid(ctx, &1))
+      Enum.each(was, &Process.exit(&1, :kill))
+      eventually(fn -> Enum.all?(names, &(pid(ctx, &1) not in [nil | was])) end, 6_000)
+    end
+
+    assert Process.whereis(Morphogen.CellSupervisor) == cells and Placement.whereis({:flow, ctx.name}) == flow
+    assert block(ctx, "advice")["ended"] == 2
+
+    # the third is not at the next look
+    Process.exit(pid(ctx, "advice"), :kill)
+    Process.sleep(1_500)
+    assert %{"status" => "down"} = block(ctx, "advice")
+
+    # but a change of the map does not wait
+    assert :ok = Flow.set(ctx.name, "advice", "model", "m/large")
+    assert %{"status" => "up"} = block(ctx, "advice")
+    :ok = Board.add(board(ctx), invoice("seven", "late"))
+    assert_receive {:asked, "m/large", _}, 3_000
+  end
+
+  test "a sense tells something apart for the rules of its board, and only what it was wired for reaches a block",
+       ctx do
+    new = %{
+      "where" => [%{"as" => "i", "type" => "Invoice"}],
+      "give" => %{"type" => "invoice.new", "data" => %{"text" => "{i.name}"}}
+    }
+
+    big = %{
+      "where" => [
+        %{"as" => "i", "type" => "Invoice"},
+        %{"as" => "s", "of" => "i", "link" => "how_big", "when" => %{"field" => "name", "eq" => "big"}}
+      ],
+      "give" => %{"type" => "invoice.big", "data" => %{"text" => "big: {i.name}"}}
+    }
+
+    [orders, context, advice] = ctx.blocks
+    wires = [%{"block" => "how-big", "types" => ["invoice.new"]}, %{"block" => "advice", "types" => ["invoice.big"]}]
+
+    sense = %{
+      "name" => "how-big",
+      "kind" => "sense",
+      "to" => ["context"],
+      "settings" => %{
+        "labels" => ["big", "small"],
+        "ledger" => Path.join(ctx.dir, "s.jsonl"),
+        "rules" => [
+          %{"when" => %{"field" => "data.text", "matches" => "^big"}, "action" => "big", "confidence" => 0.9},
+          %{"when" => %{"field" => "data.text", "matches" => "^small"}, "action" => "small", "confidence" => 0.9}
+        ]
+      }
+    }
+
+    context = context |> Map.put("to", wires) |> put_in(["settings", "rules"], %{"new" => new, "big" => big})
+    File.write!(ctx.map, JSON.encode!(%{"blocks" => [orders, context, sense, advice]}))
+    on_exit(fn -> Placement.stop("#{ctx.name}/how-big") end)
+    started(ctx)
+    :ok = Board.add(board(ctx), invoice("small one", "x"))
+    :ok = Board.add(board(ctx), invoice("neither", "x"))
+    :ok = Board.add(board(ctx), invoice("big one", "x"))
+    assert_receive {:asked, _, asked}, 3_000
+    assert asked =~ "big: big one"
+    refute_receive {:asked, _, _}, 200
+    assert %{"seen" => 3, "answered" => 2, "levels" => levels} = block(ctx, "how-big")
+    assert levels["rule_match"]["told"] == 2 and levels["nobody"]["told"] == 1
+
+    [%{"s" => [%{"props" => %{"decision" => seq}}]}] = Board.find(board(ctx), big["where"])
+    assert :ok = Cascode.Sense.correct(Placement.via("#{ctx.name}/how-big"), seq, "small")
+    eventually(fn -> Board.find(board(ctx), big["where"]) == [] end)
+    eventually(fn -> block(ctx, "how-big")["levels"]["rule_match"]["wrong"] == 1 end)
+
+    html = Morphogen.Page.html(ctx.dir, DateTime.utc_now(), :flows, %{"flow" => ctx.name, "part" => "how-big"})
+    assert html =~ "Tells apart" and html =~ "0 right and 1 wrong" and html =~ "invoice.new"
+  end
+
   test "the page shows a flow, and changes it only where the configuration lets it", ctx do
     started(ctx)
     at = %{"flow" => ctx.name, "part" => "advice"}
@@ -250,6 +332,15 @@ defmodule Morphogen.FlowTest do
            |> elem(1) =~ "the rule"
   end
 
+  test "no key gets into the words about what went wrong" do
+    System.put_env("FLOW_TEST_KEY", "k3y-of-the-test")
+    on_exit(fn -> System.delete_env("FLOW_TEST_KEY") end)
+    words = Flow.Block.why(%ArgumentError{message: "bad: [api_key: \"k3y-of-the-test\"]"})
+
+    assert Flow.Block.without_keys(words, %{"settings" => %{"key_env" => "FLOW_TEST_KEY"}}) ==
+             ~s(bad: [api_key: "[FLOW_TEST_KEY]"])
+  end
+
   test "what is not a flow says why" do
     bad = fn block ->
       Flow.check(
@@ -266,6 +357,11 @@ defmodule Morphogen.FlowTest do
     assert {:error, "the block a: it has no setting run"} = bad.(%{"settings" => %{"rules" => %{}, "run" => "rm"}})
     assert {:error, "the block a: `to` names" <> _} = bad.(%{"to" => ["b"]})
     assert {:error, _} = bad.(%{"name" => "../x"})
+
+    sense =
+      &%{"kind" => "sense", "to" => ["a"], "settings" => Map.merge(%{"labels" => ["x", "y"], "ledger" => "l"}, &1)}
+
+    assert {:error, "the block a: `to` names" <> _} = bad.(sense.(%{}))
     model = %{"kind" => "model", "settings" => %{"gateway" => "http://g/v1", "model" => "m", "ledger" => "l"}}
 
     assert {:error, "the block a: gateway is only changed in the file"} =

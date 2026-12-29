@@ -7,7 +7,7 @@ defmodule Morphogen.Page.Flows do
   use Phoenix.Component
   alias Morphogen.{Flow, Observe}
 
-  @groups [{"graph", "Comes in"}, {"board", "What is so now"}, {"model", "Decides"}]
+  @groups [{"graph", "Comes in"}, {"board", "What is so now"}, {"sense", "Tells apart"}, {"model", "Decides"}]
 
   @doc "The flow `name`, or the first one; `nil` when there is none."
   def read(name) do
@@ -62,8 +62,15 @@ defmodule Morphogen.Page.Flows do
             %{id: b["name"], group: group(b), title: b["name"], about: short(b)}
             |> Map.merge(if(well?(b), do: %{}, else: %{mark: "warn"}))
         ),
-      links: for(b <- flow["blocks"], to <- b["to"], do: %{from: b["name"], to: to})
+      links: for(b <- flow["blocks"], to <- b["to"], do: wire(b, to))
     }
+  end
+
+  defp wire(b, to) do
+    case b["types"][to] do
+      nil -> %{from: b["name"], to: to}
+      types -> %{from: b["name"], to: to, label: Enum.join(types, ", ")}
+    end
   end
 
   defp group(%{"kind" => "conversation"}), do: "model"
@@ -75,6 +82,7 @@ defmodule Morphogen.Page.Flows do
   defp short(%{"error" => e}) when e != nil, do: "not as wanted"
   defp short(%{"kind" => "graph"} = b), do: URI.parse(b["running"]["url"]).host
   defp short(%{"kind" => "board"} = b), do: b["running"]["rules"] |> map_size() |> many("rule")
+  defp short(%{"kind" => "sense"} = b), do: b["running"]["labels"] |> Enum.count() |> many("label")
   defp short(%{"kind" => "model"} = b), do: b["running"]["model"]
   defp short(%{"kind" => "conversation"} = b), do: b["running"]["cell"]
 
@@ -149,8 +157,13 @@ defmodule Morphogen.Page.Flows do
       <p :if={@said == :ok} role="status" class="state">Changed, and in use now.</p>
       <dl class="points">
         <div><dt>Now</dt><dd><b class={["is", @b["status"]]}>{if @b["status"] == "up", do: "running", else: "does not run"}</b></dd></div>
-        <div :if={@b["kind"] in ["board", "model"]}><dt>{if @b["kind"] == "board", do: "Writes", else: "Events"}</dt><dd>{@b["seen"]}</dd></div>
-        <div :if={@b["kind"] == "model"}><dt>Answered</dt><dd>{@b["answered"]}{if @b["ms"], do: ", the last in #{Float.round(@b["ms"] / 1000, 1)} s"}</dd></div>
+        <div :if={@b["ended"] > 0}><dt>Ended by itself</dt><dd>{@b["ended"]} times, and was started again</dd></div>
+        <div :if={@b["kind"] in ["board", "sense", "model"]}><dt>{if @b["kind"] == "board", do: "Writes", else: "Events"}</dt><dd>{@b["seen"]}</dd></div>
+        <div :if={@b["levels"] not in [nil, %{}]}>
+          <dt>Told by</dt>
+          <dd><span :for={{level, n} <- Enum.sort_by(@b["levels"], fn {_, n} -> -n["told"] end)}>{level(level)}: {n["told"]}{judged(n)}<br /></span></dd>
+        </div>
+        <div :if={@b["kind"] in ["sense", "model"]}><dt>{if @b["kind"] == "sense", do: "Told", else: "Answered"}</dt><dd>{@b["answered"]}{if @b["ms"], do: ", the last in #{Float.round(@b["ms"] / 1000, 1)} s"}</dd></div>
         <div :for={{name, value} <- Enum.sort(@b["wanted"])}>
           <dt>{name}</dt>
           <dd>
@@ -162,6 +175,16 @@ defmodule Morphogen.Page.Flows do
     </section>
     """
   end
+
+  # a sense's levels, in words
+  defp level("exact_cache"), do: "what was corrected before"
+  defp level("rule_match"), do: "a rule"
+  defp level("system2"), do: "the model"
+  defp level("nobody"), do: "nobody could"
+  defp level(other), do: other
+
+  defp judged(%{"right" => 0, "wrong" => 0}), do: ""
+  defp judged(n), do: " (#{n["right"]} right and #{n["wrong"]} wrong, of those that somebody judged)"
 
   defp setting(%{options: options} = assigns) when is_list(options) do
     ~H"""

@@ -4,18 +4,24 @@ defmodule Morphogen.Flow.Block do
 
   - `graph`, the changes of a Graphboard as events (`Cascode.Source.Graph`): `url`, `wants`, and if need be `key_env`, `quiet`, `each`, `limit`;
   - `board`, what is so now, with rules that tell when something becomes so (`Cascode.Board`): `rules`, which change while it runs, and if need be `attention`, `most`, `keep_ms`;
+  - `sense`, which tells one thing apart about what a board tells it of, and writes the label back there (`Cascode.Sense`; its name is the block's, with `_` for `-`): `labels`,
+    `ledger`, and if need be `asks`, `rules` (tried first, `Cascode.Tier.RuleMatch`), and for the rest a `model` with the settings that a block `model` has;
   - `model`, a language model that is asked about each event and has no tools (`Cascode.Session`, as the cell `Morphogen.Cell.Session`): `gateway`, `model`, `ledger`, and if need be `key_env`, `private_key_env`,
     `local`, `prompt`, `tokens`, `time`, and `private` (`true` unless it says `false`): then only models of the `local` providers;
   - `conversation`, a session that runs here already (`:sessions`), by its name, `cell`. It is not started or changed from here.
 
-  A `graph` goes to boards, models and conversations, a `board` to models and conversations.
+  A `graph` goes to boards, models and conversations, a `board` to senses, models and conversations, a `sense` to one board. In `to` stands the name of a block, or
+  `{"block": "mood", "types": ["message.new"]}` for a wire that carries only events of these types.
   """
+  alias Cascode.{Condition, Sense, Tier}
   alias Morphogen.{Cell, Flow, Placement}
 
   # what each kind needs, what it may have, and where it may lead
   @kinds %{
     "graph" => {~w(url wants), ~w(key_env quiet each limit), ~w(board model conversation)},
-    "board" => {~w(rules), ~w(attention most keep_ms), ~w(model conversation)},
+    "board" => {~w(rules), ~w(attention most keep_ms), ~w(sense model conversation)},
+    "sense" =>
+      {~w(labels ledger), ~w(asks rules gateway model key_env private_key_env local tokens time private), ~w(board)},
     "model" => {~w(gateway model ledger), ~w(key_env private_key_env local prompt tokens time private), []},
     "conversation" => {~w(cell), [], []}
   }
@@ -39,7 +45,7 @@ defmodule Morphogen.Flow.Block do
   defp wrong(%{"name" => name, "kind" => kind, "settings" => %{} = settings} = block, kinds)
        when is_binary(name) and is_map_key(@kinds, kind) do
     {needs, may, leads} = @kinds[kind]
-    to = block["to"] || []
+    to = to(block)
     options = block["options"] || %{}
 
     why =
@@ -53,11 +59,14 @@ defmodule Morphogen.Flow.Block do
         (more = Map.keys(settings) -- (needs ++ may)) != [] ->
           "it has no setting #{Enum.join(more, ", ")}"
 
-        not (is_list(to) and Enum.all?(to, &(kinds[&1] in leads))) ->
+        not (is_list(to) and Enum.all?(to, fn {name, types} -> kinds[name] in leads and types?(types) end)) ->
           "`to` names blocks of #{Enum.join(leads, ", ")}"
 
-        kind == "graph" and length(to) != 1 ->
+        kind in ~w(graph sense) and length(to) != 1 ->
           "`to` names one block"
+
+        kind != "board" and Enum.any?(to, &elem(&1, 1)) ->
+          "only a wire from a board has `types`"
 
         not (is_map(options) and Enum.all?(options, &option?/1)) ->
           "an option is a list, a `min` and a `max`, or \"any\""
@@ -83,6 +92,23 @@ defmodule Morphogen.Flow.Block do
 
   defp wrong(_, _), do: "a block has a `name`, a `kind` and `settings`"
 
+  @doc "What a block is wired to: `[{name, types}]`, with `nil` for every type; `nil` when `to` is not well formed."
+  def to(block) do
+    with to when is_list(to) <- block["to"] || [] do
+      for wire <- to do
+        case wire do
+          %{"block" => name, "types" => types} when map_size(wire) == 2 -> {name, types}
+          name -> {name, nil}
+        end
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  defp types?(nil), do: true
+  defp types?(types), do: is_list(types) and types != [] and Enum.all?(types, &(is_binary(&1) and &1 != ""))
+
   defp option?({_, values}) when is_list(values), do: values != []
   defp option?({_, %{"min" => a, "max" => b}}), do: is_number(a) and is_number(b) and a <= b
   defp option?({_, any}), do: any == "any"
@@ -94,7 +120,23 @@ defmodule Morphogen.Flow.Block do
     e in ArgumentError -> e.message
   end
 
+  defp settings_wrong("sense", settings) do
+    for rule <- settings["rules"] || [], do: Condition.check!(rule["when"])
+    Sense.check!(sense("x", nil, settings))
+    if is_nil(settings["gateway"]) != is_nil(settings["model"]), do: "a `model` goes with its `gateway`"
+  rescue
+    e in ArgumentError -> e.message
+    _ -> "`rules` is a list of rules, each with `when`, `action` and `confidence`"
+  end
+
   defp settings_wrong(_, _), do: nil
+
+  defp sense(name, board, settings) do
+    rules = if settings["rules"], do: [{Tier.RuleMatch, rules: settings["rules"]}], else: []
+
+    [sense: String.replace(name, "-", "_"), board: board || :none, ledger_path: settings["ledger"]] ++
+      [labels: settings["labels"], tiers: rules] ++ given(settings, [:asks])
+  end
 
   ## Changing one
 
@@ -123,12 +165,25 @@ defmodule Morphogen.Flow.Block do
   def why({:shutdown, why}), do: why(why)
   def why(_), do: "it did not start; the log says more"
 
+  @doc "The words without any key that the block was given, wherever they come from: they go to the log and the page."
+  def without_keys(words, %{"settings" => settings}) do
+    for k <- ~w(key_env private_key_env), name = settings[k], key = System.get_env(name), key != "", reduce: words do
+      words -> String.replace(words, key, "[#{name}]")
+    end
+  end
+
   ## Starting one
 
   @doc false
   def start_link(via, {flow, name}) do
     %{"kind" => kind, "settings" => settings} = block = Flow.running(flow, name)
-    to = for t <- block["to"] || [], do: goes(flow, t)
+
+    to =
+      for {t, types} <- to(block) do
+        if types,
+          do: {goes(flow, t), %{"any" => for(type <- types, do: %{"exact" => %{"type" => type}})}},
+          else: goes(flow, t)
+      end
 
     with :ok <- keys(settings), do: run(kind, via, {flow, name}, settings, to, block)
   end
@@ -172,31 +227,26 @@ defmodule Morphogen.Flow.Block do
     |> Cascode.Board.start_link()
   end
 
-  defp run("model", via, {flow, name}, settings, _, block) do
-    private? = settings["private"] != false
+  defp run("sense", via, {flow, name}, settings, [board], block) do
+    model = if settings["model"], do: [model: asked(settings)], else: []
+    own = sense(name, board, settings) ++ model
+    keep = {:levels, flow, name}
 
-    keys =
-      for {k, from} <- [api_key: "key_env", private_key: "private_key_env"],
-          n = settings[from],
-          do: {k, System.fetch_env!(n)}
-
-    tier =
-      [gateway: settings["gateway"], model: settings["model"], tools: []]
-      |> Keyword.merge(given(settings, ~w(local prompt tokens time)a))
-      |> Keyword.merge(keys)
-      |> Keyword.merge(if(private?, do: [], else: [unmarked: :open]))
-
+    # in the session's own process, as `Cascode.Sense.loop/1` wants it
     loop = fn ->
-      [ledger_path: settings["ledger"], hooks: counted(flow, name), tiers: [{Cascode.Tier.System2, tier}]]
+      Flow.keep(keep, Sense.record(settings["ledger"]))
+      Sense.loop(own ++ [hooks: counted(flow, name, settings["ledger"])])
     end
 
-    spec = %{
-      intent: block["about"] || "a block of the flow #{flow}",
-      kpis: %{},
-      privacy: if(private?, do: :local_only, else: :any_provider)
-    }
+    session(via, {flow, name}, settings, block, loop)
+  end
 
-    Cell.Session.start_link(via, {id(flow, name), spec, [loop: loop]})
+  defp run("model", via, {flow, name}, settings, _, block) do
+    loop = fn ->
+      [ledger_path: settings["ledger"], hooks: counted(flow, name), tiers: [{Tier.System2, asked(settings)}]]
+    end
+
+    session(via, {flow, name}, settings, block, loop)
   end
 
   # it stands for one that has a cell of its own, whose name this is
@@ -206,26 +256,65 @@ defmodule Morphogen.Flow.Block do
       else: {:error, {:not_here, "no conversation #{cell} runs here"}}
   end
 
-  defp given(settings, names), do: for(n <- names, (v = settings[to_string(n)]) != nil, do: {n, v})
+  # how a model is asked, by the settings
+  defp asked(settings) do
+    keys =
+      for {k, from} <- [api_key: "key_env", private_key: "private_key_env"],
+          n = settings[from],
+          do: {k, System.fetch_env!(n)}
 
-  # how many came, how many were answered and how long the last took; nothing of what was said
-  defp counted(flow, name) do
-    pid = spawn_link(fn -> counting(flow, name, nil) end)
-    for event <- ~w(UserPromptSubmit PostDecision), do: {event, pid}
+    [gateway: settings["gateway"], model: settings["model"], tools: []]
+    |> Keyword.merge(given(settings, ~w(local prompt tokens time)a))
+    |> Keyword.merge(keys)
+    |> Keyword.merge(if(settings["private"] != false, do: [], else: [unmarked: :open]))
   end
 
-  defp counting(flow, name, since) do
+  defp session(via, {flow, name}, settings, block, loop) do
+    spec = %{
+      intent: block["about"] || "a block of the flow #{flow}",
+      kpis: %{},
+      privacy: if(settings["private"] != false, do: :local_only, else: :any_provider)
+    }
+
+    Cell.Session.start_link(via, {id(flow, name), spec, [loop: loop]})
+  end
+
+  defp given(settings, names), do: for(n <- names, (v = settings[to_string(n)]) != nil, do: {n, v})
+
+  # how many came, how many were answered, how long the last took, and of a sense how each level did; nothing of what was said
+  defp counted(flow, name, ledger \\ nil) do
+    pid = spawn_link(fn -> counting({flow, name, ledger}, nil) end)
+    for event <- ~w(UserPromptSubmit PostDecision PostOutcome), do: {event, pid}
+  end
+
+  defp counting({flow, name, ledger} = who, since) do
     now = System.monotonic_time(:millisecond)
 
     receive do
       {:cascode, %{"event" => "UserPromptSubmit"}} ->
         Flow.count({:seen, flow, name})
-        counting(flow, name, System.monotonic_time(:millisecond))
+        counting(who, System.monotonic_time(:millisecond))
 
       {:cascode, %{"event" => "PostDecision"} = d} ->
-        if d["action"], do: Flow.count({:answered, flow, name})
+        told? = d["action"] not in [nil, "unknown"]
+        if told?, do: Flow.count({:answered, flow, name})
         Flow.keep({:ms, flow, name}, System.monotonic_time(:millisecond) - (since || now))
-        counting(flow, name, nil)
+        if ledger, do: level(who, if(told?, do: d["tier"], else: "nobody"))
+        counting(who, nil)
+
+      # rare, and only the ledger has whose answer it was
+      {:cascode, %{"event" => "PostOutcome", "outcome" => %{"result" => _}}} when ledger != nil ->
+        Flow.keep({:levels, flow, name}, Sense.record(ledger))
+        counting(who, since)
+
+      _ ->
+        counting(who, since)
     end
+  end
+
+  defp level({flow, name, _}, level) do
+    levels = Flow.kept({:levels, flow, name}) || %{}
+    one = %{"told" => 1, "right" => 0, "wrong" => 0}
+    Flow.keep({:levels, flow, name}, Map.update(levels, level, one, &Map.update!(&1, "told", fn n -> n + 1 end)))
   end
 end
