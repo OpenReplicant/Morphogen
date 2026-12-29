@@ -31,6 +31,8 @@ defmodule Morphogen.Application do
   (`Morphogen.Lease`); `:engine` is the container engine's socket (`Morphogen.Engine`) and `:door` where requests for
   them come in (`Morphogen.Door`).
 
+  `:flows` are files that say which blocks run and how they are wired, and what runs follows them (`Morphogen.Flow`).
+
   `:maintain` runs `morphogen maintain` on a timer, which turns the work items into pull requests (`Morphogen.Maintain`).
   `:page` shows where its questions stand (`Morphogen.Page`).
   """
@@ -44,6 +46,7 @@ defmodule Morphogen.Application do
     if Code.ensure_loaded?(backend) and function_exported?(backend, :create_book, 0), do: backend.create_book()
     Morphogen.Lease.create_book()
     Morphogen.Cell.Service.create_book()
+    Morphogen.Flow.create_book()
 
     children =
       [Morphogen.Kpi.Writer, Morphogen.Kpi, Morphogen.Observe, Morphogen.Driver.Program] ++
@@ -94,13 +97,17 @@ defmodule Morphogen.Application do
     services =
       for {name, spec} <- env(:services), do: {name, fn -> Morphogen.Cell.Service.start(name, spec) end}
 
+    # after the conversations that they may lead to
+    flows = for file <- env(:flows), do: {file, fn -> Morphogen.Flow.start(file) end}
+
     maintain =
       if opts = Application.get_env(:morphogen, :maintain),
         do: [{"maintain", fn -> Morphogen.Maintain.start(opts) end}],
         else: []
 
     # a service tells the resource it needs how it is, so the resource is there first
-    Enum.reduce_while(resources ++ services ++ cells ++ sessions ++ proxies ++ maintain, :ok, fn {name, start}, :ok ->
+    Enum.reduce_while(resources ++ services ++ cells ++ sessions ++ proxies ++ flows ++ maintain, :ok, fn {name, start},
+                                                                                                          :ok ->
       case start.() do
         {:ok, _} -> {:cont, :ok}
         {:error, {:already_started, _}} -> {:cont, :ok}

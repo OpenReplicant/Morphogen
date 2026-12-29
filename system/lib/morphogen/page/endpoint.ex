@@ -140,6 +140,9 @@ defmodule Morphogen.Page.Router do
       live("/map", Morphogen.Page.LabLive, :map)
       live("/map/:part", Morphogen.Page.LabLive, :map)
       live("/running", Morphogen.Page.LabLive, :running)
+      live("/flows", Morphogen.Page.LabLive, :flows)
+      live("/flows/:flow", Morphogen.Page.LabLive, :flows)
+      live("/flows/:flow/:part", Morphogen.Page.LabLive, :flows)
       live("/settings", Morphogen.Page.LabLive, :settings)
       live("/options", Morphogen.Page.LabLive, :options)
     end
@@ -178,5 +181,5 @@ defmodule Morphogen.Page.Endpoint do
   plug(Morphogen.Page.Router)
 
   defp only_shows(%{method: m} = conn, _) when m in ["GET", "HEAD"], do: conn
-  defp only_shows(conn, _), do: conn |> send_resp(405, "these pages only show") |> halt()
+  defp only_shows(conn, _), do: conn |> send_resp(405, "these pages take no such request") |> halt()
 end

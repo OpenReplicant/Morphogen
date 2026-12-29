@@ -2,10 +2,12 @@ defmodule Morphogen.Page.LabLive do
   @moduledoc "The lab's pages (`Morphogen.Page`). Each has an address of its own, and shows what is new by itself."
   use Phoenix.LiveView
   import Morphogen.Page.Files, only: [said: 1]
-  alias Morphogen.Page.{Chart, Drawing, Files, Running}
+  alias Morphogen.Page.{Chart, Drawing, Files, Flows, Running}
 
   # how often it looks whether maintain has written
   @every 5_000
+  # and how often at what goes through a flow, while that is shown
+  @beat 400
 
   @impl true
   def mount(_params, _session, socket) do
@@ -14,12 +16,23 @@ defmodule Morphogen.Page.LabLive do
 
     {:ok,
      socket
+     |> assign(edit: config.edit, said: nil, beating: false)
      |> assign(dir: config.dir, links: config.links, now: DateTime.utc_now(), stamp: Files.stamp(config.dir))
      |> assign(looked(config.dir))}
   end
 
   @impl true
-  def handle_params(params, _uri, s), do: {:noreply, assign(s, place(s.assigns.live_action, params))}
+  def handle_params(params, _uri, s) do
+    s = s |> assign(place(s.assigns.live_action, params)) |> assign(said: nil)
+    {:noreply, if(s.assigns.view == :flows and connected?(s), do: beat(s), else: s)}
+  end
+
+  defp beat(%{assigns: %{beating: true}} = s), do: s
+
+  defp beat(s) do
+    Process.send_after(self(), :beat, @beat)
+    assign(s, beating: true)
+  end
 
   @impl true
   def handle_info(:look, s) do
@@ -31,8 +44,36 @@ defmodule Morphogen.Page.LabLive do
     {:noreply, if(stamp == s.assigns.stamp, do: s, else: s |> assign(stamp: stamp) |> assign(looked(s.assigns.dir)))}
   end
 
-  # the page only shows: a click on the map leads to the part's own address
+  def handle_info(:beat, %{assigns: %{view: :flows, live: was}} = s) do
+    now = Flows.read(was && was["name"])
+    s = s |> assign(beating: false, live: now) |> beat()
+    {:noreply, CascodeWeb.Map.live(s, now && "flow-" <> now["name"], Flows.moved(now, was))}
+  end
+
+  def handle_info(:beat, s), do: {:noreply, assign(s, beating: false)}
+
+  # a click on a map leads to the part's own address
   @impl true
+  def handle_event(
+        "part",
+        %{"part" => part},
+        %{assigns: %{view: :flows, live: %{"name" => flow, "blocks" => blocks}}} = s
+      ) do
+    {:noreply, push_patch(s, to: Flows.at(flow, if(Enum.any?(blocks, &(&1["name"] == part)), do: part)))}
+  end
+
+  # the only thing that is changed from here, and only where the configuration says so
+  def handle_event(
+        "set",
+        %{"block" => block, "setting" => setting, "to" => to} = given,
+        %{assigns: %{edit: true, view: :flows, live: %{"name" => flow}}} = s
+      ) do
+    said = Flows.set(flow, block, setting, to, given["as"])
+    {:noreply, assign(s, said: said, live: Flows.read(flow))}
+  end
+
+  def handle_event("set", _, s), do: {:noreply, s}
+
   def handle_event("part", %{"part" => part}, s) do
     known = with({:ok, m} <- s.assigns.map, do: Enum.any?(m.parts, &(&1.id == part)), else: (_ -> false))
     {:noreply, push_patch(s, to: map_at(if(known, do: part), s.assigns.show, s.assigns.laid))}
@@ -52,6 +93,7 @@ defmodule Morphogen.Page.LabLive do
       papers: "Papers",
       map: "System map",
       running: "Running",
+      flows: "Live map",
       settings: "Settings",
       options: "Options"
     }
@@ -63,11 +105,11 @@ defmodule Morphogen.Page.LabLive do
     %{
       view: view,
       laid: layout,
-      name: params["name"],
+      name: params["name"] || params["flow"],
       part: params["part"],
       show: show,
       page_title: titles[view],
-      live: if(view == :running, do: Running.read())
+      live: if(view == :running, do: Running.read(), else: if(view == :flows, do: Flows.read(params["flow"])))
     }
   end
 
@@ -93,6 +135,7 @@ defmodule Morphogen.Page.LabLive do
         <p :if={@system} class="system">{@system}</p>
         <h2>System</h2>
         <.to to="/map" here={@view == :map}>Map</.to>
+        <.to :if={Morphogen.Flow.names() != [] or @view == :flows} to="/flows" here={@view == :flows}>Live map</.to>
         <.to to="/running" here={@view == :running}>Running</.to>
         <.to to="/settings" here={@view == :settings}>Settings</.to>
         <.to to="/options" here={@view == :options}>Options</.to>
@@ -108,7 +151,7 @@ defmodule Morphogen.Page.LabLive do
         </div>
       </nav>
       <main>
-        <.not_there :if={@view not in [:map, :settings, :options, :running, :papers]} file={@status} />
+        <.not_there :if={@view not in [:map, :settings, :options, :running, :flows, :papers]} file={@status} />
         <.not_there :if={@view in [:map, :settings, :options]} file={@map} of="map" />
         {page(assigns)}
       </main>
@@ -385,6 +428,10 @@ defmodule Morphogen.Page.LabLive do
   defp page(%{view: :papers, papers: {:error, why}} = assigns) do
     assigns = assign(assigns, why: why)
     ~H|<h1>Papers</h1><p class="note">The list of papers could not be read: {@why}.</p>|
+  end
+
+  defp page(%{view: :flows} = assigns) do
+    ~H"<Flows.show flow={@live} part={@part} edit={@edit} said={@said} now={@now} />"
   end
 
   defp page(%{view: :map, map: {:ok, map}} = assigns) do

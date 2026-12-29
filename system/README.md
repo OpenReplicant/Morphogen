@@ -58,6 +58,40 @@ part runs where by how far it is trusted, what the container engine's socket giv
 `Morphogen.Driver`, `Morphogen.Lease` and
 `Morphogen.Door` have the rules.
 
+## A map that is the configuration
+
+`flows:` names files that say which blocks run and how they are wired; what runs follows the file (`Morphogen.Flow`, which has the format). The first use: a change in a graph goes to a
+board, a rule on it tells when something becomes so, and a model is asked about that.
+
+```elixir
+config :morphogen, flows: ["/state/flows/late-invoices.json"]
+```
+
+Change the file, or on the page Live map a setting that the file gives `options` for. A board takes other rules without losing what it holds. Another model starts that block alone again, and
+what it had not answered it answers then. What cannot start leaves what ran, and the map shows both and why. Morphogen starts, wires and watches the blocks; the events go from one to
+the next without it (`Cascode.Session`, `Cascode.Board`, `Cascode.Source.Graph`).
+
+**A sense** is a block that tells one thing apart: a board tells it of something, and it writes a label back there, with how sure it is, for another rule to want. Rules are tried first,
+then a model if it has one. A wire from a board may carry only some types of events, so each block hears what it is for:
+
+```json
+{"name": "context", "kind": "board", "to": [{"block": "mood", "types": ["message.new"]}, {"block": "advice", "types": ["message.angry"]}],
+ "settings": {"rules": {
+   "new": {"where": [{"as": "message", "type": "Message"}], "give": {"type": "message.new", "data": {"text": "{message.text}"}}},
+   "angry": {"where": [{"as": "message", "type": "Message"}, {"as": "mood", "of": "message", "link": "mood", "when": {"field": "name", "eq": "angry"}}],
+             "give": {"type": "message.angry", "data": {"text": "{message.text}"}}}}}},
+{"name": "mood", "kind": "sense", "to": ["context"],
+ "settings": {"labels": {"angry": "complains, or threatens to leave", "calm": "anything else"}, "ledger": "/state/mood.jsonl",
+   "rules": [{"when": {"field": "data.text", "matches": "(?i)lawyer"}, "action": "angry", "confidence": 0.9}],
+   "gateway": "http://gateway:8080/v1", "key_env": "GATEWAY_KEY", "model": "local-llm/small", "local": ["local-llm"]}}
+```
+
+The page shows how often each level told it and how often it was right, as far as somebody said so (`Cascode.Sense.correct/3`).
+
+**A block that ends** is started again within a second, and when it keeps ending, later each time, up to a minute. It does not count against the restarts of the other cells.
+
+Not yet: correcting a sense, and adding or connecting blocks, on the page, and blocks that are programs or containers. A board that is started again begins empty.
+
 ## Watching
 
 To watch something, name a KPI file (`Morphogen.Kpi` has the format, `test/fixtures/kpis.json` an example) and a port:
@@ -150,7 +184,7 @@ or on the host.
 
 ## The lab
 
-With `page:`, web pages show the system and what `maintain` does with it (`Morphogen.Page`). They only show; there are no buttons.
+With `page:`, web pages show the system and what `maintain` does with it (`Morphogen.Page`). They only show, except that with `edit: true` the live map changes a flow.
 
 | Page | Shows |
 | --- | --- |
@@ -160,6 +194,7 @@ With `page:`, web pages show the system and what `maintain` does with it (`Morph
 | Predictions | how good the chances given beforehand were |
 | Papers | what was read, what each claim would be worth to the system's goals, what is to be tried and what came of it |
 | Map | the parts of the system and what uses what, in order, as a web or in rings. Each box says how many settings and options it has; choose one to see them, with its goals and questions, and what stops with it. Drawn by `CascodeWeb.Map`, with G6 |
+| Live map | the flows that run here ([below](#a-map-that-is-the-configuration)), lit as events go through them. Choose a block to see how it is set, and to change what its file lets you |
 | Running | what runs in this process now and what it watches: cells, programs, containers, shared resources, the health of what runs elsewhere, the measures, and what changed lately (`Morphogen.LiveMap`) |
 | Settings | everything that may be changed, how far, and what it is now |
 | Options | for each part and role that has options: what could fill it, its ranges, where each option stands and the evidence with links ([docs/options.md](../docs/options.md)) |
@@ -175,6 +210,7 @@ config :morphogen, page: [port: 4322, dir: "/state/maintain"]
 | `port:` | | where it listens |
 | `dir:` | | `maintain`'s folder (`dir` in morphogen.local.yaml). Only read: mount it read-only if `maintain` runs elsewhere. Mount the folder, not the file, which is replaced |
 | `bind:` | `{127, 0, 0, 1}` | the address. Any but this machine needs a password |
+| `edit:` | `false` | `true` lets whoever sees the page change the settings of a flow that have options |
 | `links:` | none | other pages of the system for the menu: `[{"Graph", "http://127.0.0.1:8120/"}]` |
 | `password:` | none | at least 12 bytes, or a function that returns it; HTTP's Basic scheme, any name. Without one, only requests for `127.0.0.1` or `localhost` are answered |
 
