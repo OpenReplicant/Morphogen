@@ -8,16 +8,17 @@ defmodule Morphogen.Page do
   - `dir:` `maintain`'s folder (`dir` in morphogen.local.yaml). It is only read, so it may be mounted read-only, and `maintain` may run elsewhere.
   - `password:` at least 12 bytes, or a function that returns it; asked for by HTTP's Basic scheme, with any name. It has to be there unless
     `bind:` is this machine alone. Without one, only a request that names this machine is answered, so that no other name can be pointed at it.
+  - `edit:` `true` lets whoever sees the page change the settings of a flow (`Morphogen.Flow`) for which its file has options. `false` by default.
   - `links:` other pages to lead to, `[{"Graph", "http://127.0.0.1:8120"}]`.
 
   It reads two files that `maintain` writes in `dir`, `status.json` and `map.json` (README.md has their form), and again when they change. It
-  changes nothing. What is in them is taken as words from strangers (`Morphogen.Page.Files`). One of these runs per node.
+  changes nothing but, with `edit:`, a flow. What is in them is taken as words from strangers (`Morphogen.Page.Files`). One of these runs per node.
   """
   use Supervisor
   alias Morphogen.Page.{Endpoint, LabLive}
 
   def child_spec(opts) do
-    {:ok, opts} = Keyword.validate(opts, [:port, :dir, :password, bind: {127, 0, 0, 1}, links: []])
+    {:ok, opts} = Keyword.validate(opts, [:port, :dir, :password, bind: {127, 0, 0, 1}, links: [], edit: false])
     is_binary(opts[:dir]) || raise ArgumentError, "page: dir: names maintain's folder"
     password = secret(opts[:password])
 
@@ -27,6 +28,7 @@ defmodule Morphogen.Page do
     config = %{
       dir: opts[:dir],
       links: opts[:links],
+      edit: opts[:edit] == true,
       # as a function, so that no report of a crash shows it
       password: password && fn -> password end
     }
@@ -69,7 +71,7 @@ defmodule Morphogen.Page do
 
   @doc "What a page says, from what is in maintain's folder now: `view` is one of its places and `at` what it is of."
   def html(dir, now \\ DateTime.utc_now(), view \\ :questions, at \\ %{}) do
-    %{__changed__: nil, dir: dir, now: now, links: []}
+    %{__changed__: nil, dir: dir, now: now, links: [], edit: false, said: nil}
     |> Map.merge(LabLive.looked(dir))
     |> Map.merge(LabLive.place(view, at))
     |> LabLive.render()

@@ -26,6 +26,8 @@ config :morphogen,
   cells: [],
   sessions: [],
   proxies: [],
+  # files that describe blocks and their wiring (Morphogen.Flow)
+  flows: [],
   children: []
 
 # what the pages in this node are sent is not for a log: Phoenix prints it at the level `debug`, less what has these in its name
