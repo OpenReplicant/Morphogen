@@ -16,7 +16,8 @@ docs/restart/LESSONS.md), `archive/rebuild-7` and `archive/demos-1` (the two dem
   `morphogen` (improve a cell), `map` (take a system apart into Backstage entity files and draft cells),
   `catalog` and `research` (options for a role, as `lifecycle: candidate` Components), `research-loop` (one session of
   the research agent: from what is broken to a question, a trial and its answer, with papers as one source, docs/research-loop.md),
-  `distill` (a doorway to `morphogen distill`, which leads through handing one decision of a skill to something cheaper, docs/distill.md). `schemas/morphogen-spec.v1.json`
+  `distill` (a doorway to `morphogen distill`, which leads through handing one decision of a skill to something cheaper, docs/distill.md), `automl` (making something learn from its outcomes: the general steps; what holds for one environment
+  is in its own `LEARNING.md`). `schemas/morphogen-spec.v1.json`
   is the schema of the `spec.morphogen` fields the code loads (a test keeps them equal).
 - `tests/`: the core's tests and red team; fixture projects in `tests/fixture*.py`, the timed
   sample's files in `tests/fixtures`.

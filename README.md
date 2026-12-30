@@ -61,9 +61,9 @@ Install it from GitHub, not from a local clone: a clone added as a marketplace r
 the judge would be the code you are changing. To update: `/plugin marketplace update morphogen`, then
 `/plugin update morphogen@morphogen`, and restart Claude Code.
 
-The plugin brings the MCP server, six skills and the `worker` and `reviewer` agents. The skills: `map` (take a
+The plugin brings the MCP server, seven skills and the `worker` and `reviewer` agents. The skills: `map` (take a
 system apart, with evidence), `catalog` (find options for a part), `research` (choose one), `research-loop` (from a
-question to a tested answer), `distill` (hand one decision of a skill to something cheaper) and `morphogen` (improve a part behind the judge). Ask Claude to start Morphogen here,
+question to a tested answer), `distill` (hand one decision of a skill to something cheaper), `automl` (make something learn from what comes of its choices) and `morphogen` (improve a part behind the judge). Ask Claude to start Morphogen here,
 and it says where the project stands and what the next step is.
 
 ## The parts

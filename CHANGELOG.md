@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A skill for making something learn** (`skills/automl`): floor and ceiling first, then what holds it back, a record to try settings on, the smallest model, and a trial whose rule is fixed beforehand and that the learner does not judge. What holds
+  for one environment only goes on that environment's own page, `LEARNING.md`.
 - **A map that is the configuration** (`flows:`, system layer): a file says which blocks run (a graph's changes, a board with rules, a sense, a model) and how they are wired, and what runs follows it.
   The lab's new page Live map shows events going through, and with `edit: true` changes what the file gives options for: rules without a restart, a model by starting that block alone.
   What cannot start leaves what ran, and the map says why. A block that ends is started again by itself, later each time, and takes nothing else with it.
