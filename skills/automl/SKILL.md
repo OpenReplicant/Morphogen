@@ -60,6 +60,7 @@ What is true of one environment only stands with it, in `LEARNING.md` beside its
    that, look at the features and at how many outcomes there are before you take a larger model.
 7. **Search wide, then narrow.** First one cheap try of each kind of change: examples, features, kind of model, settings, what is counted as good. Write with each why it should help and what you would see if it does not. Go on with the two
    that gave most, and come back to the others when those give nothing more. Not more than a few tries in a row on one kind: turning numbers is what an author falls into. Stop bad tries early and give their time to the better ones.
+   Where a part has a trial with a `practice`, `morphogen questions practice ROOT PART IDEAS.json` does this for ideas that are patches, features too, and keeps each one only if it adds to the others.
 8. **Put the best few together** when they differ in kind: their mean is often better than the best of them, and safer than choosing one by a score that was looked at many times. It costs their time added up, at every use.
 9. **Try out what is not known**, by the model's own doubt and not by a fixed share of chance.
 10. **The whole thing, live**, with learning and without, same beginnings on both sides. Say beforehand what is measured, in which part of the run, on how many, and what counts as yes. Report the difference with its error and how many of the

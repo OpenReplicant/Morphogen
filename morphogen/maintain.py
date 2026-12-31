@@ -134,7 +134,7 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from . import bench, claude, files, hopper, options, questions as qs, research as rs, sysmap
+from . import bench, claude, files, hopper, options, practice, questions as qs, research as rs, sysmap
 from .parts import goals as part_goals
 from .project import Project, ProjectError, local_config
 from .sandbox import SETTINGS as SANDBOX, SandboxError, named as sandbox_named
@@ -1041,6 +1041,7 @@ class Maintain:
                 if x := ((e.get("result") or {}).get("answers") or {}).get(a["name"]):
                     tried.append({"question": r, "says": a["says"], "result": x["result"], **{k: x[k] for k in ("gain", "from", "to", "why") if k in x},
                                   **({"in_use": e["live"]["result"]} if "live" in e and e["result"].get("put_in") == a["name"] else {})})
+        tried += practice.before(self.tree, parts)
         task = {"question": s["question"], "seen": s["asked"], "parts": parts, "goals": self._goals(parts), "tried_before": tried,
                 **({"about": s["of"]} if "of" in s else {}),
                 "tried_beside_yours": [{k: a[k] for k in ("part", "name", "says")} for a in got]}

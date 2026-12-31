@@ -6,6 +6,7 @@ out is kept, also when the answer was wrong or nothing was settled. No step here
     python -I -m morphogen.questions next     ROOT                     # what to try now, in order
     python -I -m morphogen.questions show     ROOT NAME                # the question and where it stands, in JSON
     python -I -m morphogen.questions try      ROOT PART                # does the part's trial work, on what is there now
+    python -I -m morphogen.questions practice ROOT PART IDEAS.json     # many ideas, narrowed to an offer of two at most (morphogen/practice.py)
     python -I -m morphogen.questions propose  ROOT NAME OFFER.json     # changes to try, as patches within what the map lets change
     python -I -m morphogen.questions register ROOT NAME                # from here on the trial and its predictions are fixed
     python -I -m morphogen.questions run      ROOT NAME                # carry out the trial's commands, keep all they gave
@@ -151,13 +152,13 @@ def _ref(part: str) -> str:
 
 
 def _trial(q: Questions, f: Path, part: str) -> dict:
-    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal. Its `practice`, a command for the author, is no part
-    of a question."""
+    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal. Its `practice`, a command for the author, and the
+    `shares` of the cases that this can take (practice.py) are no part of a question."""
     t = yaml.load(f.read_text(), Loader)
     if not isinstance(t, dict) or not isinstance(t.get("run"), str):
         raise QuestionError(f"{f}: it names no command (`run`)")
     goal = goals(q.root).get(part, {})
-    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **{k: v for k, v in t.items() if k != "practice"}}
+    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **{k: v for k, v in t.items() if k not in ("practice", "shares")}}
 
 
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
@@ -871,15 +872,19 @@ def _sandbox(root: Path) -> Sandbox | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.questions", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("ask", "next", "show", "try", "propose", "register", "run", "answer", "scores", "check"):
+    for n in ("ask", "next", "show", "try", "practice", "propose", "register", "run", "answer", "scores", "check"):
         s = sub.add_parser(n)
         s.add_argument("root", type=Path)
         if n == "ask":
             s.add_argument("items", type=Path, nargs="+")
         if n in ("show", "propose", "register", "run", "answer"):
             s.add_argument("name")
-        if n == "try":
+        if n in ("try", "practice"):
             s.add_argument("part")
+        if n == "practice":
+            s.add_argument("ideas", type=Path)
+            s.add_argument("--at-once", type=int, default=1, help="how many are tried beside each other, where that does not change what is measured")
+            s.add_argument("--offer", type=Path, help="where to write what is left, for `propose`")
         if n == "next":
             s.add_argument("--json", action="store_true")
         if n == "propose":
@@ -902,6 +907,13 @@ def main(argv: list[str] | None = None) -> int:
             n = len(t["cases"])
             print(f"it works: {n} case{'s' * (n != 1)}, {statistics.fmean(t['cases'].values()):.4g} in the mean ({t['measure']}; {t['better']} is better), "
                   f"in {t['seconds']} s" + (f"\nbut with fewer than {FEWEST} cases no change can be shown to be better" if 1 < n < FEWEST else ""))
+        elif a.cmd == "practice":
+            from .practice import practice
+            r = practice(q, a.part, json.loads(a.ideas.read_text()), lambda line: print(line, file=sys.stderr, flush=True), _sandbox(a.root), a.at_once)
+            offer = r.pop("offer")
+            if a.offer and offer["answers"]:
+                a.offer.write_text(json.dumps(offer, indent=1, ensure_ascii=False) + "\n")
+            print(json.dumps(r, indent=1, ensure_ascii=False))
         elif a.cmd == "propose":
             print("\n".join(propose(q, a.name, json.loads(a.offer.read_text()))))
         elif a.cmd == "next":

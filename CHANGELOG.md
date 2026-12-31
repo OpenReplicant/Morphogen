@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Many ideas are narrowed before a trial** (`morphogen questions practice`): each is a patch; all run on a share of the part's practice cases, the better half goes on to more of them, and the good ones are put
+  on top of each other one at a time, each kept only if it adds something. What is left, two answers at most, goes to the trial, which has other cases and decides. What was tried is kept, and `maintain` tells it to its authors.
+  In its first real use, twelve settings of an assistant's memory took four minutes and none was worth a trial.
 - **The `automl` skill leads a search now**: who does what (the language model proposes beginnings, features, kinds of model and code; an optimizer turns numbers; a trial decides), examples divided in three before the first try, wide first and then
   narrow, the best few put together. Three pages to look things up in: `data.md` (finding, cleaning and making examples), `choose.md` (which kind of model for how many answers
   and what material, and with what) and `methods.md` (first candidates by question, tabular foundation models, what the papers measured about language models in such a search).
