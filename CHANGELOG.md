@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The `automl` skill leads a search now**: who does what (the language model proposes beginnings, features, kinds of model and code; an optimizer turns numbers; a trial decides), examples divided in three before the first try, wide first and then
+  narrow, the best few put together. A second page, `methods.md`, has what to try for which kind of question, how tabular foundation models compare, and what the papers measured about language models in such a search.
 - **A skill for making something learn** (`skills/automl`): floor and ceiling first, then what holds it back, a record to try settings on, the smallest model, and a trial whose rule is fixed beforehand and that the learner does not judge. What holds
   for one environment only goes on that environment's own page, `LEARNING.md`.
 - **A map that is the configuration** (`flows:`, system layer): a file says which blocks run (a graph's changes, a board with rules, a sense, a model) and how they are wired, and what runs follows it.
