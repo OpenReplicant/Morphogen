@@ -19,6 +19,9 @@ takes `now` or a patch, on cases that the trial does not count, and may name its
 
 **It decides nothing.** The best of many looks better than it is, so the numbers here only choose what is worth a trial; the trial has other cases, and
 its rule is fixed before it runs. All that was tried is kept in ROOT/questions/practice/PART/TIME/, also what failed, and `maintain` tells it to its authors.
+
+Who has the ideas does not matter: a person, a paper, an agent that is asked for twenty. `maintain` does all of this by itself with `ideas: 6`. An idea may change several
+parts at once where the trial says so (`parts: [OTHER, ...]`): what is measured stays one thing, however much is changed to get there.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ import yaml
 
 from .constrained import across
 from .project import ProjectError
-from .questions import NAME, QuestionError, Questions, _keys, _once, _part, _patched, _trial, now
+from .questions import NAME, QuestionError, Questions, _keys, _once, _part, _patched, _trial, _within, now
 from .research import Loader
 from .sandbox import Sandbox
 
@@ -102,15 +105,11 @@ def together(root: Path, patches: list[str]) -> str | None:
         return git("diff", "--cached", "--no-color", "--no-ext-diff").stdout.decode()
 
 
-def before(root: Path, parts) -> list[dict]:
+def before(parts, *folders: Path) -> list[dict]:
     """What earlier practice came to for these parts, in the words that `maintain` gives an author."""
-    out = []
-    for part in parts:
-        for f in sorted((root / "questions/practice" / part).glob("*/tried.json")):
-            d = json.loads(f.read_text())
-            out += [{"practice": f.parent.relative_to(root).as_posix(), "says": t["says"], "gains": t["gains"],
-                     "result": t.get("out") or ("was offered" if d["offered"] else "a little better, but not across the cases")} for t in d["tried"].values()]
-    return out
+    there = [json.loads(f.read_text()) for d in folders for f in d.rglob("tried.json")]
+    return [{"practice": d["at"], "says": t["says"], "gains": t["gains"], "result": t.get("out") or ("was offered" if d["offered"] else "a little better, but not across the cases")}
+            for d in sorted(there, key=lambda d: d["at"]) if d["part"] in parts for t in d["tried"].values()]
 
 
 def _shows(gains: list[float]) -> bool:
@@ -122,8 +121,8 @@ def _command(cmd: str, share: float, what: str) -> str:
     return f"export MORPHOGEN_SHARE={share:g}; {cmd} {what}"
 
 
-def practice(q: Questions, part: str, offer: dict, say=lambda *_: None, sandbox: Sandbox | None = None, at_once: int = 1) -> dict:
-    """The offer that is left, and all that was tried: {"offer": {...}, "tried": [...], "kept_in": PATH}."""
+def practice(q: Questions, part: str, offer: dict, say=lambda *_: None, sandbox: Sandbox | None = None, at_once: int = 1, folder: Path | None = None) -> dict:
+    """The offer that is left, and all that was tried: {"offer": {...}, "tried": {...}, "kept_in": PATH}. `folder`: where in the project to keep it."""
     try:
         project, ref = _part(q, part)
     except ProjectError as e:
@@ -144,6 +143,7 @@ def practice(q: Questions, part: str, offer: dict, say=lambda *_: None, sandbox:
     ideas = offer.get("answers") or []
     if not ideas or len({a.get("name") for a in ideas}) != len(ideas):
         raise QuestionError("no ideas, or two of one name")
+    _within(q, project, ref)        # a mistake there is of the trial's file, not of each idea
     tried, good = {}, {}
     for a in ideas:
         name = str(a.get("name"))
@@ -159,7 +159,9 @@ def practice(q: Questions, part: str, offer: dict, say=lambda *_: None, sandbox:
             tried[name]["out"] = f"refused: {e}"
             say(f"{name}: refused: {e}")
     at = now()
-    d = q.dir / "practice" / short / at.replace(":", "")
+    d, n = folder or q.dir / "practice" / short / at.replace(":", ""), 1
+    while d.exists():       # two within one second
+        d, n = d.with_name(f"{d.name.split('_')[0]}_{n}"), n + 1
     d.mkdir(parents=True)
     sign, keep = 1 if t["better"] == "higher" else -1, t.get("keeps")
 

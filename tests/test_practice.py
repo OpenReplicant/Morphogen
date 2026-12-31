@@ -20,7 +20,7 @@ if sys.argv[1] != "now":
     import tempfile
     with tempfile.TemporaryDirectory() as t:
         open(t + "/words.md", "w").write(text)
-        subprocess.run(["git", "apply", os.path.abspath(sys.argv[1])], cwd=t, check=True, env={**os.environ, "GIT_CEILING_DIRECTORIES": "/"})
+        subprocess.run(["git", "apply", "--include=words.md", os.path.abspath(sys.argv[1])], cwd=t, check=True, env={**os.environ, "GIT_CEILING_DIRECTORIES": "/"})
         text = open(t + "/words.md").read()
 v = {l[0]: float(l[2:]) for l in text.splitlines()}
 n = round(12 * float(os.environ["MORPHOGEN_SHARE"]))
@@ -65,7 +65,7 @@ class Practice(unittest.TestCase):
         self.assertEqual((t["harm"]["out"], t["harm"]["gains"]), ("stopped at 0.25 of the cases", {"0.25": -1}))
         self.assertIn("+0 on top", t["second"]["out"])
         self.assertEqual(json.loads((self.root / r["kept_in"] / "tried.json").read_text())["tried"], t)
-        self.assertEqual({x["says"]: x["result"] for x in before(self.root, {"reader": []})}["idle it is"], "stopped at 0.25 of the cases")
+        self.assertEqual({x["says"]: x["result"] for x in before(["reader"], self.root / "questions")}["idle it is"], "stopped at 0.25 of the cases")
         ran = (self.root / "log").read_text().split()
         self.assertEqual((ran.count("3"), ran.count("12")), (8, 8))        # now and seven on three cases; now, again, the four that were left and two on top on all
 
@@ -75,6 +75,23 @@ class Practice(unittest.TestCase):
         qs.register(self.q, name)
         qs.run(self.q, name)
         self.assertEqual({n: a["result"] for n, a in qs.answer(self.q, name)["answers"].items()}, {"together": "holds", "first": "holds"})
+
+    def test_an_idea_may_change_several_parts_where_the_trial_says_so(self):
+        both = patch(a=1) + "--- a/other.md\n+++ b/other.md\n@@ -1 +1 @@\n-old\n+new\n"
+        (self.root / "other.md").write_text("old\n")
+        f = self.root / "catalog-info.yaml"
+        f.write_text(f.read_text() + "---\n" + yaml.safe_dump({"apiVersion": "backstage.io/v1alpha1", "kind": "Component", "metadata": {"name": "writer"},
+                                                               "spec": {"type": "prompt", "lifecycle": "experimental", "owner": "x", "morphogen": {"change": "other.md"}}}))
+        self.assertIn("outside what the cell may change", practice(self.q, "reader", self.ideas(both=both))["tried"]["both"]["out"])
+        self.trial(parts=["writer"])
+        r = practice(self.q, "reader", self.ideas(both=both))
+        self.assertEqual(r["offered"], ["both"])
+        name = qs.ask_person(self.q, "Do both together help?")
+        qs.propose(self.q, name, r["offer"])
+        self.assertNotIn("parts", self.q.read(name)["spec"]["trial"])
+        self.trial(parts=["nobody"])
+        with self.assertRaisesRegex(qs.QuestionError, "nobody"):
+            practice(self.q, "reader", self.ideas(both=both))
 
     def test_nothing_better_offers_nothing(self):
         r = practice(self.q, "reader", self.ideas(harm=patch(d=1), idle=patch(f=1)))

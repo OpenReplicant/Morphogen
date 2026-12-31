@@ -61,6 +61,7 @@
               "because": {"type": "string"},
               "by": {"type": "string", "description": "Who gives that chance: a person, or a model by its name."},
               "claim": {"$ref": "#/$defs/Name", "description": "The EvidenceClaim it comes from, if from a paper."},
+              "from": {"$ref": "#/$defs/Name", "description": "What it was made from, if from what others found for such a part (`elsewhere` of `maintain`)."},
               "change": {
                 "type": "object",
                 "required": ["file", "sha256"],

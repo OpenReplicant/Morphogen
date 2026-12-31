@@ -6,6 +6,11 @@
   on top of each other one at a time, each kept only if it adds something. What is left, two answers at most, goes to the trial, which has other cases and decides. What was tried is kept, and `maintain` tells it to its authors.
   In its first two uses, twelve settings of an assistant's memory took four minutes and none was worth a trial; twelve changes to a plain word search took eight seconds, and what was left
   went from 0.52 to 0.69 on questions that it had not seen.
+- **`maintain` has many ideas and narrows them itself** (`ideas: 6`): each author is asked for another kind of change, and where the part's trial has a `practice` at most two go on to it. When none shows, that is said, and the
+  next author is told what was tried.
+- **An idea may change several parts at once** where the trial names them (`parts:`): what is measured stays one thing. For two changes that only help together, and for the test of a whole.
+- **What others found for such a part** can be named (`elsewhere: {PART: FILE}`): authors are told of it as data, an answer says what it was made from (`from`), your own trial decides, and `morphogen questions back` prints
+  what came of it, a few numbers for whoever wants to give them back.
 - **The `automl` skill leads a search now**: who does what (the language model proposes beginnings, features, kinds of model and code; an optimizer turns numbers; a trial decides), examples divided in three before the first try, wide first and then
   narrow, the best few put together. Three pages to look things up in: `data.md` (finding, cleaning and making examples), `choose.md` (which kind of model for how many answers
   and what material, and with what) and `methods.md` (first candidates by question, tabular foundation models, what the papers measured about language models in such a search).
