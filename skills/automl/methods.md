@@ -6,7 +6,7 @@ Belongs to [SKILL.md](SKILL.md). A list of first candidates, not of everything: 
 
 | The question | Begin with | Then | Watch for |
 | --- | --- | --- | --- |
-| **What somebody likes, or which way is best, from tens of outcomes** | Bayesian linear regression over named features, one draw of its weights for each choice (Thompson sampling) | a tabular foundation model (below); a language model's guess of the answers as the beginning, with little weight | a beginning that is wrong costs more than none; outcomes are rare, so features matter more than the model |
+| **What somebody likes, or which way is best, from tens of outcomes** | Bayesian linear regression over named features, one draw of its weights for each choice (Thompson sampling) | from some 80 outcomes on a tabular foundation model (below); a language model's guess of the answers as the beginning, with little weight | a beginning that is wrong costs more than none; outcomes are rare, so features matter more than the model |
 | **The same, from hundreds or more** | the two above | boosted trees; the mean of several kinds | leaks between people, days or sets |
 | **What a sound, a picture or a text is** | a frozen embedding model, and the nearest known example | a linear layer on the embedding; a second embedding model beside it | vectors of two models are never compared; tune the embedding model itself last |
 | **What an action will do** | one linear model for each action, on measured quantities | foretell the *embedding* of what comes, and read the answer off that; a graph network where the state is made of parts | it has to beat "nothing changes" and "the usual change" |
@@ -32,8 +32,9 @@ The boards are mostly quoted by the authors of the models on them, and begin at 
 real problems over 10,000 rounds, but where the truth was a sum, the linear model was four times better (67 against 261).
 
 Tried here on 2026-12-30: what made-up listeners like in music, 75 traits, 40 noisy yes-or-no reactions, ranking 200 other passages, 48 listeners of each kind. TabICL v2 as it comes was **worse** than Bayesian linear regression, by 0.038 ± 0.011
-where tastes add up (0.626 against 0.663) and by 0.040 ± 0.011 where a liking depends on the setting (0.488 against 0.528), and took 2 s on a small card for one answer round, 20 s and more on the processor. So the linear model stays first in the table
-above; a tabular model is worth a try from some hundred outcomes on, or where the columns are the main directions of an embedding.
+where tastes add up (0.626 against 0.663) and by 0.040 ± 0.011 where a liking depends on the setting (0.488 against 0.528), and took 2 s on a small card for one answer round, 20 s and more on the processor. That comparison was named beforehand. Looked at beside it:
+with 10 reactions it was further behind (0.043 ± 0.017 and 0.055 ± 0.018); with 80 it was level where tastes add up (+0.004 ± 0.008) and ahead where they depend on the setting (0.651 against 0.620, +0.031 ± 0.009). So begin with the linear model, and
+try a tabular one from some 80 outcomes on.
 
 ## What is known about language models in the search
 
