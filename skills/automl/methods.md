@@ -13,7 +13,7 @@ Belongs to [SKILL.md](SKILL.md). A list of first candidates, not of everything: 
 | **What belongs together in a graph** | rules written by hand, each a feature with its own weight, learned from links that were hidden | a graph network over the same graph; a pre-trained one for graphs (ULTRA) | with few links the rules win; hide links by time, not at random, when that is how they come |
 | **One step that a large model takes now** | the `distill` skill | | invented cases do not carry over |
 | **A text: a prompt, a skill** | GEPA (`morphogen tune --optimizer gepa`) | several authors from different models | the text grows with every fault it is told about |
-| **Settings, all numbers** | first settings with reasons, then Optuna | stop bad tries early (successive halving); while something trains: population based training | a setting that does nothing |
+| **Settings, all numbers** | a hill climb from the values in use; with fewer than some ten tries, first settings with reasons before it (`morphogen tune --optimizer llm-start`) | Optuna, with tens of tries and more; stop bad tries early (successive halving); while something trains: population based training | a setting that does nothing |
 | **A rule or a small program: a score, a heuristic, a reward** | several written by a language model, the true outcome chooses | an evolving population of programs (OpenEvolve) with a quick check before the slow one | it needs hundreds of cheap evaluations, and finds every hole in the evaluator |
 
 ## Tabular foundation models
@@ -53,5 +53,16 @@ try a tabular one from some 80 outcomes on.
 | Choosing the last one by the score that was searched on | costs 9 to 13 points of medals against choosing by the test | AIRA (read: first third) |
 | A score that the agent does not see, and other examples for the last choice | +13 points of rank after a day, +18 after three; without it no gain after the first day | AIRA2, 2603.26499 (read) |
 
-Nearly all of it was measured with large models, hours of a large graphics card for each try, and tables or contests from the web that the models may have seen. What carries over to a small model, a small card and a person's rare
+**Tried here** on 2026-12-30: six settings of a learner of taste, a try is 24 made-up evenings, scored on 96 others, each time 16 searches, the model (Sonnet) asked once for four settings. What it named was better than the values in use at once.
+
+| After | the model's settings, then a hill climb | hill climb from the values in use | Morphogen's default (`selector`) |
+| --- | --- | --- | --- |
+| 4 tries | 0.157 | 0.135 | 0.128 |
+| 8 tries | **0.170** (ahead by 0.035 ± 0.004) | 0.135 | 0.130 |
+| 16 tries | 0.167 (behind by 0.009 ± 0.004) | **0.176** | 0.131 |
+
+The rule named beforehand asked about 16 tries, and there the answer is **no**: it is a head start, nothing more. In a round before that, Optuna took the place of the hill climb and never once in 16 searches bettered the model's four; alone it stood at 0.055 after 8
+tries and 0.091 after 16, since it begins with random draws from ranges that were wide. One question, made-up listeners: a second one may say otherwise.
+
+Nearly all of the table before was measured with large models, hours of a large graphics card for each try, and tables or contests from the web that the models may have seen. What carries over to a small model, a small card and a person's rare
 reactions is a question for a trial.

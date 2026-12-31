@@ -19,14 +19,19 @@ and the evidence for each line is in [methods.md](methods.md):
 | Part of the search | You | A program |
 | --- | --- | --- |
 | Where to begin | the ranges, and three to five first settings with a reason each, from this page, earlier trials and papers | an even spread beside them, so that a wrong guess of yours costs little |
-| Settings that are numbers | nothing after that | an optimizer (`morphogen tune`: Optuna, or the built-in ones) |
+| Examples | read them, say what is wrong with them, find more, write the program that cleans or makes them | finds doubles and doubtful answers, draws the curve, keeps the scored parts free of made ones |
+| Settings that are numbers | nothing after that | an optimizer (`morphogen tune`: a hill climb for few tries, Optuna for many) |
 | Features | write them from what the thing means, one at a time | keeps one only when the held-apart score rises with it |
 | What is good, where nobody says so (a loss, a reward) | write several that differ | the true outcome chooses among them |
 | Kind of model | name three that differ, one of them without any training; look for newer ones than you remember (`research`) | gives each the same small budget, then more to the better half |
 | Code | one part at a time: the one that a stand-in or its removal showed to matter most | runs it, with a limit on time |
 | Which one wins | **nothing** | the trial, on examples that neither you nor the optimizer has a score for |
 
-What to try for which kind of question, from a few reactions to links in a graph, is in [methods.md](methods.md). Read the part that fits before you name candidates.
+Three pages to look things up in; read the part that fits before you name candidates:
+
+- [data.md](data.md): finding, cleaning and making examples, and how to tell that they are what is missing;
+- [choose.md](choose.md): which kind of model for how many answers and what material, what each is good at, what usually helps, engines;
+- [methods.md](methods.md): first candidates by the question asked, tabular foundation models, and what is known about language models in the search.
 
 ## The environment's own page
 
@@ -48,19 +53,20 @@ What is true of one environment only stands with it, in `LEARNING.md` beside its
 2. **Find what holds it back.** Put a perfect stand-in where one part is: true positions for what it sees, the true taste for what it has learned, every outcome told instead of a few. The part whose stand-in helps most is the one to work on.
 3. **Divide the examples in three before the first try**: one part to learn from, one that the search is scored on, one that only the last choice sees: other seeds, people or days. The best of several looks better than it is. What belongs together (a person, a day, a set) stays in one part. Nobody who proposes
    a change reads the third, and the score comes from the program that runs the trial, not from the one that wrote the change.
-4. **Record once, try many times.** Keep what there was to choose from at each step, with its features, also the ways not taken. Going through such a record with other settings takes seconds where living through it takes hours. It cannot show
+4. **Look at the examples** before any model: read them, draw the curve, clean what is scored on first ([data.md](data.md)).
+5. **Record once, try many times.** Keep what there was to choose from at each step, with its features, also the ways not taken. Going through such a record with other settings takes seconds where living through it takes hours. It cannot show
    where other choices would have led, so what wins there is a candidate and no result.
-5. **The smallest model that could do it**, first: a rule, a linear model with its uncertainty, the most similar case. It has to guess each outcome *before* it learns from it, and be scored against always guessing the usual. If it does not beat
+6. **The smallest model that could do it**, first: a rule, a linear model with its uncertainty, the most similar case. It has to guess each outcome *before* it learns from it, and be scored against always guessing the usual. If it does not beat
    that, look at the features and at how many outcomes there are before you take a larger model.
-6. **Search wide, then narrow.** First one cheap try of each kind of change: examples, features, kind of model, settings, what is counted as good. Write with each why it should help and what you would see if it does not. Go on with the two
+7. **Search wide, then narrow.** First one cheap try of each kind of change: examples, features, kind of model, settings, what is counted as good. Write with each why it should help and what you would see if it does not. Go on with the two
    that gave most, and come back to the others when those give nothing more. Not more than a few tries in a row on one kind: turning numbers is what an author falls into. Stop bad tries early and give their time to the better ones.
-7. **Put the best few together** when they differ in kind: their mean is often better than the best of them, and safer than choosing one by a score that was looked at many times. It costs their time added up, at every use.
-8. **Try out what is not known**, by the model's own doubt and not by a fixed share of chance.
-9. **The whole thing, live**, with learning and without, same beginnings on both sides. Say beforehand what is measured, in which part of the run, on how many, and what counts as yes. Report the difference with its error and how many of the
+8. **Put the best few together** when they differ in kind: their mean is often better than the best of them, and safer than choosing one by a score that was looked at many times. It costs their time added up, at every use.
+9. **Try out what is not known**, by the model's own doubt and not by a fixed share of chance.
+10. **The whole thing, live**, with learning and without, same beginnings on both sides. Say beforehand what is measured, in which part of the run, on how many, and what counts as yes. Report the difference with its error and how many of the
    pairs went that way. A result that is not clear gets a second run of a size fixed before it starts, on new ones, and that one counts.
-10. **In use.** Compare what it guessed with what came, for as long as it runs; when the guesses get worse, what it learned from has changed, and the search starts again from what is in use, not from nothing. Somebody real finds what made-up ones cannot: read what they say.
+11. **In use.** Compare what it guessed with what came, for as long as it runs; when the guesses get worse, what it learned from has changed, and the search starts again from what is in use, not from nothing. Somebody real finds what made-up ones cannot: read what they say.
 
-Stop when the ceiling is near, when two different ideas in a row gave nothing in step 4, or when what is left to win is worth less than a try. Then say so.
+Stop when the ceiling is near, when two different ideas in a row gave nothing in step 5, or when what is left to win is worth less than a try. Then say so.
 
 ## What goes wrong
 
