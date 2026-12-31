@@ -215,6 +215,12 @@ class TuneWithEach(unittest.TestCase):
     def test_hillclimb(self):
         self.check("hillclimb", trials=20)
 
+    def test_first_settings_from_a_model_and_their_reasons_in_the_result(self):
+        said = '[{"values": {"classify.THRESHOLD": 45}, "why": "near the middle"}]'
+        r = self.check("llm-start", trials=20, lm=lambda _: said)
+        self.assertEqual(r["trials"][0]["values"], {"classify.THRESHOLD": 45})
+        self.assertEqual(r["first"], [{"values": {"classify.THRESHOLD": 45}, "why": "near the middle"}])
+
     def test_selector_and_its_labels(self):
         prior = O.prior_from_evidence(self.p.evidence, self.p.target)
         r = self.check("selector", trials=20, seed=4, members=["hillclimb", "grid"], prior=prior)

@@ -52,7 +52,7 @@ What is true of one environment only stands with it, in `LEARNING.md` beside its
    floor, more learning is no use: offer better choices instead.
 2. **Find what holds it back.** Put a perfect stand-in where one part is: true positions for what it sees, the true taste for what it has learned, every outcome told instead of a few. The part whose stand-in helps most is the one to work on.
 3. **Divide the examples in three before the first try**: one part to learn from, one that the search is scored on, one that only the last choice sees: other seeds, people or days. The best of several looks better than it is. What belongs together (a person, a day, a set) stays in one part. Nobody who proposes
-   a change reads the third, and the score comes from the program that runs the trial, not from the one that wrote the change.
+   a change reads the third, and the score comes from the program that runs the trial, not from the one that wrote the change. In Morphogen these are a cell's `search` set (every try) and its `private` set (the verdict).
 4. **Look at the examples** before any model: read them, draw the curve, clean what is scored on first ([data.md](data.md)).
 5. **Record once, try many times.** Keep what there was to choose from at each step, with its features, also the ways not taken. Going through such a record with other settings takes seconds where living through it takes hours. It cannot show
    where other choices would have led, so what wins there is a candidate and no result.
