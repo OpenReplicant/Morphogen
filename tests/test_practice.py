@@ -101,6 +101,13 @@ class Practice(unittest.TestCase):
         self.assertEqual([x for x in both.splitlines() if x[:1] == "+" and x[:3] != "+++"], ["+a: 1", "+b: 2", "+f: 3"])
         self.assertIsNone(together(self.root, [patch(a=1), patch(a=2)]))
 
+    def test_two_that_only_add_at_one_place_stand_one_after_the_other(self):
+        def adds(what):
+            return f"--- a/words.md\n+++ b/words.md\n@@ -3,2 +3,3 @@\n c: 0\n+{what}\n d: 0\n"
+        both = together(self.root, [adds("x: 1"), adds("y: 1"), patch(a=1)])
+        self.assertEqual([x for x in both.splitlines() if x[:1] in "+-" and x[:3] not in ("+++", "---")], ["-a: 0", "+a: 1", "+x: 1", "+y: 1"])
+        self.assertIsNone(together(self.root, [patch(c=1, d=1), adds("x: 1"), patch(c=2)]))
+
 
 if __name__ == "__main__":
     unittest.main()

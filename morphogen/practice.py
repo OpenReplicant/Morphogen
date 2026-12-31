@@ -13,7 +13,8 @@ takes `now` or a patch, on cases that the trial does not count, and may name its
 1. All ideas are tried on the smallest share, beside what is there now. The better half goes on to the next one, up to all cases. What must not
    get worse (`keeps`) counts on all cases only: in the first real use a share of 20 questions threw out an idea that was within its limit on 50.
 2. What was better there on its own is put together: the best one first, then the next best on top of it, and so on. Each stays only
-   if the whole gets better by more than two runs of one thing differ, and what must not get worse is still within its limit.
+   if the whole gets better by more than two runs of one thing differ and in more cases than chance would bring (`across`), and what must not get worse is
+   still within its limit.
 3. What comes out is an offer again, with two answers at most: all that stayed, and the best one alone. If the gain does not show across the cases, there is none.
 
 **It decides nothing.** The best of many looks better than it is, so the numbers here only choose what is worth a trial; the trial has other cases, and
@@ -25,6 +26,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import shutil
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -41,27 +44,60 @@ from .research import Loader
 from .sandbox import Sandbox
 
 
+def _both(base: Path, ours: Path, theirs: Path) -> str | None:
+    """Three versions of one file joined. Where both only add lines at one place, ours come first; None when both change what was there."""
+    r = subprocess.run(["git", "merge-file", "-p", "--diff3", "--marker-size=40", str(ours), str(base), str(theirs)], capture_output=True)
+    out, at = [], None
+    for line in r.stdout.decode().splitlines(keepends=True):
+        if line.startswith("<" * 40):
+            at = "ours"
+        elif at and line.startswith("|" * 40):
+            at = "base"
+        elif at and line.startswith("=" * 40):
+            at = "theirs"
+        elif at and line.startswith(">" * 40):
+            at = None
+        elif at == "base":
+            return None
+        else:
+            out.append(line)
+    return "".join(out) if r.returncode < 128 else None
+
+
 def together(root: Path, patches: list[str]) -> str | None:
     """One patch that does what these do, one after the other; None when two of them change the same lines. Lines beside each other are not the same
-    lines: when the lines around a change no longer match, it goes in where the ones that it takes out are, and one that takes out none does not."""
+    lines, and where two only add at one place, the earlier one's come first. Whether they go together in what they do, the practice shows."""
     with tempfile.TemporaryDirectory() as tmp:
-        def git(*args, data=b""):
-            return subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x", "-c", "core.autocrlf=false", *args], cwd=tmp, input=data, capture_output=True)
-        git("init", "-q")
-        files = set()
-        for p in patches:
+        base, ours = Path(tmp, "base"), Path(tmp, "ours")
+
+        def git(*args, data=b"", at=ours):
+            return subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x", "-c", "core.autocrlf=false", *args], cwd=at, input=data, capture_output=True,
+                                  env={**os.environ, "GIT_CEILING_DIRECTORIES": tmp})
+
+        def files(p):
             r = git("apply", "--numstat", "-z", "-", data=p.encode())
-            files |= {x.split(b"\t", 2)[2].decode() for x in r.stdout.split(b"\0") if x.count(b"\t") >= 2}
-        for rel in files:
-            if (root / rel).is_file():
-                (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True)
-                (Path(tmp) / rel).write_bytes((root / rel).read_bytes())
+            return {os.fsdecode(x.split(b"\t", 2)[2]) for x in r.stdout.split(b"\0") if x.count(b"\t") >= 2}
+        for d in (base, ours):
+            d.mkdir()
+        for d in (base, ours):
+            for rel in {f for p in patches for f in files(p) if (root / f).is_file()}:
+                (d / rel).parent.mkdir(parents=True, exist_ok=True)
+                (d / rel).write_bytes((root / rel).read_bytes())
+        git("init", "-q")
         git("add", "-A", "-f")
         git("commit", "-q", "--allow-empty", "-m", "x")
-        for p in patches:
+        for i, p in enumerate(patches):
             takes_out = all(any(line.startswith("-") for line in hunk.splitlines()[1:]) for hunk in p.split("\n@@ ")[1:])
-            if not any(git("apply", *how, "-", data=p.encode()).returncode == 0 for how in ([], ["-C1"], *([["-C0"]] if takes_out else []))):
+            if any(git("apply", *how, "-", data=p.encode()).returncode == 0 for how in ([], ["-C1"], *([["-C0"]] if takes_out else []))):
+                continue
+            theirs = Path(tmp, f"theirs{i}")
+            shutil.copytree(base, theirs)
+            if git("apply", "-", data=p.encode(), at=theirs).returncode:
                 return None
+            for rel in files(p):
+                if not all((d / rel).is_file() for d in (base, ours, theirs)) or (new := _both(base / rel, ours / rel, theirs / rel)) is None:
+                    return None
+                (ours / rel).write_bytes(new.encode())
         git("add", "-A", "-f")
         return git("diff", "--cached", "--no-color", "--no-ext-diff").stdout.decode()
 
@@ -75,6 +111,11 @@ def before(root: Path, parts) -> list[dict]:
             out += [{"practice": f.parent.relative_to(root).as_posix(), "says": t["says"], "gains": t["gains"],
                      "result": t.get("out") or ("was offered" if d["offered"] else "a little better, but not across the cases")} for t in d["tried"].values()]
     return out
+
+
+def _shows(gains: list[float]) -> bool:
+    """Whether a gain shows across the cases; a practice that gives one number cannot tell."""
+    return len(gains) < 2 or across(gains)
 
 
 def _command(cmd: str, share: float, what: str) -> str:
@@ -181,8 +222,8 @@ def practice(q: Questions, part: str, offer: dict, say=lambda *_: None, sandbox:
                 new = measured({n: put("-".join(["with", hashlib.sha256(both.encode()).hexdigest()[:8]]), both)}, 1)[n]
                 if why := wrong(new, base):
                     raise QuestionError(why)
-                if (more := fmean(gains(new, best))) <= apart:
-                    raise QuestionError(f"{more:+.4g} on top of the others")
+                if (more := fmean(gains(new, best))) <= apart or not _shows(gains(new, best)):
+                    raise QuestionError(f"{more:+.4g} on top of the others" + (", which may be chance" if more > apart else ""))
                 stack, patch, best = [*stack, n], both, new
                 tried[n]["on_top"] = round(more, 6)
                 say(f"{n} on top: {more:+.4g}")
@@ -191,11 +232,11 @@ def practice(q: Questions, part: str, offer: dict, say=lambda *_: None, sandbox:
                 say(f"{n}: {tried[n]['out']}")
 
     answers, how = [], f"{fmean(base['cases'].values()):.4g} became {fmean(best['cases'].values()):.4g} in practice, on {len(base['cases'])} cases"
-    if stack and across(gains(best, base)):
+    if stack and _shows(gains(best, base)):
         if len(stack) > 1:
             answers.append({"name": "together", "says": " And: ".join(str(good[n]["says"]) for n in stack), "p": good[stack[0]]["p"], "by": good[stack[0]]["by"],
                             "because": f"{', '.join(stack)}, each better alone and each adding to the others: {how}", "patch": patch})
-        if across(gains(got[stack[0]], base)):
+        if _shows(gains(got[stack[0]], base)):
             answers.append({k: good[stack[0]][k] for k in ("name", "says", "p", "because", "by", "patch")})
     elif stack:
         say(f"nothing to offer: {how}, but that does not show across the cases")
