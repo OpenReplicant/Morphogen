@@ -730,6 +730,55 @@ echo '{"part": "reader", "name": "mine", "says": "it is mine", "p": 0.5, "becaus
         self.step(ideas=1)
         self.assertEqual(len(self.lines("asked")), n + 1)                   # but a missed goal waits
 
+    MANY = """n=$(cat $SEEN/n 2>/dev/null || echo 0); echo $((n + 1)) > $SEEN/n; cp $SEEN/task $SEEN/task$n
+case $n in 1) echo short > words.md ;; *) echo "long $n" > words.md ;; esac
+printf '{"part": "reader", "name": "idea-%s", "says": "so", "p": 0.5, "because": "of this"}\\n' $n; exit"""
+
+    def practised(self):
+        self.put({"questions/trials/reader.yaml": yaml.safe_dump({"measure": "s", "better": "lower", "run": "sh t.sh", "practice": "sh t.sh", "rounds": 1, "cost_hours": 1})})
+        self.commit()
+
+    def test_many_ideas_are_narrowed_by_practice_and_each_author_looks_elsewhere(self):
+        self.practised()
+        self.author(self.MANY)
+        self.assertIn("a change held", self.step(ideas=4))
+        self.assertEqual([a["name"] for a in self.spec()["answers"]], ["idea-1"])
+        kinds = [json.loads((self.seen / f"task{i}").read_text().split("The task:")[1])["kind_of_yours"] for i in range(4)]
+        self.assertEqual(len(set(kinds)), 4)
+        tried = json.loads(self.there(f"questions/changes/{NAME}/practice/tried.json"))["tried"]
+        self.assertEqual((len(tried), tried["idea-0"]["out"]), (4, "no better than what is there now"))
+        self.assertEqual(self.there("words.md"), "short")
+
+    def test_ideas_of_which_none_shows_are_told_to_the_next_author(self):
+        self.practised()
+        self.author(self.MANY.replace("echo short", "echo longer"))
+        self.assertIn("none of the ideas showed in practice", self.step(ideas=3))
+        self.assertIn("the author is asked again in", self.step(ideas=3))
+        self.later = 90000
+        self.assertIn("none of the ideas", self.step(ideas=3))
+        self.assertEqual([x["says"] for x in json.loads((self.seen / "task3").read_text().split("The task:")[1])["tried_before"]], ["so"] * 3)
+
+    def test_what_others_found_is_told_and_what_came_of_it_can_go_back(self):
+        found = self.t / "found.jsonl"
+        found.write_text("".join(json.dumps(x) + "\n" for x in (
+            {"name": "plain", "says": "as it is", "score": 0.1}, {"name": "brief", "says": "fewer words\n" + "x" * 900, "score": 0.7, "tried": ["longer"]}, {"name": "../bad", "says": "x"})))
+        self.author("echo short > words.md", says()[:-1] + ', "from": "brief"}')
+        self.assertIn("a change held", self.step(ideas=1, elsewhere={"reader": str(found)}))
+        told = json.loads((self.seen / "task").read_text().split("The task:")[1])["found_elsewhere"]
+        self.assertEqual([x["name"] for x in told["entries"]], ["brief", "plain"])
+        self.assertLess(len(told["entries"][0]["says"]), 410)
+        self.assertEqual(self.spec()["answers"][0]["from"], "brief")
+        self.git(self.root, "fetch", "-q")
+        self.git(self.root, "checkout", "-q", f"origin/maintain/{NAME}")
+        [x] = qs.back(qs.Questions(self.root), NAME)
+        self.assertEqual((x["entry"], x["result"], x["gain"]), ("brief", "holds", 5))
+        self.assertNotIn("change", x)
+
+    def test_a_from_that_nobody_offered_is_left_out(self):
+        self.author("echo short > words.md", says()[:-1] + ', "from": "made-up"}')
+        self.step(ideas=1)
+        self.assertNotIn("from", self.spec()["answers"][0])
+
     def test_a_trial_that_does_not_work_costs_no_ideas(self):
         self.put({"t.sh": "echo cannot open the file >&2; exit 3\n"})
         self.commit()

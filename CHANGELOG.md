@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Many ideas are narrowed before a trial** (`morphogen questions practice`): each is a patch; all run on a share of the part's practice cases, the better half goes on to more of them, and the good ones are put
+  on top of each other one at a time, each kept only if it adds something. What is left, two answers at most, goes to the trial, which has other cases and decides. What was tried is kept, and `maintain` tells it to its authors.
+  In its first two uses, twelve settings of an assistant's memory took four minutes and none was worth a trial; twelve changes to a plain word search took eight seconds, and what was left
+  went from 0.52 to 0.69 on questions that it had not seen.
+- **`maintain` has many ideas and narrows them itself** (`ideas: 6`): each author is asked for another kind of change, and where the part's trial has a `practice` at most two go on to it. When none shows, that is said, and the
+  next author is told what was tried.
+- **An idea may change several parts at once** where the trial names them (`parts:`): what is measured stays one thing. For two changes that only help together, and for the test of a whole.
+- **What others found for such a part** can be named (`elsewhere: {PART: FILE}`): authors are told of it as data, an answer says what it was made from (`from`), your own trial decides, and `morphogen questions back` prints
+  what came of it, a few numbers for whoever wants to give them back.
+- **The `automl` skill leads a search now**: who does what (the language model proposes beginnings, features, kinds of model and code; an optimizer turns numbers; a trial decides), examples divided in three before the first try, wide first and then
+  narrow, the best few put together. Three pages to look things up in: `data.md` (finding, cleaning and making examples), `choose.md` (which kind of model for how many answers
+  and what material, and with what) and `methods.md` (first candidates by question, tabular foundation models, what the papers measured about language models in such a search).
+- **`llm-start`, an optimizer that begins with a language model's settings**: it names up to four with a reason each, and a hill climb goes on from the best of them (`morphogen tune --optimizer llm-start`). Without an answer from the model it is the hill climb alone,
+  and the result says so. In a first trial it was ahead after 4 and 8 tries and not after 16.
 - **A skill for making something learn** (`skills/automl`): floor and ceiling first, then what holds it back, a record to try settings on, the smallest model, and a trial whose rule is fixed beforehand and that the learner does not judge. What holds
   for one environment only goes on that environment's own page, `LEARNING.md`.
 - **A map that is the configuration** (`flows:`, system layer): a file says which blocks run (a graph's changes, a board with rules, a sense, a model) and how they are wired, and what runs follows it.

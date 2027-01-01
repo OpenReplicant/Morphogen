@@ -139,6 +139,22 @@ The loop starts from what is broken or unclear in your system, and papers are on
   and over the runs.
 - **An answer can be a change**: a patch to one part, no wider than the map lets that part change, tried by the part's own trial
   (`questions/trials/PART.yaml`). So whoever has the idea says neither how it is measured nor when it holds.
+- **Many ideas** are narrowed first, by `morphogen questions practice ROOT PART IDEAS.json` (`morphogen/practice.py`): all on a share of the
+  part's `practice` cases, the better half on more of them, and the good ones put on top of each other, one at a time, each kept only if it adds something. At
+  most two answers are left for the trial, which has other cases: all that stayed together, and the best one alone. The trial's file says how:
+
+  ```yaml
+  practice: RECALL_SET=practice sh questions/trials/recall.sh    # its cases are not the trial's
+  shares: [0.4, 1]                                               # it takes that share of them from MORPHOGEN_SHARE, always the same first ones
+  parts: [assistant-prompt, chat-model]                          # an idea may change these too, alone or together with the part itself
+  ```
+
+  With `parts` what is measured stays one thing, and what may change to get there is larger: a memory that writes other notes and a prompt that reads them are one idea. Give
+  the trial of a whole assistant the parts it is made of, and an idea may touch any of them. The ideas can come from anybody: with `ideas: 6`, `maintain` asks its author six
+  times, each time for another kind of change (something done otherwise, added, taken out, another method for the whole, several places at once), and narrows them this way.
+- **What others found** (`elsewhere: {PART: FILE}` of `maintain`): authors are told of the entries of an open round of research on such a part, as data. One that builds
+  on an entry says so, your own trial decides, and `morphogen questions back ROOT QUESTION` prints whether it held here: a few numbers, for whoever wants to give them back.
+  So a project takes from a larger body of research only what it needs, and what it gives back is a by-product. Nothing is fetched or sent by itself.
 - **`morphogen maintain`** runs all of it, one question at a time, up to a pull request that a person merges (`morphogen/maintain.py`). Closing it
   is a no. What held is tried once more, alone, before it is offered. After the merge it can look whether the change helps in use (`live`).
 
@@ -191,7 +207,9 @@ does for a trial's output. Claim files are never `Location` targets of the judge
 
 - One source, arXiv, and only papers that arXiv gives as HTML (or PDF, where Docling is installed).
 - The check is of the quote alone. Numbers in a statement are not checked against the paper.
-- Two changes that each held are not tried together, though they may cancel each other out.
+- Two changes that each held, for two questions, are tried together only when somebody gives both patches to `questions practice`. `maintain` does not do it by
+  itself, though they may cancel each other out.
+- What others found reaches the authors of a question that is asked anyway. It does not raise a question by itself, as a paper does.
 - A change that came from a paper is not attacked by itself before it is offered.
 - The chance that a claim carries over, and how much it serves a goal, are the model's own guesses. Scored answers will show how good it is; nothing learns from them yet.
 - A test can only be tried where a part has a trial (`questions/trials/PART.yaml`) and the map lets the change.

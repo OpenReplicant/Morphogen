@@ -6,6 +6,7 @@ out is kept, also when the answer was wrong or nothing was settled. No step here
     python -I -m morphogen.questions next     ROOT                     # what to try now, in order
     python -I -m morphogen.questions show     ROOT NAME                # the question and where it stands, in JSON
     python -I -m morphogen.questions try      ROOT PART                # does the part's trial work, on what is there now
+    python -I -m morphogen.questions practice ROOT PART IDEAS.json     # many ideas, narrowed to an offer of two at most (morphogen/practice.py)
     python -I -m morphogen.questions propose  ROOT NAME OFFER.json     # changes to try, as patches within what the map lets change
     python -I -m morphogen.questions register ROOT NAME                # from here on the trial and its predictions are fixed
     python -I -m morphogen.questions run      ROOT NAME                # carry out the trial's commands, keep all they gave
@@ -151,13 +152,13 @@ def _ref(part: str) -> str:
 
 
 def _trial(q: Questions, f: Path, part: str) -> dict:
-    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal. Its `practice`, a command for the author, is no part
-    of a question."""
+    """A part's own trial. What it does not say of `measure` and `better` is as in the part's goal. Its `practice`, a command for the author, and the
+    `shares` of the cases that this can take (practice.py) are no part of a question, nor are the other `parts` that a change may touch (`_within`)."""
     t = yaml.load(f.read_text(), Loader)
     if not isinstance(t, dict) or not isinstance(t.get("run"), str):
         raise QuestionError(f"{f}: it names no command (`run`)")
     goal = goals(q.root).get(part, {})
-    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **{k: v for k, v in t.items() if k != "practice"}}
+    return {**{k: goal[k] for k in ("measure", "better") if k in goal}, **{k: v for k, v in t.items() if k not in ("practice", "shares", "parts")}}
 
 
 def ask(q: Questions, item: dict, at: str | None = None) -> str | None:
@@ -284,9 +285,23 @@ def show(q: Questions, name: str) -> dict:
     return {"name": name, "state": state(s), "runs": [str(f.relative_to(q.root)) for f in q.runs(name)], **s}
 
 
+def _within(q: Questions, project: Project, part: str) -> list[str]:
+    """The parts that an idea for this one may change: itself, and those that its trial names as `parts`. What is measured is one thing; what brings it
+    about may lie in several places, and two changes that only help together are found nowhere else."""
+    f = q.dir / "trials" / f"{part.rsplit('/', 1)[-1]}.yaml"
+    more = (yaml.load(f.read_text(), Loader) or {}).get("parts") or [] if f.is_file() else []
+    out = [part]
+    for x in more if isinstance(more, list) else [more]:
+        ref = project.resolve(str(x))
+        if not ref or ref not in project.doc.cells:
+            raise QuestionError(f"{f}: parts: {x!r} is not a part that the map lets change")
+        out.append(ref)
+    return list(dict.fromkeys(out))
+
+
 def _patched(q: Questions, project: Project, part: str, patch: str, reverse: bool = False, new: bool = False) -> list[str]:
     """The files a patch changes (or `reverse`, taken out again), when it does so within what the map lets change in `part`, its ranges and
-    choices too, changes none of what it `keep`s, and brings no finding of `morphogen security`. It may only edit files that are there, unless `new`: then it may
+    choices too (or in the parts that its trial names beside it), changes none of what they `keep`, and brings no finding of `morphogen security`. It may only edit files that are there, unless `new`: then it may
     bring plain text files too, but none that git reads by its name. It is read as bytes, as git will: a carriage return in it is
     no new line."""
     if re.search(r"^(new file(?! mode 100(644|755)$)|deleted file|old mode|new mode|rename|copy|similarity|GIT binary|Binary files)\b", patch, re.M):
@@ -298,6 +313,7 @@ def _patched(q: Questions, project: Project, part: str, patch: str, reverse: boo
     files = sorted({os.fsdecode(x.split(b"\t", 2)[2]) for x in r.stdout.split(b"\0") if x.count(b"\t") >= 2})
     if r.returncode or not files:
         raise QuestionError(f"not a patch: {r.stderr.decode(errors='replace').strip()[-300:]}")
+    parts = _within(q, project, part)
     with tempfile.TemporaryDirectory() as tmp:      # a patch is tried on copies, away from any repository
         trees = [Path(tmp) / x for x in ("base", "with")]
         for t in trees:
@@ -320,18 +336,18 @@ def _patched(q: Questions, project: Project, part: str, patch: str, reverse: boo
         if gone := [rel for rel in files if not (trees[1] / rel).is_file() and not (new and reverse)]:
             raise QuestionError(f"{', '.join(gone)}: a change only edits files, and deletes none")
         files_there = [rel for rel in files if (trees[1] / rel).is_file()]        # what a change brought is gone when it is taken back
-        if wrong := [f"{x}: outside what the cell may change" for x in files if not project.allows([part], x)] or project.check_changes([part], files_there, *trees) or _beyond(project, part, files_there, *trees):
+        if wrong := [f"{x}: outside what the cell may change" for x in files if not project.allows(parts, x)] or project.check_changes(parts, files_there, *trees) or _beyond(project, parts, files_there, *trees):
             raise QuestionError("; ".join(wrong))
         if not reverse and (new := security.brought(q.root, trees[1])):       # what is taken back was there before
             raise QuestionError("; ".join(new))
     return files
 
 
-def _beyond(project: Project, part: str, files: list[str], base: Path, new: Path) -> list[str]:
+def _beyond(project: Project, parts: list[str], files: list[str], base: Path, new: Path) -> list[str]:
     """The settings in these files that were set beyond the range or choices the map gives them, or that it says to keep."""
     from .judge import _read_parameter      # so that a setting is read here as the judge reads it
     bad = []
-    for e, keep in [(e, False) for e in project.changes[part]] + [(e, True) for e in project.keeps[part]]:
+    for e, keep in [(e, False) for p in parts for e in project.changes[p]] + [(e, True) for p in parts for e in project.keeps[p]]:
         if e["path"] not in files or not (keep or "range" in e or "choices" in e):
             continue
         what = f"{e['path']}: {e.get('name') or e.get('key')}"
@@ -843,6 +859,14 @@ def scores(q: Questions, specs: list[dict] | None = None) -> dict:
     return {**of(seen), "bands": bands, "by": {b: of([r for r in seen if r[2] == b]) for b in sorted({r[2] for r in seen})}}
 
 
+def back(q: Questions, name: str) -> list[dict]:
+    """What to tell those whose finding was tried here: whether it held, and by how much. Numbers and the measure's words, never the change or a case."""
+    s = q.read(name)["spec"]
+    done, t = (s.get("result") or {}).get("answers") or {}, s.get("trial") or {}
+    return [{"entry": a["from"], "result": x["result"], **{k: x[k] for k in ("gain", "from", "to") if k in x}, "measure": t["measure"], "better": t["better"], "where": ""}
+            for a in s.get("answers") or [] if "from" in a and (x := done.get(a["name"]))]
+
+
 def check(q: Questions) -> list[str]:
     errs = []
     for name in q.names():
@@ -871,15 +895,19 @@ def _sandbox(root: Path) -> Sandbox | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -I -m morphogen.questions", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("ask", "next", "show", "try", "propose", "register", "run", "answer", "scores", "check"):
+    for n in ("ask", "next", "show", "try", "practice", "propose", "register", "run", "answer", "back", "scores", "check"):
         s = sub.add_parser(n)
         s.add_argument("root", type=Path)
         if n == "ask":
             s.add_argument("items", type=Path, nargs="+")
-        if n in ("show", "propose", "register", "run", "answer"):
+        if n in ("show", "propose", "register", "run", "answer", "back"):
             s.add_argument("name")
-        if n == "try":
+        if n in ("try", "practice"):
             s.add_argument("part")
+        if n == "practice":
+            s.add_argument("ideas", type=Path)
+            s.add_argument("--at-once", type=int, default=1, help="how many are tried beside each other, where that does not change what is measured")
+            s.add_argument("--offer", type=Path, help="where to write what is left, for `propose`")
         if n == "next":
             s.add_argument("--json", action="store_true")
         if n == "propose":
@@ -902,6 +930,13 @@ def main(argv: list[str] | None = None) -> int:
             n = len(t["cases"])
             print(f"it works: {n} case{'s' * (n != 1)}, {statistics.fmean(t['cases'].values()):.4g} in the mean ({t['measure']}; {t['better']} is better), "
                   f"in {t['seconds']} s" + (f"\nbut with fewer than {FEWEST} cases no change can be shown to be better" if 1 < n < FEWEST else ""))
+        elif a.cmd == "practice":
+            from .practice import practice
+            r = practice(q, a.part, json.loads(a.ideas.read_text()), lambda line: print(line, file=sys.stderr, flush=True), _sandbox(a.root), a.at_once)
+            offer = r.pop("offer")
+            if a.offer and offer["answers"]:
+                a.offer.write_text(json.dumps(offer, indent=1, ensure_ascii=False) + "\n")
+            print(json.dumps(r, indent=1, ensure_ascii=False))
         elif a.cmd == "propose":
             print("\n".join(propose(q, a.name, json.loads(a.offer.read_text()))))
         elif a.cmd == "next":
@@ -914,6 +949,11 @@ def main(argv: list[str] | None = None) -> int:
             print(run(q, a.name, lambda line: print(line, flush=True), _sandbox(a.root)))
         elif a.cmd == "answer":
             print(json.dumps(answer(q, a.name, a.result), indent=1, ensure_ascii=False))
+        elif a.cmd == "back":
+            if not (found := back(q, a.name)):
+                raise QuestionError(f"{a.name}: it has no result yet, or nothing in it was made from what others found")
+            for x in found:
+                print(json.dumps(x, ensure_ascii=False))
         elif a.cmd == "scores":
             print(json.dumps(scores(q), indent=1, ensure_ascii=False))
         elif a.cmd == "check":

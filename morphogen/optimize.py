@@ -11,6 +11,7 @@ The catalog (`CATALOG`, `catalog()`):
 - built in, for leaving a local optimum: `hillclimb` with `restarts`, and `anneal`;
 - adapters to other libraries, available when installed: `optuna` (TPE sampling) and `gepa`
   (reflective evolution of text cells, with a model proposing: by default `claude -p --model sonnet`);
+- `llm-start`: a language model names the first settings, with a reason for each, and a hill climb goes on from the best of them;
 - meta: `selector`, an optimizer whose policy chooses which member proposes next. Its first policy
   is `bandit` (UCB1 on probe gains, optionally primed by earlier verdicts): a fast, system-1 rule.
   A policy is anything with `choose(members, history) -> name`;
@@ -296,8 +297,9 @@ class ClaudeCLI:
     SYSTEM = ("You improve one piece of text in someone's system. You have no tools and cannot run or read "
               "anything: answer from the prompt alone, and put the complete new text in one fenced code block.")
 
-    def __init__(self, model: str = "sonnet", timeout: int = 300, command: str = "claude"):
+    def __init__(self, model: str = "sonnet", timeout: int = 300, command: str = "claude", system: str = ""):
         self.model, self.timeout, self.command = model, timeout, command
+        self.system = system or self.SYSTEM
         self.total_cost, self.calls = 0.0, 0
 
     def __call__(self, prompt: str | list[dict]) -> str:
@@ -305,7 +307,7 @@ class ClaudeCLI:
             prompt = "\n\n".join(m.get("content", "") if isinstance(m.get("content"), str) else
                                    json.dumps(m.get("content")) for m in prompt)
         with tempfile.TemporaryDirectory(prefix="morphogen-lm-") as d:
-            cmd = claude.command(self.model, "--output-format", "json", "--system-prompt", self.SYSTEM, program=self.command)
+            cmd = claude.command(self.model, "--output-format", "json", "--system-prompt", self.system, program=self.command)
             r = subprocess.run(cmd, input=prompt, cwd=d, capture_output=True, text=True, timeout=self.timeout)
         if r.returncode != 0:
             raise RuntimeError(f"{self.command} -p failed ({r.returncode}): {(r.stderr or r.stdout)[-400:]}")
@@ -315,6 +317,64 @@ class ClaudeCLI:
         if out.get("is_error"):
             raise RuntimeError(f"{self.command} -p: {out.get('result')}")
         return out.get("result") or ""
+
+
+class LlmStart:
+    """A language model names the first settings, with a reason for each; after they were tried, HillClimb goes on from the
+    best of them, or from the base when none was better. (Optuna in its place found nothing better in 16 of 16 runs of 16
+    tries: it begins with random draws from the whole space.) For a search of few tries: it was ahead of
+    HillClimb after 4 and 8, not after 16. The model is asked once, before anything is tried, and never
+    says how good something is. What it names outside the space is left out. When it cannot be asked or its answer cannot be
+    read, this is HillClimb by itself, and `note` says so. `said` has the settings and the reasons; tune puts them into its result as `first`."""
+    name = "llm-start"
+    SYSTEM = ("You choose settings to try first in a search. You have no tools and cannot run anything: answer from what "
+              "you are told. Answer with one JSON array and nothing else.")
+
+    def __init__(self, trials: int = 20, seed: int | None = None, lm=None, model: str = "sonnet", first: int = 4,
+                 objective: str | None = None):
+        self.climb, self.first = HillClimb(max_trials=trials, seed=seed), min(first, trials)
+        self.lm, self.objective = lm or ClaudeCLI(model, system=self.SYSTEM), objective
+        self.said, self.queue, self.note = None, [], ""
+
+    def _prompt(self, space) -> str:
+        lines = []
+        for n, p in sorted(space.items()):
+            may = f"one of {json.dumps(p['choices'])}" if p.get("choices") is not None else \
+                f"{'a whole number' if _is_int(p) else 'a number'} from {p['range'][0]} to {p['range'][1]}"
+            where = f", in {p['file']}" if p.get("file") else ""
+            lines.append(f"- {n}: {may}; now {json.dumps(p.get('_value'))}{where}")
+        return (f"What is wanted: {self.objective or 'a higher score on the measure of this part'}\n\nThe settings:\n" +
+                "\n".join(lines) + f"\n\nName {self.first} combinations to try first. They should differ in what they bet on, and none "
+                "is the present one. An optimizer goes on from what they give, so a combination that teaches something is worth "
+                'as much as a safe one.\nEach is {"values": {every setting by its name}, "why": "one sentence: what this should '
+                'do, and why here"}.')
+
+    def _ask(self, space) -> list[dict]:
+        try:
+            text = self.lm(self._prompt(space))
+            got = json.loads(text[text.index("["):text.rindex("]") + 1])
+        except Exception as e:  # without the model it is still a search
+            self.note = f"no first settings from the model: {type(e).__name__}: {str(e)[:200]}"
+            return []
+        good = [{"values": g["values"], "why": str(g.get("why", ""))} for g in got
+                if isinstance(g, dict) and not check_proposal(space, g.get("values"))][:self.first]
+        if len(good) < min(len(got), self.first):
+            self.note = f"{len(got) - len(good)} of the model's {len(got)} settings were outside the space or too many"
+        return good
+
+    def propose(self, space, history):
+        if self.said is None:
+            self.said = self._ask(space)
+            self.queue = [s["values"] for s in self.said]
+            self.climb.max_trials -= len(self.queue)
+        if self.queue:
+            return self.queue.pop(0)
+        if self.climb.center is None:
+            first = [s["values"] for s in self.said]
+            best = max((t for t in history if t.gain is not None and t.values in first), key=lambda t: t.gain, default=None)
+            if best is not None and best.gain > 0:
+                self.climb.center, self.climb.best = {n: p["_value"] for n, p in space.items()} | best.values, best.gain
+        return self.climb.propose(space, history)
 
 
 class Gepa:
@@ -497,6 +557,10 @@ CATALOG: dict[str, Entry] = {
     "optuna": Entry("optuna", "adapter", "Optuna's TPE sampler (ask/tell)", ["numeric", "choices"],
                     ["optuna (pip install morphogen[optuna])"],
                     lambda trials=20, seed=None, **_: OptunaTPE(trials, seed)),
+    "llm-start": Entry("llm-start", "adapter", "a language model names the first settings, with a reason for each; "
+                       "a hill climb goes on from the best of them", ["numeric", "choices"],
+                       ["a model: the claude CLI (sonnet) by default"],
+                       lambda trials=20, seed=None, lm=None, model="sonnet", **_: LlmStart(trials, seed, lm, model)),
     "selector": Entry("selector", "meta", "chooses which optimizer proposes next; policy: bandit "
                       "(UCB1 on probe gains, primed by earlier verdicts); after `patience` trials without a new "
                       "best, the least recently used member goes next", ["any its members take"], [], _selector),
@@ -716,9 +780,9 @@ def tune(root: Path, cfg: dict, target: str, optimizer: Optimizer, evidence, bas
                 known[key] = trial
                 return trial
 
+            if getattr(optimizer, "objective", "") is None and spec.get("description"):
+                optimizer.objective = spec["description"]   # the operator's statement of intent
             if hasattr(optimizer, "search"):
-                if getattr(optimizer, "objective", "") is None and spec.get("description"):
-                    optimizer.objective = spec["description"]   # the operator's statement of intent
                 optimizer.search(view, evaluate, max_trials)
             else:
                 attempts = 0
@@ -738,6 +802,10 @@ def tune(root: Path, cfg: dict, target: str, optimizer: Optimizer, evidence, bas
            "trials": [{"values": {k: _short(v) for k, v in t.values.items()}, "branch": t.branch,
                        "probe_gain": t.gain, "optimizer": t.optimizer, **({"refused": t.refused} if t.refused else {})}
                       for t in trials]}
+    if getattr(optimizer, "said", None):
+        out["first"] = optimizer.said
+    if getattr(optimizer, "note", ""):
+        out["optimizer_note"] = optimizer.note
     if prior:
         out["prior_from_evidence"] = {k: list(v) for k, v in prior.items()}
     if best is None or best.gain <= 0:

@@ -52,6 +52,45 @@ class Catalog(unittest.TestCase):
             O.make("nope")
 
 
+class FromAModel(unittest.TestCase):
+    SPACE = {"x": {"range": [0, 100], "_kind": "number", "_value": 10}, "mode": {"choices": ["a", "b", "c"], "_kind": "choice", "_value": "a"}}
+
+    def go(self, lm, n=6):
+        opt, history = O.make("llm-start", trials=n, lm=lm), []
+        while (v := opt.propose(self.SPACE, history)) is not None:
+            history.append(O.Trial(v, "", score(v), opt.name))
+        return opt, [t.values for t in history]
+
+    def test_its_settings_come_first_and_the_climb_goes_on_from_the_best(self):
+        asked = []
+
+        def lm(prompt):
+            asked.append(prompt)
+            return 'Here:\n[{"values": {"x": 55, "mode": "b"}, "why": "the middle"}, {"values": {"x": 500, "mode": "b"}, "why": "outside"}]'
+        opt, tried = self.go(lm)
+        self.assertEqual((tried[0], len(asked)), ({"x": 55, "mode": "b"}, 1))
+        self.assertIn({"x": 55, "mode": "a"}, tried[1:])
+        self.assertEqual(opt.said, [{"values": {"x": 55, "mode": "b"}, "why": "the middle"}])
+        self.assertIn("1 of the model's 2", opt.note)
+        self.assertIn("a whole number from 0 to 100; now 10", asked[0])
+
+    def test_settings_worse_than_the_base_are_left_behind(self):
+        opt, tried = self.go(lambda _: '[{"values": {"x": 100, "mode": "c"}, "why": "far out"}]')
+        self.assertEqual(tried[1], {"x": 10, "mode": "b"})
+
+    def test_without_an_answer_it_is_the_climb_alone(self):
+        def broken(_):
+            raise RuntimeError("not logged in")
+        history, plain = [], O.make("hillclimb", trials=6)
+        while (v := plain.propose(self.SPACE, history)) is not None:
+            history.append(O.Trial(v, "", score(v), plain.name))
+        same = [t.values for t in history]
+        for lm in (broken, lambda _: "I would rather not."):
+            opt, tried = self.go(lm)
+            self.assertEqual((tried, opt.said), (same, []))
+            self.assertIn("no first settings", opt.note)
+
+
 class Optimizers(unittest.TestCase):
     def best(self, history):
         return max(history, key=lambda t: t.gain).values
@@ -175,6 +214,12 @@ class TuneWithEach(unittest.TestCase):
 
     def test_hillclimb(self):
         self.check("hillclimb", trials=20)
+
+    def test_first_settings_from_a_model_and_their_reasons_in_the_result(self):
+        said = '[{"values": {"classify.THRESHOLD": 45}, "why": "near the middle"}]'
+        r = self.check("llm-start", trials=20, lm=lambda _: said)
+        self.assertEqual(r["trials"][0]["values"], {"classify.THRESHOLD": 45})
+        self.assertEqual(r["first"], [{"values": {"classify.THRESHOLD": 45}, "why": "near the middle"}])
 
     def test_selector_and_its_labels(self):
         prior = O.prior_from_evidence(self.p.evidence, self.p.target)

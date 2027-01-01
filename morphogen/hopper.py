@@ -380,14 +380,15 @@ def parts(root: Path, about: dict[str, list]) -> dict[str, dict]:
             continue
         t = rs.load_yaml(f) or {}
         files = {}
-        for e in project.changes[ref]:
+        within = qs._within(qs.Questions(root), project, ref)
+        for e in [e for p in within for e in project.changes[p]]:
             path = root / e["path"]
             if path.is_file() and not path.is_symlink() and len(files) < 4:
                 files[e["path"]] = path.read_text(errors="replace")[:4000]
-        may = project.doc.cells[ref].change
+        may = [x for p in within for c in [project.doc.cells[p].change] for x in ([c] if isinstance(c, str) else c)]
         said = [line.lstrip("# ") for line in f.read_text().splitlines() if line.startswith("#")]
         meta = next((e.get("metadata") or {} for e in _entities(root) if (e.get("metadata") or {}).get("name") == f.stem), {})
-        out[f.stem] = {"what_it_is": clean(meta.get("description"), 500), "may_change": [may] if isinstance(may, str) else list(may), "files_now": files,
+        out[f.stem] = {"what_it_is": clean(meta.get("description"), 500), "may_change": may, "files_now": files,
                        "trial": {k: t[k] for k in ("measure", "better", "keeps") if k in t} | ({"notes": " ".join(said)[:1500]} if said else {}),
                        "tried_before": about.get(f.stem, [])}
     return out
